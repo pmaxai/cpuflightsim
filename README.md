@@ -8,7 +8,7 @@ You fly over **Vienna and the eastern Alps** (about 154 x 154 km, real terrain),
 
 Download [`docker-compose.yml`](docker-compose.yml), then in its folder run `docker compose up -d` and open <http://localhost:8080>. Update with `docker compose pull && docker compose up -d`, stop with `docker compose down`.
 
-**On a website:** the container is a plain static web server on port 80 (published on 127.0.0.1:8080 by the compose file). Put your reverse proxy with HTTPS in front of it. The page is small; each place (about 3.5 MB) is downloaded only when someone picks it and is then cached by the browser. Keep the data credits visible.
+**On a website:** the container is a plain static web server on port 80 (published on 127.0.0.1:8080 by the compose file). Put your reverse proxy with HTTPS in front of it. The page is small; the terrain (a 0.4 MB overview, then tiles of about 50 kB along the flight path) is downloaded as needed and cached by the browser. Keep the data credits visible.
 
 ## Menu
 
@@ -30,10 +30,10 @@ The game starts in a menu: place, start and destination airport, aircraft and wi
 | H | Flight assist for the two propeller planes (on by default) |
 | Space | Brakes; on the jets also airbrake and spoilers, in the air and on the ground |
 | R | Restart |
-| 7 / 8 / 9 | Restart at the place's first, second or third airport |
+| 7 / 8 / 9 | Restart at the first, second or third airport in the menu's list |
 | Esc | Pause and open the menu |
 | P | Next destination |
-| M | Map: corner, whole world, off |
+| M | Map: corner, whole map, off |
 | Z | Autopilot (in the air): off, hold, navigate |
 | G | View distance: 12, 18, 7 km |
 | T | Rendering threads (4 is the default) |
@@ -58,7 +58,7 @@ The top right shows thread count, view distance, canvas size, frames per second 
 
 ## Real terrain
 
-Places so far: Vienna and the eastern Alps; Styria and Carinthia with Zeltweg, the Red Bull Ring, Graz and Klagenfurt. The data files (`data/<id>.bin`, 75 m grid) are built by [`tools/make_terrain.py`](tools/make_terrain.py), which lists the inputs.
+Austria is one seamless map (so far Vienna, Styria and Carinthia, with LOAV, LOWW, LOGM, LOXZ, LOWG, LOWK and the Red Bull Ring): take off anywhere and fly to any other airport without a break. The sim holds a coarse overview of the whole area and downloads detailed 19 km tiles only around the aircraft. The data (`data/austria/`, 75 m grid, about 10 MB in all) is made by [`tools/make_terrain.py`](tools/make_terrain.py) and [`tools/bake.ts`](tools/bake.ts).
 
 - Heights: Sonny's LiDAR Digital Terrain Models of Europe, <https://sonny.4lima.de>, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: resampled to 75 m, water and airport areas levelled.
 - Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain, with some towns and lakes added by hand.
@@ -66,13 +66,16 @@ Places so far: Vienna and the eastern Alps; Styria and Carinthia with Zeltweg, t
 
 Buildings, woods and fields are generated, apart from a few Vienna and Bratislava landmarks drawn as simple blocks. Smaller rivers and lakes and all roads are missing. Not for real navigation.
 
-## Adding a place
+## Extending the map
 
-1. Write `places/<id>.json` (see [`places/vienna.json`](places/vienna.json)): centre, airports, landmarks, town names, rings.
-2. Run `tools/make_terrain.py` to make `data/<id>.bin`.
-3. Add it to the list in [`src/places.ts`](src/places.ts).
+1. Widen `bounds` in [`places/austria.json`](places/austria.json) if needed, and describe the new region in `places/<region>.json` (see [`places/styria.json`](places/styria.json)): airports, landmarks, town names, rings.
+2. Add the region to the lists in `tools/make_terrain.py`, `tools/bake.ts` and `src/places.ts`.
+3. With the elevation tiles and Natural Earth files at hand:
 
-Each place is a separate download of about 3.5 MB. The tool and the map size are set up for 154 x 154 km in Europe.
+        python3 tools/make_terrain.py HGT_DIR NATURAL_EARTH_DIR area.raw
+        npm run bake -- area.raw
+
+Changes to airports, buildings or the circuit need `npm run bake` again, as the ground is shaped there.
 
 ## Develop
 

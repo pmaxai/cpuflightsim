@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { autopilot, cycleAutopilot } from '../src/autopilot';
+import { createState, neutral, step, STEP } from '../src/flight';
+import { createRenderer } from '../src/raster';
+import type { RealWorld } from '../src/realworld';
+import { createStream } from '../src/stream';
+import { PLACES } from '../src/places';
+import { CELL, TILE } from '../src/world';
+import { airport, at, base, tileFiles, world } from './austria';
+
+test('neighbouring tiles share their edges, and the overview agrees with them', () => {
+  const n = TILE + 1;
+  assert.equal(tileFiles.length, (base.meta.cols / TILE) * (base.meta.rows / TILE));
+  for (const [id, tile] of world.tiles) {
+    const [ti, tj] = id.split(',').map(Number), east = world.tiles.get(`${ti + 1},${tj}`), north = world.tiles.get(`${ti},${tj + 1}`);
+    for (let k = 0; k < n; k++) {
+      if (east) assert.equal(tile.height[k * n + TILE], east.height[k * n]);
+      if (north) assert.equal(tile.height[TILE * n + k], north.height[k]);
+    }
+    for (let j = 0; j <= TILE; j += 64)
+      for (let i = 0; i <= TILE; i += 64)
+        assert.equal(world.terrain.coarse!.height(ti * TILE + i, tj * TILE + j), tile.height[j * n + i]);
+  }
+});
+
+test('without its tile the ground is still there, roughly', () => {
+  const bare = PLACES[0].create(base);
+  for (const [lat, lon] of [[47.2, 14.75], [48.2, 16.37], [46.65, 14.33]])
+    assert.ok(Math.abs(bare.heightAt(...at(lat, lon)) - world.heightAt(...at(lat, lon))) < 150);
+  const far = (base.meta.i0 - 500) * CELL;
+  assert.equal(bare.heightAt(far, 0), bare.heightAt(base.meta.i0 * CELL, 0)); // the edge goes on
+});
+
+test('tiles are fetched ahead and dropped behind', async () => {
+  const fresh = PLACES[0].create(base) as RealWorld;
+  const files = Object.fromEntries(tileFiles.map(f => [f.slice(0, -4), f]));
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => new Response((await import('node:fs')).readFileSync(`data/austria/${url}`))) as typeof fetch;
+  try {
+    const changes: boolean[] = [];
+    const stream = createStream(fresh.terrain, fresh.tiles, files, (_i, _j, tile) => changes.push(!!tile));
+    const [x, z] = at(48.11, 16.57), [x1, z1] = at(47.2, 14.75); // Schwechat, Zeltweg
+    await stream.ensure(x, z, 14000);
+    const first = fresh.tiles.size;
+    assert.ok(stream.ready(x, z) && first >= 4 && first <= 9, `${first}`);
+    assert.ok(!stream.ready(x1, z1));
+    await stream.ensure(x1, z1, 14000);
+    stream.update([[x1, z1]], 14000);
+    assert.ok(!stream.ready(x, z) && fresh.tiles.size <= 9);
+    assert.ok(changes.includes(false));
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('the autopilot flies from Vienna to Zeltweg without a break', () => {
+  const home = airport('LOWW'), goal = world.airports[airport('LOXZ')];
+  const s = Object.assign(createState(world, 0, 3, home), { assist: true });
+  for (let i = 0; i < 60 / STEP; i++) step(s, { ...neutral(), throttle: 1, pitch: !s.airborne && s.airspeed > 72 ? 1 : 0 }, world, STEP);
+  assert.ok(s.airborne && !s.crashed, s.msg);
+  cycleAutopilot(s);
+  cycleAutopilot(s); // hold, then navigate to the destination
+  let closest = Infinity, c = neutral();
+  c.throttle = 1;
+  for (let i = 0; i < 1500 / STEP && closest > 8000; i++) {
+    step(s, autopilot(s, c, goal, STEP, world), world, STEP);
+    assert.ok(!s.crashed, s.msg);
+    closest = Math.min(closest, Math.hypot(s.x - goal.x, s.z - goal.z));
+  }
+  assert.ok(closest <= 8000, `${closest}`);
+});
+
+test('a long view renders from a few tiles and the overview', () => {
+  const some = PLACES[0].create(base) as RealWorld;
+  const [x, z] = at(47.2, 14.75), ti = Math.floor(x / CELL / TILE), tj = Math.floor(z / CELL / TILE);
+  some.tiles.set(`${ti},${tj}`, world.tiles.get(`${ti},${tj}`)!);
+  const render = createRenderer(some), draw = () => {
+    const pixels = new Uint32Array(320 * 180);
+    render({ pos: [x, 3000, z], yaw: 1, pitch: -0.3, roll: 0, distance: 70000 }, [], 320, 180, 0, 180, pixels, new Float32Array(pixels.length));
+    return pixels;
+  };
+  const before = draw();
+  assert.ok(before.every(p => p >>> 24 === 255));
+  some.tiles.clear();
+  render.forget(ti, tj);
+  assert.ok(draw().every(p => p >>> 24 === 255));
+});

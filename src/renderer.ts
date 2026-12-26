@@ -1,21 +1,22 @@
 import type { View } from './raster';
 import type { Face } from './world';
-import type { Done, Init, Job } from './worker';
-import type { RealData } from './realworld';
+import type { Detail, Done, Init, Job } from './worker';
+import type { Base } from './realworld';
 
 declare const WORKER_SOURCE: string; // filled in by build.mjs
 
 /** A pool of workers that each draw one horizontal band. Band heights follow the workload. */
-export function createPool(threads: number, place: string, data: RealData | null) {
+export function createPool(threads: number, place: string, base: Base | null) {
   const url = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' }));
   const workers = Array.from({ length: threads }, () => new Worker(url));
   URL.revokeObjectURL(url);
-  const init: Init = { init: true, place, data };
+  const init: Init = { init: true, place, base };
   workers.forEach(w => w.postMessage(init)); // copies the data
   let share = workers.map(() => 1 / threads);
 
   return {
     close: () => workers.forEach(w => w.terminate()),
+    detail: (d: Detail) => workers.forEach(w => w.postMessage(d)),
     draw(g: CanvasRenderingContext2D, W: number, H: number, view: View, moving: Face[]): Promise<void> {
       let y = 0, sum = 0;
       const bands = share.map((s, n) => {

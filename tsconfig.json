@@ -4,5 +4,5 @@
     "lib": ["ES2022", "DOM"], "types": ["node"],
     "strict": true, "resolveJsonModule": true, "noUncheckedIndexedAccess": false, "noEmit": true
   },
-  "include": ["src", "test", "places"]
+  "include": ["tools/**/*.ts", "src", "test", "places"]
 }

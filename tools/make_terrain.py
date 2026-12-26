@@ -1,64 +1,81 @@
 #!/usr/bin/env python3
 """Builds data/vienna.bin, the real-terrain map, from open data.
 
-  make_terrain.py places/ID.json HGT_DIR NATURAL_EARTH_DIR
+  make_terrain.py HGT_DIR NATURAL_EARTH_DIR OUT.raw
 
-writes data/ID.bin, centred on the place file's "center".
+reads places/austria.json (and the regions' town and lake corrections) and writes the whole
+area as one raw grid for tools/bake.ts: a JSON line {"i0", "j0", "cols", "rows"}, then
+cols x rows heights (int16, south row first), then as many cover bytes (0 land, 1 water,
+2 town). Cells are 75 m; cell (i, j) is at i * 75 m east, j * 75 m north of the origin.
 
-HGT_DIR:  the 1 arc second tiles (N47E015.hgt ...) covering the map, from Sonny's LiDAR terrain model of
-          Europe (https://sonny.4lima.de, CC BY 4.0).
+HGT_DIR:  the 1 arc second tiles (N47E015.hgt ...) covering the area, from Sonny's LiDAR
+          terrain model of Europe (https://sonny.4lima.de, CC BY 4.0).
 NATURAL_EARTH_DIR: {rivers_lake_centerlines,rivers_europe,lakes,lakes_europe,
-          urban_areas}.geojson, the ne_10m files of Natural Earth without that prefix (public domain).
-
-The file is gzip of: 2049 x 2049 heights (metres above sea level, south row first,
-each stored as the difference from the plane through its western, southern and
-south-western neighbours, all low bytes then all high bytes), then 2049 x 2049
-cover bytes (0 land, 1 water, 2 town).
+          urban_areas}.geojson, the ne_10m files of Natural Earth without that prefix
+          (public domain).
 """
 import gzip, heapq, json, math, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-SIZE, CELL = 2049, 75.0
-place = json.loads(Path(sys.argv[1]).read_text())
-LAT0, LON0 = place['center']
+CELL, TILE = 75.0, 256
+config = json.loads(Path('places/austria.json').read_text())
+regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria')]
+(LAT0, LON0), ((south, west), (north, east)) = config['origin'], config['bounds']
 M_LAT = 111200.0
 M_LON = 111320.0 * math.cos(math.radians(LAT0))
-HALF = (SIZE - 1) * CELL / 2
-hgt_dir, ne_dir = Path(sys.argv[2]), Path(sys.argv[3])
+hgt_dir, ne_dir, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+# whole tiles that cover the bounds
+i0 = math.floor((west - LON0) * M_LON / CELL / TILE) * TILE
+i1 = math.ceil((east - LON0) * M_LON / CELL / TILE) * TILE
+j0 = math.floor((south - LAT0) * M_LAT / CELL / TILE) * TILE
+j1 = math.ceil((north - LAT0) * M_LAT / CELL / TILE) * TILE
+COLS, ROWS = i1 - i0, j1 - j0
+print('grid', COLS, 'x', ROWS)
 
 # heights: average of 3 x 3 bilinear samples per cell
-xs = np.arange(SIZE) * CELL - HALF
+xs = (i0 + np.arange(COLS)) * CELL
+ys = (j0 + np.arange(ROWS)) * CELL
+lon_all, lat_all = LON0 + xs / M_LON, LAT0 + ys / M_LAT
+total = np.zeros((ROWS, COLS), np.float32)
 offsets = (-CELL / 3, 0, CELL / 3)
-total = np.zeros((SIZE, SIZE))
 tiles = {}
-corner = lambda x, y: (math.floor(LAT0 + y / M_LAT), math.floor(LON0 + x / M_LON))
-(south, west), (north, east) = corner(-HALF - CELL, -HALF - CELL), corner(HALF + CELL, HALF + CELL)
-for la in range(south, north + 1):
-    for lo in range(west, east + 1):
-        t = np.fromfile(hgt_dir / f'{"N" if la >= 0 else "S"}{abs(la):02}{"E" if lo >= 0 else "W"}{abs(lo):03}.hgt', '>i2').reshape(3601, 3601).astype(np.float32)
-        t[t < -100] = np.nan
-        tiles[la, lo] = t
+for la in range(math.floor(lat_all[0] - 0.01), math.floor(lat_all[-1] + 0.01) + 1):
+    for lo in range(math.floor(lon_all[0] - 0.01), math.floor(lon_all[-1] + 0.01) + 1):
+        f = hgt_dir / f'N{la:02}E{lo:03}.hgt'
+        if f.exists():
+            t = np.fromfile(f, '>i2').reshape(3601, 3601).astype(np.float32)
+            t[t < -100] = np.nan
+            tiles[la, lo] = t
+print('source tiles', sorted(tiles))
 for dz in offsets:
     for dx in offsets:
-        lon = LON0 + (xs + dx) / M_LON
-        lat = LAT0 + (xs + dz) / M_LAT
-        sample = np.full((SIZE, SIZE), np.nan)
+        lon, lat = lon_all + dx / M_LON, lat_all + dz / M_LAT
+        sample = np.full((ROWS, COLS), np.nan, np.float32)
         for (la, lo), t in tiles.items():
             j, i = np.where((lat >= la) & (lat < la + 1))[0], np.where((lon >= lo) & (lon < lo + 1))[0]
             if not len(i) or not len(j):
                 continue
             row, col = (la + 1 - lat[j]) * 3600, (lon[i] - lo) * 3600
             r, c = np.minimum(row.astype(int), 3599), np.minimum(col.astype(int), 3599)
-            v, u = (row - r)[:, None], (col - c)[None, :]
+            v, u = (row - r).astype(np.float32)[:, None], (col - c).astype(np.float32)[None, :]
             a, b = t[np.ix_(r, c)], t[np.ix_(r, c + 1)]
             d, e = t[np.ix_(r + 1, c)], t[np.ix_(r + 1, c + 1)]
             sample[np.ix_(j, i)] = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v
         total += sample
 height = total / 9
-print('missing samples', int(np.isnan(height).sum()))
-height = np.where(np.isnan(height), np.nanmedian(height), height)
+missing = np.isnan(height)
+print('cells without data', int(missing.sum()))
+# the edges of the rectangle may reach past the tiles: repeat the nearest known height
+if missing.any():
+    for j in range(ROWS):
+        known = np.where(~missing[j])[0]
+        if len(known):
+            height[j] = np.interp(np.arange(COLS), known, height[j, known])
+    for j in np.where(np.isnan(height[:, 0]))[0]:
+        good = np.where(~np.isnan(height[:, 0]))[0]
+        height[j] = height[good[np.argmin(abs(good - j))]]
 
 def features(name):
     return json.loads((ne_dir / f'{name}.geojson').read_text())['features']
@@ -68,12 +85,12 @@ def parts(geometry, kind):
     c = geometry['coordinates']
     return c if geometry['type'] == 'Multi' + kind else [c] if geometry['type'] == kind else []
 def cell(lon, lat):
-    return ((lon - LON0) * M_LON + HALF) / CELL, ((lat - LAT0) * M_LAT + HALF) / CELL
+    return (lon - LON0) * M_LON / CELL - i0, (lat - LAT0) * M_LAT / CELL - j0
 def inside(i, j):
-    return 0 <= i < SIZE and 0 <= j < SIZE
+    return 0 <= i < COLS and 0 <= j < ROWS
 
 def polygons(names):
-    mask = Image.new('1', (SIZE, SIZE))
+    mask = Image.new('1', (COLS, ROWS))
     draw = ImageDraw.Draw(mask)
     for name in names:
         for f in features(name):
@@ -83,7 +100,7 @@ def polygons(names):
                     draw.polygon([cell(*p[:2]) for p in hole], fill=0)
     return np.array(mask)
 
-cover = np.zeros((SIZE, SIZE), np.uint8)
+cover = np.zeros((ROWS, COLS), np.uint8)
 cover[polygons(['urban_areas'])] = 2
 lakes = polygons(['lakes', 'lakes_europe'])
 level = height.copy()
@@ -93,7 +110,7 @@ level = height.copy()
 # Natural Earth line, where every metre above the low ground there costs extra.
 def trace(points, corridor):
     """points: the river's line in cells, inside the map. Returns the traced cells."""
-    mask = Image.new('1', (SIZE, SIZE))
+    mask = Image.new('1', (COLS, ROWS))
     ImageDraw.Draw(mask).line(points, fill=1, width=2 * corridor, joint='curve')
     allowed = np.array(mask)
     def lowest(x, y):
@@ -107,7 +124,7 @@ def trace(points, corridor):
     # the valley floor around each cell, to measure heights against
     r = corridor
     floor = {}
-    small = np.array([[height[j:j + 8, i:i + 8].min() for i in range(0, SIZE, 8)] for j in range(0, SIZE, 8)])
+    small = np.array([[height[j:j + 8, i:i + 8].min() for i in range(0, COLS, 8)] for j in range(0, ROWS, 8)])
     def base(i, j):
         key = (i // 8, j // 8)
         if key not in floor:
@@ -154,20 +171,23 @@ for name in ('rivers_lake_centerlines', 'rivers_europe'):
                     continue
                 if len(run) > 8:
                     path = trace(run, 40 if big else 20)
-                    mask = Image.new('1', (SIZE, SIZE))
+                    mask = Image.new('1', (COLS, ROWS))
                     ImageDraw.Draw(mask).line(path, fill=1, width=3 if big else 1, joint='curve')
                     cover[np.array(mask)] = 1
                 run = []
 
 # towns the world-wide data is too coarse for, given in the place file
-ys, xs_ = np.mgrid[0:SIZE, 0:SIZE]
-for lat, lon, radius in place.get('builtup', []):
-    x, y = cell(lon, lat)
-    d = np.hypot(xs_ - x, ys - y) * CELL + 180 * np.sin(np.arctan2(ys - y, xs_ - x) * 5 + lat * 1000)
-    cover[(d < radius) & (cover == 0)] = 2
+
+for lat, lon, radius in (b for r in regions for b in r.get('builtup', [])):
+    x, y = (int(v) for v in cell(lon, lat))
+    n = int(radius / CELL) + 4
+    gy, gx = np.mgrid[y - n:y + n, x - n:x + n]
+    d = np.hypot(gx - x, gy - y) * CELL + 180 * np.sin(np.arctan2(gy - y, gx - x) * 5 + lat * 1000)
+    part = cover[y - n:y + n, x - n:x + n]
+    part[(d < radius) & (part == 0)] = 2
 
 # lakes it lacks: in the laser data a lake is perfectly flat, so flood outwards from a point in it
-for lat, lon in place.get('lakes', []):
+for lat, lon in (p for r in regions for p in r.get('lakes', [])):
     x, y = (int(round(v)) for v in cell(lon, lat))
     flat = np.abs(height - height[y, x]) < 0.6
     seen, queue = {(x, y)}, [(x, y)]
@@ -183,24 +203,27 @@ for lat, lon in place.get('lakes', []):
 
 # water lies flat
 pad = np.pad(height, 2, mode='edge')
-low = np.min([pad[2 + a:2 + a + SIZE, 2 + b:2 + b + SIZE] for a in range(-2, 3) for b in range(-2, 3)], axis=0)
+low = height.copy()
+for a in range(-2, 3):
+    for b in range(-2, 3):
+        np.minimum(low, pad[2 + a:2 + a + ROWS, 2 + b:2 + b + COLS], out=low)
 level[cover == 1] = low[cover == 1]
 if lakes.any():
     cover[lakes] = 1
     level[lakes] = np.minimum(level[lakes], np.percentile(height[lakes], 20))
 
-h = np.round(level).astype(np.int32)
-d = np.diff(np.diff(h, axis=0, prepend=0), axis=1, prepend=0).astype('<i2')
-raw = d.view(np.uint8).reshape(-1, 2)
-blob = gzip.compress(raw[:, 0].tobytes() + raw[:, 1].tobytes() + cover.tobytes(), 9, mtime=0)
-Path(f"data/{place['id']}.bin").write_bytes(blob)
-print(f'heights {h.min()}..{h.max()} m, water {np.mean(cover == 1):.1%}, town {np.mean(cover == 2):.1%}, {len(blob) / 1e6:.2f} MB')
+h = np.round(level).astype('<i2')
+with out.open('wb') as f:
+    f.write((json.dumps({'i0': i0, 'j0': j0, 'cols': COLS, 'rows': ROWS}) + '\n').encode())
+    f.write(h.tobytes())
+    f.write(cover.tobytes())
+print(f'heights {h.min()}..{h.max()} m, water {np.mean(cover == 1):.1%}, town {np.mean(cover == 2):.1%}')
 
 # a preview picture, north up
 shade = np.clip(0.8 + np.gradient(level, axis=1) / 60, 0.4, 1.2)
-rgb = np.zeros((SIZE, SIZE, 3))
-for limit, colour in ((-1e9, (110, 150, 80)), (500, (70, 115, 60)), (1600, (135, 125, 110)), (1900, (235, 238, 242))):
+rgb = np.zeros((ROWS, COLS, 3), np.uint8)
+for limit, colour in ((-1e9, (110, 150, 80)), (500, (70, 115, 60)), (1800, (135, 125, 110)), (2100, (235, 238, 242))):
     rgb[level > limit] = colour
 rgb[cover == 2] = (170, 150, 140)
 rgb[cover == 1] = (50, 110, 170)
-Image.fromarray(np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)[::-1]).resize((1024, 1024)).save(f"/tmp/{place['id']}.png")
+Image.fromarray(np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)[::-1]).resize((COLS // 3, ROWS // 3)).save('/tmp/austria.png')

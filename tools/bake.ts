@@ -1,0 +1,166 @@
+/*
+ * Turns the raw grid of tools/make_terrain.py and the descriptions in places/ into the game's
+ * data: levels the airports, shapes the ground around the circuit, puts up the buildings, and
+ * cuts the result into tiles. Usage (from the repository root): npm run bake -- area.raw
+ */
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import austria from '../places/austria.json';
+import styria from '../places/styria.json';
+import vienna from '../places/vienna.json';
+import { local, place, runwayHeight, type Airport } from '../src/airports';
+import { encodeGrid } from '../src/codec';
+import type { Meta } from '../src/realworld';
+import type { AirportSpec, PlaceSpec } from '../src/spec';
+import { CELL, COARSE, createBuilder, TILE } from '../src/world';
+import { buildCircuit } from './circuit';
+
+const REGIONS: PlaceSpec[] = [vienna, styria]; // the airports are listed in this order (see src/places.ts)
+const OUT = `data/${austria.id}`;
+
+/** Metres east and north of the map's origin (the same formula as in the Python tool). */
+const [lat0, lon0] = austria.origin;
+export const at = (lat: number, lon: number): [number, number] =>
+  [(lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (lat - lat0) * 111200];
+
+export interface Grid { height: Float32Array; cover: Uint8Array; i0: number; j0: number; cols: number; rows: number }
+
+const raw = readFileSync(process.argv[2]), end = raw.indexOf(10);
+const { i0, j0, cols, rows } = JSON.parse(raw.subarray(0, end).toString());
+const n = cols * rows, heights = new Int16Array(raw.buffer.slice(raw.byteOffset + end + 1, raw.byteOffset + end + 1 + 2 * n));
+const grid: Grid = { height: Float32Array.from(heights), cover: new Uint8Array(raw.subarray(end + 1 + 2 * n)), i0, j0, cols, rows };
+const index = (i: number, j: number) => Math.max(0, Math.min(rows - 1, j - j0)) * cols + Math.max(0, Math.min(cols - 1, i - i0));
+
+/** The height of the ground, as the game will draw it. */
+const ground = (x: number, z: number) => {
+  const fx = x / CELL, fz = z / CELL, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h = grid.height;
+  const a = h[index(i, j)], b = h[index(i + 1, j)], c = h[index(i, j + 1)], d = h[index(i + 1, j + 1)];
+  return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
+};
+
+type LatLon = number[];
+const STYLES: Record<string, string[]> = {
+  church: ['#b9ad95', '#9d927d', '#4a6b5a'], tower: ['#e0ddd2', '#c4c0b4', '#c0392b'], glass: ['#6f879d', '#566b80', '#a9bfd3'],
+  red: ['#c0392b', '#96281b', '#e8e2d0'], terminal: ['#c9d1d9', '#a9b2bc', '#56687a'], castle: ['#f2efe6', '#d8d5cc', '#b5482f'],
+  hangar: ['#b7bcc2', '#959aa0', '#5d6d7e'], hut: ['#8d5a3b', '#6f452d', '#4a2f20'],
+};
+
+function airport(spec: AirportSpec, project: typeof at): Airport {
+  const strip = (x: number, z: number, heading: number, length: number): Airport => ({
+    code: spec.code, name: spec.name, x, z, heading, length, width: spec.width,
+    elevation: 0, slope: 0, runways: [0], glide: spec.glide ?? 3, start: { along: 60, reverse: false },
+  });
+  const between = ([from, to]: LatLon[]) => {
+    const [x, z] = project(from[0], from[1]), [x1, z1] = project(to[0], to[1]);
+    return strip(x, z, Math.atan2(x1 - x, z1 - z), Math.hypot(x1 - x, z1 - z));
+  };
+  let main: Airport;
+  if (spec.runway) main = between(spec.runway);
+  else {
+    const [cx, cz] = project(spec.middle![0], spec.middle![1]), heading = (spec.heading! * Math.PI) / 180, length = spec.length!;
+    main = strip(cx - (Math.sin(heading) * length) / 2, cz - (Math.cos(heading) * length) / 2, heading, length);
+  }
+  if (spec.takeoffReversed) main.start = { along: main.length - 30, reverse: true };
+  else if (spec.sloped) main.start = { along: 25, reverse: false };
+  if (spec.also) main.also = spec.also.map(between);
+  return main;
+}
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
+/** Levels the ground under and around a runway. */
+function flatten({ height, cover, i0, j0, cols }: Grid, a: Airport) {
+  const margin = 400, side = a.width / 2 + 60;
+  const [mx, mz] = place(a, a.length / 2, 0), reach = a.length / 2 + margin + 200;
+  for (let j = Math.floor((mz - reach) / CELL); j <= (mz + reach) / CELL; j++)
+    for (let i = Math.floor((mx - reach) / CELL); i <= (mx + reach) / CELL; i++) {
+      const p = local(a, i * CELL, j * CELL);
+      // one cell beyond the paving is fully level, then it blends into the land
+      const away = Math.hypot(Math.max(0, -CELL - p.along, p.along - a.length - CELL), Math.max(0, Math.abs(p.across) - side - CELL));
+      if (away >= margin) continue;
+      const w = smooth(away / margin), k = (j - j0) * cols + i - i0;
+      height[k] = runwayHeight(a, p.along) * (1 - w) + height[k] * w;
+      cover[k] = 0;
+    }
+}
+
+// airports: fit them to the land, then level the ground for them
+const specs = REGIONS.flatMap(r => r.airports), airports = specs.map(spec => airport(spec, at));
+airports.forEach((a, k) => {
+  const all = [a, ...(a.also ?? [])];
+  if (specs[k].sloped) {
+    const [ex, ez] = place(a, a.length, 0);
+    a.elevation = ground(a.x, a.z);
+    a.slope = Math.max(-0.03, Math.min(0.03, (ground(ex, ez) - a.elevation) / a.length));
+  } else {
+    // one height for the whole field
+    const ends = all.flatMap(r => [ground(r.x, r.z), ground(...place(r, r.length, 0))]);
+    const level = ends.reduce((s, h) => s + h, 0) / ends.length;
+    for (const r of all) r.elevation = level;
+  }
+  for (const r of all) flatten(grid, r);
+});
+
+const { faces, boxes, box, runways } = createBuilder();
+runways(airports);
+for (const [, lat, lon, w, h, style] of REGIONS.flatMap(r => r.landmarks)) {
+  const [x, z] = at(+lat, +lon);
+  box(x, z, +w, +h, STYLES[style], ground(x, z));
+}
+airports.forEach((a, k) => {
+  for (const [along, across, w, h, style] of specs[k].buildings ?? []) {
+    const [x, z] = place(a, +along, +across);
+    box(x, z, +w, +h, STYLES[style], ground(x, z));
+  }
+});
+
+let track: Meta['track'];
+const rings: Meta['rings'] = [];
+const laps: Meta['rings'] = [];
+for (const region of REGIONS) {
+  const circuit = region.circuit && buildCircuit(region.circuit, at, grid, ground);
+  if (circuit) {
+    faces.push(...circuit.faces);
+    boxes.push(...circuit.boxes);
+    track = { name: region.circuit!.name, line: circuit.line };
+    // a lap of the circuit, flown through rings
+    for (const f of [0.06, 0.2, 0.31, 0.45, 0.62, 0.76, 0.86, 0.985]) {
+      const p = circuit.lap[Math.floor(f * circuit.lap.length)];
+      laps.push({ x: p.x, y: p.y + 55, z: p.z, heading: p.heading });
+    }
+  }
+}
+for (const [lat, lon, above] of REGIONS.flatMap(r => r.rings)) {
+  const [x, z] = at(lat, lon);
+  rings.push({ x, y: ground(x, z) + above, z, heading: 0 });
+}
+
+const meta: Meta = {
+  name: austria.name, credit: austria.credit, i0, j0, cols, rows, rock: austria.rock, snow: austria.snow,
+  airports, rings: [...rings, ...laps], faces, boxes, track,
+  places: REGIONS.flatMap(r => r.towns).map(([name, lat, lon]) => { const [x, z] = at(+lat, +lon); return { name: String(name), x, z }; }),
+};
+
+/** A part of the grid, every step-th cell. Heights are rounded down so that nothing pokes through the track. */
+function cut(fromI: number, fromJ: number, wide: number, high: number, step: number, coverAt: number) {
+  const height = new Int16Array(wide * high), cover = new Uint8Array(wide * high);
+  for (let j = 0; j < high; j++)
+    for (let i = 0; i < wide; i++) {
+      height[j * wide + i] = Math.floor(grid.height[index(fromI + i * step, fromJ + j * step)] + 0.01);
+      cover[j * wide + i] = grid.cover[index(fromI + i * step + coverAt, fromJ + j * step + coverAt)];
+    }
+  return encodeGrid(height, cover, wide);
+}
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+let total = 0;
+const save = (name: string, bytes: Uint8Array) => {
+  const packed = gzipSync(bytes, { level: 9 });
+  total += packed.length;
+  writeFileSync(`${OUT}/${name}.bin`, packed);
+};
+const overview = cut(i0, j0, cols / COARSE + 1, rows / COARSE + 1, COARSE, COARSE / 2);
+save('base', Buffer.concat([Buffer.from(JSON.stringify(meta, (_, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v) + '\n'), overview]));
+for (let tj = j0 / TILE; tj < (j0 + rows) / TILE; tj++)
+  for (let ti = i0 / TILE; ti < (i0 + cols) / TILE; ti++) save(`${ti}_${tj}`, cut(ti * TILE, tj * TILE, TILE + 1, TILE + 1, 1, 0));
+console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces`);

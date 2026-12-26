@@ -1,24 +1,23 @@
+import austria from '../places/austria.json';
 import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
-import { createRealWorld, type PlaceSpec, type RealData } from './realworld';
+import { createRealWorld, type Base } from './realworld';
 import { createWorld, type World } from './world';
 
-/** Everything the menu lists. A new real place is a JSON file, its data file, and a line here. */
+/** Everything the menu lists. */
 export interface Place {
   id: string; name: string; about: string; credit?: string;
   airports: { code: string; name: string; note: string; short?: boolean }[]; // short: not for the jets
-  real: boolean;                        // needs data/<id>.bin
-  create(data: RealData | null): World; // changes the data: pass a copy
+  real: boolean;                  // needs data/<id>/
+  create(base: Base | null): World;
 }
 
-const real = (spec: PlaceSpec): Place => ({
-  id: spec.id, name: spec.name, about: spec.about, credit: spec.credit, airports: spec.airports, real: true,
-  create: data => createRealWorld(spec, data!),
-});
-
 export const PLACES: Place[] = [
-  real(vienna),
-  real(styria),
+  {
+    id: austria.id, name: austria.name, about: austria.about, credit: austria.credit, real: true,
+    airports: [...vienna.airports, ...styria.airports], // in the order of tools/bake.ts
+    create: base => createRealWorld(base!),
+  },
   {
     id: 'fictional', name: 'Fictional world', about: 'Invented hills, coast and mountains', real: false,
     airports: [

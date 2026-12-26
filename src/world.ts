@@ -11,7 +11,7 @@ export interface World {
   places: { name: string; x: number; z: number }[]; // towns, for the map
   /** Ground height above sea level. */
   heightAt(x: number, z: number): number;
-  terrain: Terrain | null;
+  terrain: Terrain;
   faces: Face[];          // buildings, runway and other fixed things
   boxes: Box[];
   rings: Ring[];
@@ -21,7 +21,7 @@ export interface World {
   groundKind(i: number, j: number, height: number, slope: number): number;
   /** What stands on the ground here: nothing, a tree or a house. */
   cover(x: number, z: number): 'tree' | 'house' | null;
-  outside: { height: number; kind: number }; // beyond the edge of the map
+  outside: { height: number; kind: number }; // beyond the edge of a map that has no overview
   peaks: { rock: number; snow: number };     // heights where the map turns grey and white
   credit?: string;                           // whose data the map shows
   track?: { name: string; line: [number, number][] }; // a race circuit, for the map
@@ -31,11 +31,21 @@ export const GROUND = {
   water: 0, field: 1, field2: 2, field3: 3, rock: 4, snow: 5, sand: 6, forest: 7, town: 8, town2: 9,
 };
 
-export const CELL = 75;        // metres between height samples
-export const SIZE = 2049;      // samples per side: about 154 km
-export const HALF = ((SIZE - 1) * CELL) / 2;
+export const CELL = 75;        // metres between height samples; cell (i, j) is at i * CELL east, j * CELL north
+export const TILE = 256;       // cells per side of a terrain tile
+export const COARSE = 8;       // the overview holds every 8th sample
 export const WATER = -4;
-export interface Terrain { height: Float32Array }
+
+/** (TILE + 1) x (TILE + 1) samples, so neighbours share their edges. */
+export interface Tile { height: ArrayLike<number>; cover: ArrayLike<number> } // cover: 0 land, 1 water, 2 town, 3 meadow
+
+export interface Terrain {
+  i0: number; j0: number; cols: number; rows: number; // the extent of the map, in cells
+  /** A tile in full detail, if it is here. Tile (ti, tj) starts at cell (ti * TILE, tj * TILE). */
+  tile(ti: number, tj: number): Tile | undefined;
+  /** The whole map at every COARSE-th sample, for what is far away. Without it, tile() always answers. */
+  coarse?: { height(i: number, j: number): number; cover(i: number, j: number): number };
+}
 
 export const hash = (x: number, z: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263)) | 0;
@@ -88,23 +98,46 @@ function groundHeight(x: number, z: number): number {
   return h;
 }
 
+/** Tiles of the fictional world, worked out when first needed. */
 function createTerrain(): Terrain {
-  const height = new Float32Array(SIZE * SIZE);
-  for (let j = 0; j < SIZE; j++)
-    for (let i = 0; i < SIZE; i++) height[j * SIZE + i] = groundHeight(i * CELL - HALF, j * CELL - HALF);
-  return { height };
+  const tiles = new Map<string, Tile>();
+  return {
+    i0: -1024, j0: -1024, cols: 2048, rows: 2048,
+    tile(ti, tj) {
+      let tile = tiles.get(`${ti},${tj}`);
+      if (!tile) {
+        const n = TILE + 1, height = new Float32Array(n * n);
+        for (let j = 0; j < n; j++)
+          for (let i = 0; i < n; i++) height[j * n + i] = groundHeight((ti * TILE + i) * CELL, (tj * TILE + j) * CELL);
+        tiles.set(`${ti},${tj}`, tile = { height, cover: new Uint8Array(n * n) });
+      }
+      return tile;
+    },
+  };
 }
 
-export function sample({ height }: Terrain, x: number, z: number, beyond = WATER): number {
-  const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
-  const i = Math.floor(fx), j = Math.floor(fz);
-  if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return beyond;
-  const u = fx - i, v = fz - j, n = j * SIZE + i;
-  const a = height[n], d = height[n + SIZE + 1];
-  // the same two triangles per cell that are drawn
-  return u > v
-    ? a + (height[n + 1] - a) * u + (d - height[n + 1]) * v
-    : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;
+/** Height of the ground at (x, z), from the same two triangles per cell that are drawn. */
+export function sample(terrain: Terrain, x: number, z: number, beyond = WATER): number {
+  const { i0, j0, cols, rows, coarse } = terrain;
+  let fx = x / CELL, fz = z / CELL;
+  if (fx < i0 || fz < j0 || fx >= i0 + cols || fz >= j0 + rows) {
+    if (!coarse) return beyond;
+    fx = Math.max(i0, Math.min(i0 + cols - 0.001, fx)); // the land at the edge goes on
+    fz = Math.max(j0, Math.min(j0 + rows - 0.001, fz));
+  }
+  let i = Math.floor(fx), j = Math.floor(fz);
+  const ti = Math.floor(i / TILE), tj = Math.floor(j / TILE), tile = terrain.tile(ti, tj);
+  let a: number, b: number, c: number, d: number, u: number, v: number;
+  if (tile) {
+    const n = (j - tj * TILE) * (TILE + 1) + i - ti * TILE, h = tile.height;
+    a = h[n]; b = h[n + 1]; c = h[n + TILE + 1]; d = h[n + TILE + 2];
+    u = fx - i; v = fz - j;
+  } else {
+    i = Math.floor(fx / COARSE) * COARSE; j = Math.floor(fz / COARSE) * COARSE;
+    a = coarse!.height(i, j); b = coarse!.height(i + COARSE, j); c = coarse!.height(i, j + COARSE); d = coarse!.height(i + COARSE, j + COARSE);
+    u = (fx - i) / COARSE; v = (fz - j) / COARSE;
+  }
+  return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
 }
 
 /** Collects the fixed things of a world: flat decals, runways and buildings. */

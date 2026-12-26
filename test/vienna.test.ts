@@ -1,16 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { local, place, runwayHeight } from '../src/airports';
 import { autopilot } from '../src/autopilot';
 import { createState, neutral, step, STEP } from '../src/flight';
 import { createRenderer } from '../src/raster';
-import { PLACES } from '../src/places';
-import { decodeTerrain, projection } from '../src/realworld';
+import { at, world } from './austria';
 
-const world = PLACES[0].create(decodeTerrain(gunzipSync(readFileSync('data/vienna.bin'))));
-const at = projection([47.95, 16.25]);
 const height = (lat: number, lon: number) => world.heightAt(...at(lat, lon));
 
 test('the land is where it should be', () => {

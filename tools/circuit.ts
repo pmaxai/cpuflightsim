@@ -1,18 +1,11 @@
-import { CELL, hash, HALF, SIZE, type Box, type Face, type Vec3 } from './world';
+import { CELL, hash, type Box, type Face, type Vec3 } from '../src/world';
+import type { CircuitSpec, StandSpec } from '../src/spec';
+import type { Grid } from './bake';
 
 /*
  * A race circuit, built from its centre line. Distances along the lap are given as a
  * fraction of it (0 at the start line, in driving direction), sides as 1 = right, -1 = left.
  */
-export interface StandSpec { from: number; to: number; side: number; gap: number; rows: number; roof?: boolean; name: string }
-export interface CircuitSpec {
-  name: string;
-  line: number[][];            // longitude, latitude: a closed loop, starting at the start line
-  width: number;               // m
-  pit: { from: number; to: number; side: number };
-  stands: StandSpec[];
-}
-
 interface Point { x: number; z: number; y: number; dx: number; dz: number; turn: number; s: number }
 const STEP = 8; // m between points of the resampled line
 
@@ -43,12 +36,11 @@ function resample(line: [number, number][]): Point[] {
 export interface Circuit {
   faces: Face[]; boxes: Box[];
   line: [number, number][];                   // for the map
-  near(x: number, z: number): boolean;        // nothing grows or is built here
   lap: { x: number; y: number; z: number; heading: number }[]; // a point every step
 }
 
 export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) => [number, number],
-  height: Float32Array, cover: Uint8Array, ground: (x: number, z: number) => number): Circuit {
+  { height, cover, i0, j0, cols }: Grid, ground: (x: number, z: number) => number): Circuit {
   const pts = resample([...spec.line, spec.line[0]].map(([lon, lat]) => at(lat, lon)));
   const n = pts.length;
   const wrap = (i: number) => ((i % n) + n) % n;
@@ -66,9 +58,9 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
   const reach = 230, level = 112; // a cell's corners are all within 106 m of anything on it
   const nearest = new Map<number, { d: number; y: number }>();
   for (const p of pts)
-    for (let j = Math.floor((p.z - reach + HALF) / CELL); j <= (p.z + reach + HALF) / CELL; j++)
-      for (let i = Math.floor((p.x - reach + HALF) / CELL); i <= (p.x + reach + HALF) / CELL; i++) {
-        const d = Math.hypot(i * CELL - HALF - p.x, j * CELL - HALF - p.z), k = j * SIZE + i;
+    for (let j = Math.floor((p.z - reach) / CELL); j <= (p.z + reach) / CELL; j++)
+      for (let i = Math.floor((p.x - reach) / CELL); i <= (p.x + reach) / CELL; i++) {
+        const d = Math.hypot(i * CELL - p.x, j * CELL - p.z), k = (j - j0) * cols + i - i0;
         const e = nearest.get(k);
         if (d <= reach && (!e || d < e.d)) nearest.set(k, { d, y: p.y });
       }
@@ -87,8 +79,8 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
           const over = ground(x, z) - (p.y - 0.6);
           if (over <= 0) continue;
           // the three corners of the triangle drawn at this spot (see sample in world.ts)
-          const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL, i = Math.floor(fx), j = Math.floor(fz), k = j * SIZE + i;
-          for (const corner of [k, k + SIZE + 1, fx - i > fz - j ? k + 1 : k + SIZE]) height[corner] -= over;
+          const fx = x / CELL, fz = z / CELL, i = Math.floor(fx), j = Math.floor(fz), k = (j - j0) * cols + i - i0;
+          for (const corner of [k, k + cols + 1, fx - i > fz - j ? k + 1 : k + cols]) height[corner] -= over;
         }
 
   const faces: Face[] = [], boxes: Box[] = [];
@@ -205,15 +197,9 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
     }
   }
 
-  // nothing grows within reach of the track
-  const grid = new Set<string>();
-  for (const p of pts)
-    for (let i = -2; i <= 2; i++)
-      for (let j = -2; j <= 2; j++) grid.add(`${Math.floor(p.x / 40) + i},${Math.floor(p.z / 40) + j}`);
   return {
     faces, boxes,
     line: pts.map(p => [p.x, p.z]),
-    near: (x, z) => grid.has(`${Math.floor(x / 40)},${Math.floor(z / 40)}`),
     lap: pts.map(p => ({ x: p.x, y: p.y, z: p.z, heading: Math.atan2(p.dx, p.dz) })),
   };
 }

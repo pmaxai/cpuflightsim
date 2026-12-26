@@ -1,18 +1,18 @@
-import { CELL, hash, HALF, SIZE, type Face, type World } from './world';
+import { CELL, COARSE, hash, TILE, type Face, type Tile, type World } from './world';
 
 export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number }
 
 const SKY_TOP = [96, 156, 224], HAZE = [186, 214, 236];
 const NEAR = 1;
 const CHUNK = 16; // cells per side
-const CHUNKS = (SIZE - 1) / CHUNK;
 const SUN = [-0.5, 0.75, -0.43];
 const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128], [46, 96, 50], [150, 138, 128], [128, 112, 108]];
 const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
 interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number }
-interface Chunk { x: number; z: number; low: number; high: number; trees: number[] | null }
+/** A square of 16 x 16 cells, sampled every `res` cells: 1 from a tile, COARSE from the overview. */
+interface Chunk { x: number; z: number; res: number; h: Float32Array; colors: Uint8Array; low: number; high: number; trees: number[] | null }
 
 const parse = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 
@@ -30,33 +30,51 @@ function lit(face: Face): Flat {
 /** Everything about the fixed world that only needs working out once. */
 export function createRenderer(world: World) {
   const fixed = world.faces.map(lit);
-  const height = world.terrain!.height;
-  const chunks: Chunk[] = [];
-  for (let cj = 0; cj < CHUNKS; cj++)
-    for (let ci = 0; ci < CHUNKS; ci++) {
-      let low = Infinity, high = -Infinity;
-      for (let j = cj * CHUNK; j <= (cj + 1) * CHUNK; j++)
-        for (let i = ci * CHUNK; i <= (ci + 1) * CHUNK; i++) {
-          const h = height[j * SIZE + i];
-          low = Math.min(low, h);
-          high = Math.max(high, h);
-        }
-      chunks.push({ x: ci * CHUNK * CELL - HALF, z: cj * CHUNK * CELL - HALF, low, high, trees: null });
-    }
+  const terrain = world.terrain, { coarse } = terrain;
+  const i0 = terrain.i0 / CHUNK, j0 = terrain.j0 / CHUNK, i1 = i0 + terrain.cols / CHUNK, j1 = j0 + terrain.rows / CHUNK;
+  const chunks = new Map<number, Chunk>();
+  const key = (ci: number, cj: number) => cj * 65536 + ci;
+  const PER = TILE / CHUNK; // chunks per side of a tile
 
-  /** Terrain colour per cell and triangle, lit by the slope. */
-  const colors = new Uint8Array((SIZE - 1) * (SIZE - 1) * 6);
-  for (let j = 0; j < SIZE - 1; j++)
-    for (let i = 0; i < SIZE - 1; i++)
-      for (let t = 0; t < 2; t++) {
-        const n = j * SIZE + i, a = height[n], b = height[n + 1], c = height[n + SIZE], d = height[n + SIZE + 1];
-        const dx = t ? d - c : b - a, dz = t ? c - a : d - b, h = (a + d) / 2;
-        const slope = Math.hypot(dx, dz) / CELL;
-        const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + CELL * SUN[1] - dz * SUN[2]) / Math.hypot(dx, CELL, dz));
-        const kind = world.groundKind(i, j, h, slope);
-        const k = (j * (SIZE - 1) + i) * 6 + t * 3, speckle = 0.94 + hash(i * 2 + t, j) * 0.12;
-        for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);
+  /** Heights and lit colours of one chunk. Chunks beyond the map repeat its edge. */
+  function make(ci: number, cj: number, tile: Tile | undefined): Chunk {
+    const res = tile ? 1 : COARSE, n = CHUNK / res, h = new Float32Array((n + 1) * (n + 1));
+    const ti = Math.floor(ci / PER), tj = Math.floor(cj / PER);
+    const li = (ci - ti * PER) * CHUNK, lj = (cj - tj * PER) * CHUNK;
+    let low = Infinity, high = -Infinity;
+    for (let j = 0; j <= n; j++)
+      for (let i = 0; i <= n; i++) {
+        const v = tile ? tile.height[(lj + j) * (TILE + 1) + li + i] : coarse!.height(ci * CHUNK + i * res, cj * CHUNK + j * res);
+        h[j * (n + 1) + i] = v;
+        low = Math.min(low, v);
+        high = Math.max(high, v);
       }
+    const colors = new Uint8Array(n * n * 6), wide = CELL * res;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++)
+        for (let t = 0; t < 2; t++) {
+          const m = j * (n + 1) + i, a = h[m], b = h[m + 1], c = h[m + n + 1], d = h[m + n + 2];
+          const dx = t ? d - c : b - a, dz = t ? c - a : d - b, mean = (a + d) / 2;
+          const slope = Math.hypot(dx, dz) / wide;
+          const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + wide * SUN[1] - dz * SUN[2]) / Math.hypot(dx, wide, dz));
+          const gi = ci * CHUNK + i * res, gj = cj * CHUNK + j * res;
+          const kind = world.groundKind(gi, gj, mean, slope);
+          const k = (j * n + i) * 6 + t * 3, speckle = 0.94 + hash(gi * 2 + t, gj) * 0.12;
+          for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);
+        }
+    return { x: ci * CHUNK * CELL, z: cj * CHUNK * CELL, res, h, colors, low, high, trees: null };
+  }
+
+  /** The chunk to draw: in detail if wanted and here, else from the overview. */
+  function chunkAt(ci: number, cj: number, detail: boolean): Chunk {
+    const inside = ci >= i0 && cj >= j0 && ci < i1 && cj < j1;
+    const tile = inside && (detail || !coarse) ? terrain.tile(Math.floor(ci / PER), Math.floor(cj / PER)) : undefined;
+    // coarse and detailed versions are kept side by side
+    const k = key(ci, cj) * 2 + (tile ? 1 : 0);
+    let chunk = chunks.get(k);
+    if (!chunk) chunks.set(k, chunk = make(ci, cj, tile));
+    return chunk;
+  }
 
   /** Trees and houses of one chunk: x, y, z, height, and 0 for a tree or 1 for a house. */
   function objects(chunk: Chunk): number[] {
@@ -71,8 +89,15 @@ export function createRenderer(world: World) {
     return (chunk.trees = out);
   }
 
+  /** Forgets the detail of a tile that is no longer kept. */
+  renderBand.forget = (ti: number, tj: number) => {
+    for (let cj = tj * PER; cj < (tj + 1) * PER; cj++)
+      for (let ci = ti * PER; ci < (ti + 1) * PER; ci++) chunks.delete(key(ci, cj) * 2 + 1);
+  };
+  return renderBand;
+
   /** Renders rows y0..y1 of a W x H picture into pixels (RGBA). */
-  return function renderBand(view: View, moving: Face[], W: number, H: number, y0: number, y1: number, pixels: Uint32Array, depth: Float32Array): void {
+  function renderBand(view: View, moving: Face[], W: number, H: number, y0: number, y1: number, pixels: Uint32Array, depth: Float32Array): void {
     if (y1 <= y0) return;
     const F = W * 0.7;
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch),
@@ -188,26 +213,35 @@ export function createRenderer(world: World) {
     };
 
     // terrain: fine near the aircraft, coarse far away
-    const grid = (i: number, j: number) => height[j * SIZE + i];
     const span = CHUNK * CELL;
     const around = Math.ceil(view.distance / span) + 1;
-    const hereI = Math.floor((px + HALF) / span), hereJ = Math.floor((pz + HALF) / span);
-    const nearby: number[] = [];
-    for (let cj = Math.max(0, hereJ - around); cj <= Math.min(CHUNKS - 1, hereJ + around); cj++)
-      for (let ci = Math.max(0, hereI - around); ci <= Math.min(CHUNKS - 1, hereI + around); ci++) nearby.push(cj * CHUNKS + ci);
-    for (const c of nearby) {
-      const chunk = chunks[c];
-      const mx = chunk.x + span / 2, mz = chunk.z + span / 2;
+    const hereI = Math.floor(px / span), hereJ = Math.floor(pz / span);
+    for (let cj = hereJ - around; cj <= hereJ + around; cj++)
+    for (let ci = hereI - around; ci <= hereI + around; ci++) {
+      const mx = (ci + 0.5) * span, mz = (cj + 0.5) * span;
       const away = Math.hypot(mx - px, mz - pz);
       if (away > view.distance + span) continue;
-      if (hidden(mx, (chunk.low + chunk.high) / 2, mz, Math.hypot(span / 2, span / 2, (chunk.high - chunk.low) / 2 + 60))) continue;
+      if (!coarse && (ci < i0 || cj < j0 || ci >= i1 || cj >= j1)) { // flat land or sea beyond the edge
+        const edge = world.outside.height, beyond = LAND[world.outside.kind], x = ci * span, z = cj * span;
+        if (hidden(mx, edge, mz, span * 0.71)) continue;
+        count = 0;
+        vertex(x, edge, z); vertex(x + span, edge, z); vertex(x + span, edge, z + span); vertex(x, edge, z + span);
+        draw(beyond[0], beyond[1], beyond[2], 0);
+        continue;
+      }
+      // the overview is enough to see whether any of it is in the picture
+      const rough = chunkAt(ci, cj, false);
+      const spare = rough.res > 1 ? 200 : 60; // peaks between the overview's samples
+      if (hidden(mx, (rough.low + rough.high) / 2, mz, Math.hypot(span / 2, span / 2, (rough.high - rough.low) / 2 + spare))) continue;
       const slant = Math.hypot(away, py);
-      const step = slant < 2500 ? 1 : slant < 5000 ? 2 : slant < 9000 ? 4 : slant < 22000 ? 8 : 16;
-      const i0 = (c % CHUNKS) * CHUNK, j0 = Math.floor(c / CHUNKS) * CHUNK;
-      const corner = (i: number, j: number, drop = 0) => vertex(i * CELL - HALF, grid(i, j) - drop, j * CELL - HALF);
-      for (let j = j0; j < j0 + CHUNK; j += step)
-        for (let i = i0; i < i0 + CHUNK; i += step) {
-          const k = ((j + (step >> 1)) * (SIZE - 1) + i + (step >> 1)) * 6;
+      const wanted = slant < 2500 ? 1 : slant < 5000 ? 2 : slant < 9000 ? 4 : slant < 22000 ? 8 : 16;
+      const chunk = wanted < COARSE ? chunkAt(ci, cj, true) : rough;
+      const { h, colors, res } = chunk, n = CHUNK / res;
+      const step = Math.max(1, wanted / res); // in samples of this chunk
+      const corner = (i: number, j: number, drop = 0) => vertex(chunk.x + i * res * CELL, h[j * (n + 1) + i] - drop, chunk.z + j * res * CELL);
+      for (let j = 0; j < n; j += step)
+        for (let i = 0; i < n; i += step) {
+          const k = ((j + (step >> 1)) * n + i + (step >> 1)) * 6;
           count = 0; corner(i, j); corner(i + step, j); corner(i + step, j + step);
           draw(colors[k], colors[k + 1], colors[k + 2], 0);
           count = 0; corner(i, j); corner(i + step, j + step); corner(i, j + step);
@@ -215,14 +249,14 @@ export function createRenderer(world: World) {
         }
       // skirts hide the cracks between levels of detail
       if (chunk.high - chunk.low > 1)
-        for (let n = 0; n < CHUNK; n += step)
-          for (const [ai, aj, bi, bj] of [[n, 0, n + step, 0], [n, CHUNK, n + step, CHUNK], [0, n, 0, n + step], [CHUNK, n, CHUNK, n + step]]) {
-            const k = ((j0 + Math.min(aj, CHUNK - 1)) * (SIZE - 1) + i0 + Math.min(ai, CHUNK - 1)) * 6, drop = step * 12;
+        for (let s = 0; s < n; s += step)
+          for (const [ai, aj, bi, bj] of [[s, 0, s + step, 0], [s, n, s + step, n], [0, s, 0, s + step], [n, s, n, s + step]]) {
+            const k = (Math.min(aj, n - 1) * n + Math.min(ai, n - 1)) * 6, drop = Math.max(40, step * res * 12);
             count = 0;
-            corner(i0 + ai, j0 + aj); corner(i0 + bi, j0 + bj); corner(i0 + bi, j0 + bj, drop); corner(i0 + ai, j0 + aj, drop);
+            corner(ai, aj); corner(bi, bj); corner(bi, bj, drop); corner(ai, aj, drop);
             draw(colors[k], colors[k + 1], colors[k + 2], 0);
           }
-      if (slant < 3500) {
+      if (slant < 3500 && res === 1) {
         const list = objects(chunk);
         for (let n = 0; n < list.length; n += 5) {
           const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;
@@ -248,23 +282,10 @@ export function createRenderer(world: World) {
       }
     }
 
-    // flat land or sea beyond the edge of the map
-    const edge = world.outside.height, beyond = LAND[world.outside.kind];
-    const reach = Math.ceil(view.distance / span);
-    for (let cj = Math.floor((pz + HALF) / span) - reach; cj <= Math.floor((pz + HALF) / span) + reach; cj++)
-      for (let ci = Math.floor((px + HALF) / span) - reach; ci <= Math.floor((px + HALF) / span) + reach; ci++) {
-        if (ci >= 0 && cj >= 0 && ci < CHUNKS && cj < CHUNKS) continue;
-        const x = ci * span - HALF, z = cj * span - HALF;
-        if (hidden(x + span / 2, edge, z + span / 2, span * 0.71)) continue;
-        count = 0;
-        vertex(x, edge, z); vertex(x + span, edge, z); vertex(x + span, edge, z + span); vertex(x, edge, z + span);
-        draw(beyond[0], beyond[1], beyond[2], 0);
-      }
-
     for (const f of fixed) {
       const d = Math.hypot(f.p[0][0] - px, f.p[0][2] - pz);
       if (d < view.distance && d < f.near) polygon(f);
     }
     for (const f of moving) polygon(lit(f));
-  };
+  }
 }

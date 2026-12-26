@@ -8,13 +8,14 @@ import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
 import { checked, menuKey, showMenu, type Choice, type Menu } from './menu';
 import { placeById } from './places';
-import { decodeTerrain, type RealData } from './realworld';
+import { decodeBase, type Base, type RealWorld } from './realworld';
+import { createStream, unzip } from './stream';
 import { createPool } from './renderer';
 import { planeFaces, shadowFaces } from './plane';
 import { ringFaces } from './scenery';
 import { drawHud, type Perf } from './ui';
 
-declare const FILES: Record<string, string>; // where each place's data is, filled in by build.mjs
+declare const FILES: Record<string, Record<string, string>>; // where each place's data is, filled in by build.mjs
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const g = canvas.getContext('2d', { alpha: false })!;
@@ -25,20 +26,25 @@ const resize = () => {
 addEventListener('resize', () => { resize(); redraw = true; });
 resize();
 
-const loaded = new Map<string, RealData>();
-/** A place's data, unpacked the first time it is flown. */
-async function load(id: string): Promise<RealData | null> {
+const bases = new Map<string, Base>();
+/** What is needed of a place before flying there, fetched once. */
+async function load(id: string): Promise<Base | null> {
   if (!placeById(id).real) return null;
-  if (!loaded.has(id)) {
-    const response = await fetch(FILES[id]);
-    if (!response.ok) throw new Error(`${FILES[id]}: ${response.status}`);
-    const stream = response.body!.pipeThrough(new DecompressionStream('gzip'));
-    loaded.set(id, decodeTerrain(new Uint8Array(await new Response(stream).arrayBuffer())));
-  }
-  return loaded.get(id)!;
+  if (!bases.has(id)) bases.set(id, decodeBase(await unzip(FILES[id].base)));
+  return bases.get(id)!;
 }
-// each world changes its data (levelling the airports), so it gets a copy
-const build = (id: string, data: RealData | null) => placeById(id).create(data && { height: data.height.slice(), cover: data.cover.slice() });
+
+/** A place ready to fly: its world, and the stream of terrain tiles if it has one. */
+async function open(id: string, airport: number) {
+  const base = await load(id), world = placeById(id).create(base);
+  if (!base) return { id, base, world, stream: null };
+  const stream = createStream(world.terrain, (world as RealWorld).tiles, FILES[id], (ti, tj, tile) => pool?.detail({ ti, tj, tile }));
+  const a = world.airports[airport];
+  await stream.ensure(a.x, a.z, NEAR);
+  return { id, base, world, stream };
+}
+const NEAR = 14000; // metres of detailed terrain kept around the aircraft
+let pool: ReturnType<typeof createPool> | undefined;
 
 const STORE = 'cpuflightsim.choice';
 function remembered(): Choice {
@@ -46,12 +52,11 @@ function remembered(): Choice {
 }
 
 const first = remembered();
-let placeId = first.place;
-let data = await load(placeId).catch(error => {
+let here = await open(first.place, first.airport).catch(error => {
   document.getElementById('loading')!.textContent = 'Could not download the landscape. Reload the page to try again.';
   throw error;
 });
-let world = build(placeId, data);
+let world = here.world;
 let home = first.airport, destination = first.destination, mapSize = 1;
 let view = 0, stale = false, redraw = true;
 const cores = navigator.hardwareConcurrency || 4;
@@ -61,8 +66,21 @@ let threads = 0, distance = 0, assist = true;
 const chase = createChase();
 let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
-const restart = (plane: number) => ({ ...createState(world, state.wind, plane, home), assist });
-let pool = createPool(THREADS[0], placeId, data);
+const restart = (plane: number) => {
+  const a = world.airports[home];
+  here.stream?.ensure(a.x, a.z, NEAR).catch(() => {});
+  return { ...createState(world, state.wind, plane, home), assist };
+};
+function startPool(count: number) {
+  pool?.close();
+  pool = createPool(count, here.id, here.base);
+  if (here.stream)
+    for (const [id, tile] of (world as RealWorld).tiles) {
+      const [ti, tj] = id.split(',').map(Number);
+      pool.detail({ ti, tj, tile });
+    }
+}
+startPool(THREADS[0]);
 
 const root = document.getElementById('menu')!;
 let menu: Menu | null = { choice: first, row: 'start', flying: false };
@@ -75,23 +93,29 @@ const show = (note = '') => showMenu(root, menu, (row, code) => {
 
 async function start(choice: Choice) {
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
-  if (choice.place !== placeId) {
-    loading = true;
-    show('Downloading and building the world...');
-    await new Promise(done => setTimeout(done, 30)); // let that appear first
-    try {
-      data = await load(choice.place);
-    } catch {
-      loading = false;
-      show('Could not download this place. Check the connection and try again.');
-      return;
+  const changed = choice.place !== here.id;
+  loading = true;
+  if (changed) show('Downloading and building the world...');
+  await new Promise(done => setTimeout(done, 30)); // let that appear first
+  try {
+    if (changed) {
+      pool?.close();
+      pool = undefined;
+      here = await open(choice.place, choice.airport);
+      world = here.world;
+      drawMap = createMap(world);
+      stale = true;
+    } else {
+      const a = world.airports[choice.airport];
+      await here.stream?.ensure(a.x, a.z, NEAR);
     }
-    world = build(choice.place, data);
-    placeId = choice.place;
-    drawMap = createMap(world);
-    stale = true;
+  } catch {
     loading = false;
+    stale = true;
+    show('Could not download the terrain. Check the connection and try again.');
+    return;
   }
+  loading = false;
   home = choice.airport;
   destination = choice.destination;
   state = { ...createState(world, choice.wind, choice.plane, home), assist };
@@ -116,7 +140,7 @@ const controls = createInput(window, key => {
     return;
   }
   if (key === 'Escape') { // pause and choose
-    menu = { choice: { place: placeId, airport: home, destination, plane: state.plane, wind: state.wind }, row: 'continue', flying: true };
+    menu = { choice: { place: here.id, airport: home, destination, plane: state.plane, wind: state.wind }, row: 'continue', flying: true };
     show();
     return;
   }
@@ -166,12 +190,19 @@ async function frame(now: number) {
   const c = controls();
   chase.orbit += c.orbit! * 1.8 * dt;
   chase.tilt = Math.max(-0.5, Math.min(1.2, chase.tilt + c.tilt! * 1.2 * dt));
+  // ask for the terrain here and where the aircraft will be in 20 seconds
+  here.stream?.update([[state.x, state.z], [state.x + Math.sin(state.yaw) * state.airspeed * 20, state.z + Math.cos(state.yaw) * state.airspeed * 20]], NEAR);
+  const waiting = here.stream ? !here.stream.ready(state.x, state.z) : false;
+  if (waiting) pending = 0; // the flight holds until the ground has arrived
   for (; pending >= STEP; pending -= STEP) step(state, autopilot(state, c, world.airports[destination], STEP, world), world, STEP);
 
-  if (stale) { // the number of threads or the world was changed
-    pool.close();
-    pool = createPool(THREADS[threads], placeId, data);
+  if (stale && !loading) { // the number of threads or the world was changed
+    startPool(THREADS[threads]);
     stale = false;
+  }
+  if (!pool) { // between two worlds
+    requestAnimationFrame(frame);
+    return;
   }
   const start = performance.now();
   const mode = VIEWS[view], W = canvas.width, H = canvas.height;
@@ -193,6 +224,12 @@ async function frame(now: number) {
   drawHud(g, W, H, shown, perf, mode);
   drawNavigation(g, W, H, shown, world.airports[destination]);
   drawMap(g, W, H, shown, destination, mapSize);
+  if (waiting) {
+    g.fillStyle = '#fff';
+    g.font = 'bold 18px monospace';
+    g.textAlign = 'center';
+    g.fillText('Loading terrain...', W / 2, H / 3);
+  }
 
   frames++;
   busy += performance.now() - start;

@@ -1,15 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { place, runwayHeight } from '../src/airports';
 import { createState, neutral, step, STEP } from '../src/flight';
-import { placeById } from '../src/places';
 import { createRenderer } from '../src/raster';
-import { decodeTerrain, projection } from '../src/realworld';
-
-const world = placeById('styria').create(decodeTerrain(gunzipSync(readFileSync('data/styria.bin'))));
-const at = projection([47.05, 14.75]);
+import { at, world } from './austria';
 
 test('the circuit is one lap of the right length, climbing to turn 3', () => {
   const line = world.track!.line;
@@ -40,7 +34,7 @@ test('runways are dry and follow their height', () => {
 });
 
 test('each plane can take off from Zeltweg, Graz and Klagenfurt', () => {
-  for (const home of [0, 1, 2])
+  for (const home of [3, 4, 5])
     for (const plane of [0, 1, 2, 3]) {
       const s = Object.assign(createState(world, 0, plane, home), { assist: true }), a = world.airports[home];
       const rotate = [30, 34, 90, 72][plane];
@@ -51,7 +45,7 @@ test('each plane can take off from Zeltweg, Graz and Klagenfurt', () => {
 
 test('the region renders', () => {
   const render = createRenderer(world), pixels = new Uint32Array(320 * 180);
-  render({ pos: [...[at(47.215, 14.765)[0]], 1100, at(47.215, 14.765)[1]] as [number, number, number], yaw: 0, pitch: -0.4, roll: 0, distance: 12000 },
+  render({ pos: [at(47.215, 14.765)[0], 1100, at(47.215, 14.765)[1]], yaw: 0, pitch: -0.4, roll: 0, distance: 12000 },
     [], 320, 180, 0, 180, pixels, new Float32Array(pixels.length));
   assert.ok(pixels.every(p => p >>> 24 === 255));
 });

@@ -1,5 +1,5 @@
-{"id": "styria", 
-  "name": "Styria and Carinthia: Zeltweg", "about": "Real terrain, 154 x 154 km: Zeltweg, the Red Bull Ring, Graz, Klagenfurt", "credit": "Terrain: sonny.4lima.de (CC BY 4.0). Circuit: T. Bacinger (MIT)", "center": [47.05, 14.75], "rock": 1850, "snow": 2150, "outside": 500, 
+{ 
+  "name": "Styria and Carinthia: Zeltweg", 
   "airports": [
   {"code": "LOXZ", "name": "Zeltweg", "note": "2.7 km, next to the Red Bull Ring", "width": 60, "runway": [[47.2007, 14.7265], [47.2048, 14.762]], "sloped": true, "buildings": [[500, -170, 30, 14, "hangar"], [600, -170, 30, 14, "hangar"], [700, -170, 30, 14, "hangar"], [800, -170, 30, 14, "hangar"], [980, -180, 9, 30, "tower"]]}, 
   {"code": "LOWG", "name": "Graz", "note": "3 km", "width": 45, "middle": [46.9931, 15.4392], "heading": 167, "length": 3000, "buildings": [[1300, 260, 45, 18, "terminal"], [1400, 260, 45, 18, "terminal"], [1500, 260, 45, 18, "terminal"], [1700, 300, 10, 40, "tower"]]}, 

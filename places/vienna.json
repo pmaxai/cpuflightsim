@@ -1,12 +1,5 @@
 {
-  "id": "vienna",
   "name": "Vienna and the eastern Alps",
-  "about": "Real terrain, 154 x 154 km: Vienna, the Danube, Neusiedler See, Schneeberg",
-  "credit": "Terrain: sonny.4lima.de (CC BY 4.0)",
-  "center": [47.95, 16.25],
-  "rock": 1750,
-  "snow": 1950,
-  "outside": 120,
   "airports": [
     { "code": "LOAV", "name": "Voslau", "note": "955 m, flat", "short": true, "width": 30,
       "runway": [[47.96183, 16.26583], [47.96733, 16.256]], "takeoffReversed": true,
