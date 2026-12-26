@@ -4,8 +4,8 @@ import { CELL, hash, type World } from './world';
  * How the ground is coloured. Everything here is worked out once, when a chunk of terrain is
  * first seen, so it costs nothing per frame.
  */
-export interface Look { colors: boolean; relief: boolean; air: boolean }
-export const FULL: Look = { colors: true, relief: true, air: true };
+export interface Look { colors: boolean; relief: boolean; air: boolean; photo?: boolean }
+export const FULL: Look = { colors: true, relief: true, air: true, photo: true };
 
 /** Towards the sun: lower than overhead, so that slopes and valleys show. */
 export const SUN = [-0.64, 0.57, -0.52];

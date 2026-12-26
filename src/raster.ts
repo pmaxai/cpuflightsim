@@ -1,4 +1,5 @@
 import { exposure, FULL, groundColor, SUN, type Look } from './look';
+import { createPhoto } from './photo';
 import { CELL, COARSE, hash, TILE, type Face, type Tile, type World } from './world';
 
 export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number }
@@ -32,6 +33,7 @@ function lit(face: Face, sun = SUN): Flat {
 export function createRenderer(world: World, look: Look = FULL) {
   const sun = look.relief ? SUN : OLD_SUN;
   const fixed = world.faces.map(f => lit(f, sun));
+  const photo = look.photo ? createPhoto(world) : null;
   const terrain = world.terrain, { coarse } = terrain;
   const i0 = terrain.i0 / CHUNK, j0 = terrain.j0 / CHUNK, i1 = i0 + terrain.cols / CHUNK, j1 = j0 + terrain.rows / CHUNK;
   const chunks = new Map<number, Chunk>();
@@ -186,7 +188,7 @@ export function createRenderer(world: World, look: Look = FULL) {
         if (shadow) {
           // darken once, however many shadow polygons overlap here
           for (let x = from; x <= to; x++, index++, w += dwx)
-            if (w > depth[index]) { depth[index] = w * 1.002; pixels[index] = (0xff000000 | ((pixels[index] >>> 1) & 0x7f7f7f) + ((pixels[index] >>> 3) & 0x1f1f1f)) >>> 0; }
+            if (w > depth[index]) { depth[index] = w * 1.002; pixels[index] = ((pixels[index] >>> 24 === 0xfe ? 0xfd000000 : 0xff000000) | ((pixels[index] >>> 1) & 0x7f7f7f) + ((pixels[index] >>> 3) & 0x1f1f1f)) >>> 0; }
           continue;
         }
         for (let x = from; x <= to; x++, index++, w += dwx)
@@ -195,7 +197,7 @@ export function createRenderer(world: World, look: Look = FULL) {
     };
 
     /** Clips, projects and fills the polygon held in the scratch space. */
-    const draw = (r: number, g: number, b: number, bias: number, shadow = false) => {
+    const draw = (r: number, g: number, b: number, bias: number, shadow = false, ground = false) => {
       let n = 0;
       for (let e = 0; e < count; e++) {
         const f = e + 1 === count ? 0 : e + 1, za = cz[e], zb = cz[f];
@@ -212,7 +214,7 @@ export function createRenderer(world: World, look: Look = FULL) {
       let haze = Math.min(1, distance / view.distance);
       haze *= haze;
       haze += (haze * haze - haze) * clear; // no pow(): this runs for every polygon
-      const rgba = (0xff000000 | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze)) >>> 0;
+      const rgba = ((ground && photo ? 0xfe000000 : 0xff000000) | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze)) >>> 0;
       for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);
     };
 
@@ -260,6 +262,7 @@ export function createRenderer(world: World, look: Look = FULL) {
       const chunk = wanted < COARSE ? chunkAt(ci, cj, true) : rough;
       const { h, colors, wet, res } = chunk, n = CHUNK / res;
       const step = Math.max(1, wanted / res); // in samples of this chunk
+      photo?.add(ci, cj, res, h, key(ci, cj) * 2 + (res === 1 ? 1 : 0));
       const corner = (i: number, j: number, drop = 0) => vertex(chunk.x + i * res * CELL, h[j * (n + 1) + i] - drop, chunk.z + j * res * CELL);
       for (let j = 0; j < n; j += step)
         for (let i = 0; i < n; i += step) {
@@ -274,9 +277,9 @@ export function createRenderer(world: World, look: Look = FULL) {
             }
           }
           count = 0; corner(i, j); corner(i + step, j); corner(i + step, j + step);
-          draw(colors[k], colors[k + 1], colors[k + 2], 0);
+          draw(colors[k], colors[k + 1], colors[k + 2], 0, false, true);
           count = 0; corner(i, j); corner(i + step, j + step); corner(i, j + step);
-          draw(colors[k + 3], colors[k + 4], colors[k + 5], 0);
+          draw(colors[k + 3], colors[k + 4], colors[k + 5], 0, false, true);
         }
       // skirts hide the cracks between levels of detail
       if (chunk.high - chunk.low > 1)
@@ -285,7 +288,7 @@ export function createRenderer(world: World, look: Look = FULL) {
             const k = (Math.min(aj, n - 1) * n + Math.min(ai, n - 1)) * 6, drop = Math.max(40, step * res * 12);
             count = 0;
             corner(ai, aj); corner(bi, bj); corner(bi, bj, drop); corner(ai, aj, drop);
-            draw(colors[k], colors[k + 1], colors[k + 2], 0);
+            draw(colors[k], colors[k + 1], colors[k + 2], 0, false, true);
           }
       if (slant < 3500 && res === 1) {
         const list = objects(chunk);
@@ -307,7 +310,7 @@ export function createRenderer(world: World, look: Look = FULL) {
           }
           for (const [ax, az, bx, bz, shade] of [[-r, -r, r, -r, 0.8], [r, -r, r, r, 0.7], [r, r, -r, r, 0.95], [-r, r, -r, -r, 1.1]]) {
             count = 0; vertex(x + ax, y, z + az); vertex(x + bx, y, z + bz); vertex(x, y + h, z);
-            draw(46 * shade, 102 * shade, 48 * shade, 0.0005);
+            draw(40 * shade, (photo ? 72 : 102) * shade, 42 * shade, 0.0005);
           }
         }
       }
@@ -318,5 +321,6 @@ export function createRenderer(world: World, look: Look = FULL) {
       if (d < view.distance && d < f.near) polygon(f);
     }
     for (const f of moving) polygon(lit(f, sun));
+    photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear }, W, H, y0, y1, pixels, depth);
   }
 }
