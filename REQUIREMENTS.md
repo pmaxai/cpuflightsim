@@ -40,6 +40,8 @@ A single HTML file, Canvas 2D, no dependencies.
 - Each iteration reports frame time before and after on the same test scene and machine.
 - Offer quality settings (resolution, view distance) for anything costly.
 
+Measured on the target machine (2026-12-26, iteration 1, user report): 1280x727, 60 FPS, 0.5 ms sim code time. The time covers the JavaScript calls, not necessarily all of Chrome's rasterising.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.
