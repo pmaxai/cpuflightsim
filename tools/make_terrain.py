@@ -210,7 +210,20 @@ for a in range(-2, 3):
 level[cover == 1] = low[cover == 1]
 if lakes.any():
     cover[lakes] = 1
-    level[lakes] = np.minimum(level[lakes], np.percentile(height[lakes], 20))
+    # each lake at its own level: they differ by hundreds of metres
+    todo = set(zip(*np.nonzero(lakes)))
+    while todo:
+        first = todo.pop()
+        part, queue = [first], [first]
+        while queue:
+            j, i = queue.pop()
+            for n in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
+                if n in todo:
+                    todo.remove(n)
+                    part.append(n)
+                    queue.append(n)
+        rows, columns = np.array(part).T
+        level[rows, columns] = np.minimum(level[rows, columns], np.percentile(height[rows, columns], 20))
 
 h = np.round(level).astype('<i2')
 with out.open('wb') as f:
