@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { camera, VIEWS } from '../src/camera';
+import { createChase, eyeCamera, VIEWS } from '../src/camera';
 import { createState, setAttitude } from '../src/flight';
 import { planeFaces } from '../src/plane';
 import { createRenderer } from '../src/raster';
@@ -18,7 +18,7 @@ test('every view and attitude renders, and bands join up', () => {
     setAttitude(s, 1, pitch, roll);
     s.plane = roll === 0 ? 2 : 3;
     for (const mode of VIEWS) {
-      const view = { ...camera(mode, s), distance: 9000 };
+      const view = { ...(mode === 'chase' ? createChase().camera(s, world, 0.016) : eyeCamera(s)), distance: 9000 };
       const moving = [...ringFaces(world, s), ...planeFaces(s)];
       const draw = (y0: number, y1: number) => {
         const pixels = new Uint32Array(W * (y1 - y0));
@@ -35,6 +35,34 @@ test('every view and attitude renders, and bands join up', () => {
 
 test('the chase camera sits behind the aircraft and stays above ground', () => {
   const s = createState(world);
-  const c = camera('chase', s);
-  assert.ok(c.pos[2] < s.z - 15 && c.pos[1] > 1);
+  const c = createChase().camera(s, world, 0.016);
+  assert.ok(c.pos[2] < s.z - 10 && c.pos[1] > 1);
+});
+
+test('the chase camera moves smoothly through a loop', () => {
+  const s = createState(world, 0, 1), chase = createChase();
+  Object.assign(s, { y: 900, airborne: true });
+  let last: number[] | null = null, biggest = 0;
+  for (let i = 0; i <= 360; i++) {
+    const a = (i / 180) * Math.PI;
+    s.fwd = [0, Math.sin(a), Math.cos(a)];
+    s.up = [0, Math.cos(a), -Math.sin(a)];
+    const c = chase.camera(s, world, 1 / 60);
+    const view = [Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)];
+    if (last) biggest = Math.max(biggest, Math.hypot(...view.map((v, n) => v - last![n])));
+    last = view;
+  }
+  assert.ok(biggest < 0.1, `view jumped by ${biggest}`);
+});
+
+test('every aircraft model is well formed, gear up or down', () => {
+  for (let plane = 0; plane < 4; plane++)
+    for (const gear of [0, 1]) {
+      const s = createState(world, 0, plane);
+      Object.assign(s, { gear, afterburner: true, thr: 1, aileron: 1, elevator: -1, rudder: 1 });
+      const faces = planeFaces(s, 1.3);
+      assert.ok(faces.length > 80 && faces.length < 900, `plane ${plane}: ${faces.length} faces`);
+      assert.ok(faces.every(f => f.p.length >= 3 && f.p.length <= 14 && f.p.every(p => p.every(Number.isFinite))));
+      if (gear) assert.ok(Math.min(...faces.flatMap(f => f.p.map(p => p[1]))) > -0.35, `plane ${plane} wheels below ground`);
+    }
 });

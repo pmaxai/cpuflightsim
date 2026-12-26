@@ -17,6 +17,8 @@ export function createInput(target: Window, onPress: (code: string) => void): ()
     roll: axis('ArrowRight', 'ArrowLeft'),
     rudder: axis('KeyD', 'KeyA'),
     trim: axis('KeyE', 'KeyQ'),
+    orbit: axis('KeyL', 'KeyJ'),
+    tilt: axis('KeyI', 'KeyK'),
     brake: down.has('Space'),
   });
 }

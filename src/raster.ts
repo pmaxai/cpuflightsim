@@ -9,7 +9,7 @@ const CHUNKS = (SIZE - 1) / CHUNK;
 const SUN = [-0.5, 0.75, -0.43];
 const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128]];
 
-interface Flat { p: [number, number, number][]; rgb: number[]; bias: number }
+interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean }
 interface Chunk { x: number; z: number; low: number; high: number; trees: number[] | null }
 
 const parse = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -22,7 +22,7 @@ function lit(face: Face): Flat {
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
   const light = 0.62 + 0.45 * Math.abs((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l);
-  return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0 };
+  return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow };
 }
 
 /** Everything about the fixed world that only needs working out once. */
@@ -91,8 +91,8 @@ export function createRenderer(world: World) {
     }
 
     // polygon scratch space: camera coordinates in, screen coordinates out
-    const cx = new Float64Array(8), cyy = new Float64Array(8), cz = new Float64Array(8);
-    const sx = new Float64Array(12), syy = new Float64Array(12), sw = new Float64Array(12);
+    const cx = new Float64Array(16), cyy = new Float64Array(16), cz = new Float64Array(16);
+    const sx = new Float64Array(20), syy = new Float64Array(20), sw = new Float64Array(20);
     let count = 0;
     const vertex = (x: number, y: number, z: number) => {
       const dx = x - px, dy = y - py, dz = z - pz;
@@ -103,7 +103,7 @@ export function createRenderer(world: World) {
       count++;
     };
 
-    const fill = (i: number, j: number, k: number, rgba: number) => {
+    const fill = (i: number, j: number, k: number, rgba: number, shadow: boolean) => {
       let ax = sx[i], ay = syy[i], aw = sw[i], bx = sx[j], by = syy[j], bw = sw[j], qx = sx[k], qy = syy[k], qw = sw[k];
       let area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
       if (area === 0) return;
@@ -132,13 +132,19 @@ export function createRenderer(world: World) {
         else if (ex * (row - qy) < 0) continue;
         let index = (y - y0) * W + from;
         let w = aw + dwx * (from + 0.5 - ax) + dwy * (row - ay);
+        if (shadow) {
+          // darken once, however many shadow polygons overlap here
+          for (let x = from; x <= to; x++, index++, w += dwx)
+            if (w > depth[index]) { depth[index] = w * 1.002; pixels[index] = (0xff000000 | ((pixels[index] >>> 1) & 0x7f7f7f) + ((pixels[index] >>> 3) & 0x1f1f1f)) >>> 0; }
+          continue;
+        }
         for (let x = from; x <= to; x++, index++, w += dwx)
           if (w > depth[index]) { depth[index] = w; pixels[index] = rgba; }
       }
     };
 
     /** Clips, projects and fills the polygon held in the scratch space. */
-    const draw = (r: number, g: number, b: number, bias: number) => {
+    const draw = (r: number, g: number, b: number, bias: number, shadow = false) => {
       let n = 0;
       for (let e = 0; e < count; e++) {
         const f = e + 1 === count ? 0 : e + 1, za = cz[e], zb = cz[f];
@@ -155,13 +161,13 @@ export function createRenderer(world: World) {
       let haze = Math.min(1, distance / view.distance);
       haze *= haze;
       const rgba = (0xff000000 | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze)) >>> 0;
-      for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba);
+      for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);
     };
 
     const polygon = (f: Flat) => {
       count = 0;
       for (const p of f.p) vertex(p[0], p[1], p[2]);
-      draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias);
+      draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow);
     };
 
     /** Is a sphere outside what this band can see? */

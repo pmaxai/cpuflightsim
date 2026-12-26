@@ -55,6 +55,8 @@ Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figu
 
 The full cockpit instrument set comes after these: it is the next open item. Fly-by-wire for the jets and all aircraft figures are in `src/aircraft.ts`; they are approximations, not handbook data, except for the trainer.
 
+Handling and models (2026-12-26): assist (flight-path hold) is on by default for the propeller planes and can be switched off for realistic flying; turns are auto-coordinated; the chase camera is smoothed and can orbit. Aircraft models are built in code in `src/plane.ts`; gear retraction is visual only.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.

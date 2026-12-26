@@ -111,10 +111,11 @@ test('holding full back pressure stalls, letting go recovers', () => {
 test('banking right turns right without much sideslip', () => {
   const s = inAir(45);
   s.thr = 0.8;
-  fly(s, 0.5, { roll: 1 });
+  fly(s, 0.7, { roll: 1 });
   fly(s, 4, { roll: 0.0001 }); // holds the bank
   assert.ok(s.yaw > 0.4, `heading ${s.yaw}`);
-  assert.ok(Math.abs(s.vel[0] * s.right[0] + s.vel[2] * s.right[2]) < 3);
+  const slip = s.vel.reduce((sum, v, i) => sum + v * s.right[i], 0);
+  assert.ok(Math.abs(slip) < 1.5, `sideslip ${slip} m/s without touching the rudder`);
 });
 
 test('a crosswind makes the aircraft drift downwind', () => {
@@ -305,4 +306,59 @@ test('airliner takes off and can land again', () => {
   }
   assert.equal(s.crashed, false, s.msg);
   assert.match(s.msg, /landing/);
+});
+
+const assisted = (plane: number, speed: number, height = 800) => Object.assign(jet(plane, speed, height), { assist: true });
+
+test('assist: both propeller planes hold height hands off, also in a turn', () => {
+  for (const [plane, speed] of [[0, 52], [1, 85]]) {
+    const s = assisted(plane, speed);
+    fly(s, 30);
+    near(s.y, 800, 30, `plane ${plane} level`);
+    fly(s, plane ? 0.25 : 0.6, { roll: 1 }); // about 45 degrees
+    fly(s, 15);
+    near(s.y, 800, 90, `plane ${plane} after turning`);
+  }
+});
+
+test('assist: a steep climb left alone does not stall', () => {
+  const s = assisted(0, 55);
+  fly(s, 2.5, { pitch: 1 });
+  let stalls = 0;
+  for (let i = 0; i < 600; i++) { fly(s, 0.1); if (stalled(s)) stalls++; }
+  assert.equal(stalls, 0);
+  assert.ok(s.airspeed > stallSpeed(FLEET[0], 0));
+});
+
+test('assist: takeoff and loop still work', () => {
+  for (const plane of [0, 1]) {
+    const t = Object.assign(createState(open, 0, plane), { assist: true });
+    fly(t, 40, c => ({ throttle: 1, pitch: !c.airborne ? (c.airspeed > 30 ? 1 : 0) : c.y < 60 ? 0.4 : 0 }));
+    assert.ok(!t.crashed && t.y > 50, `plane ${plane} height ${t.y} ${t.msg}`);
+  }
+  const s = assisted(1, 100);
+  let inverted = false;
+  for (let i = 0; i < 150; i++) { fly(s, 0.1, { pitch: 1 }); inverted ||= s.up[1] < -0.9; }
+  assert.ok(inverted && !s.crashed);
+});
+
+test('the takeoff run can be kept straight at speed', () => {
+  const s = createState(open, 0, 3);
+  fly(s, 15, { throttle: 1 });
+  const before = s.yaw;
+  fly(s, 0.3, { rudder: 1 });
+  assert.ok(Math.abs(s.yaw - before) < 2 * DEG, `${(s.yaw - before) / DEG} degrees from a tap`);
+});
+
+test('hands off after liftoff, assisted planes climb away', () => {
+  const rotate = [30, 34, 90, 72];
+  for (const plane of [0, 1, 2, 3]) {
+    const s = Object.assign(createState(open, 0, plane), { assist: true });
+    let off = 0;
+    fly(s, 60, c => {
+      if (c.airborne) off += STEP;
+      return { throttle: 1, pitch: !c.airborne && c.airspeed > rotate[plane] ? 1 : 0 };
+    });
+    assert.ok(!s.crashed && s.y > 80, `plane ${plane}: ${s.y.toFixed(0)} m after ${off.toFixed(0)} s ${s.msg}`);
+  }
 });

@@ -1,6 +1,6 @@
 export type Vec3 = [number, number, number]; // metres: x east, y up, z north
 /** A flat, convex polygon. `bias` lifts decals (runway, river) above the ground in the depth test. */
-export interface Face { c: string; p: Vec3[]; bias?: number }
+export interface Face { c: string; p: Vec3[]; bias?: number; shadow?: boolean } // shadows darken what is below
 export interface Box { x: number; z: number; w: number; h: number }
 export interface Ring { x: number; y: number; z: number }
 export interface World {

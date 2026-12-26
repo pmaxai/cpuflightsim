@@ -21,6 +21,8 @@ export interface Aircraft {
   maxBank?: number;          // degrees
   /** Fly-by-wire: the stick asks for g, and letting go holds the flight path. */
   fbw?: { maxG: number; minG: number };
+  /** The same as an optional helper for the propeller planes (H). */
+  assist?: { maxG: number; minG: number; maxClimb: number }; // maxClimb: degrees held hands off
   afterburner?: number;      // thrust multiplier
   dragRise?: { from: number; amount: number }; // extra drag near the speed of sound
   airbrake?: number;         // extra drag coefficient with Space in flight
@@ -43,10 +45,11 @@ const TRAINER: Aircraft = {
   clMax: [1.54, 1.68, 1.79, 1.87],
   clMin: -1,
   thrust: v => Math.max(0, 2400 + 1.15 * v - 0.252 * v * v),
-  rollRate: 1.6, elevatorUp: 11, elevatorDown: 9, pitchStiffness: 9, pitchDamping: 3,
+  rollRate: 1.15, elevatorUp: 11, elevatorDown: 9, pitchStiffness: 9, pitchDamping: 3,
   trim: 7, maxTouchdown: 45,
-  refSpeed: 35, groundPitch: 12, rotateRate: 18, startFlaps: 0, chase: 22, dial: 480,
+  refSpeed: 35, groundPitch: 12, rotateRate: 18, startFlaps: 0, dial: 480,
   takeoffHint: 'At 100 km/h hold Down arrow for a second to lift off',
+  assist: { maxG: 3, minG: -1, maxClimb: 8 }, chase: 17,
 };
 
 /** Aerobatic monoplane in the class of the Extra 300: symmetric wing, lots of power. */
@@ -57,10 +60,11 @@ const AEROBATIC: Aircraft = {
   flapDegrees: [0], flapCl: [0], flapCd: [0],
   clMax: [1.5], clMin: -1.5,
   thrust: v => Math.min(3800, (0.8 * 224000) / Math.max(v, 1)),
-  rollRate: 4.5, elevatorUp: 14, elevatorDown: 14, pitchStiffness: 30, pitchDamping: 8,
+  rollRate: 4, elevatorUp: 14, elevatorDown: 14, pitchStiffness: 30, pitchDamping: 8,
   trim: 6, maxTouchdown: 55,
-  refSpeed: 35, groundPitch: 12, rotateRate: 18, startFlaps: 0, chase: 22, dial: 480,
+  refSpeed: 35, groundPitch: 12, rotateRate: 18, startFlaps: 0, chase: 16, dial: 480,
   takeoffHint: 'At 130 km/h hold Down arrow briefly to lift off',
+  assist: { maxG: 8, minG: -5, maxClimb: 25 },
 };
 
 /** Single-engine fighter in the class of the F-16. */
@@ -74,7 +78,7 @@ const FIGHTER: Aircraft = {
   rollRate: 4, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 14, pitchDamping: 7,
   trim: 0, maxTouchdown: 110,
   takeoffHint: 'At 300 km/h hold Down arrow to lift off. B lights the afterburner',
-  refSpeed: 80, groundPitch: 14, rotateRate: 10, startFlaps: 1, chase: 28, dial: 1500,
+  refSpeed: 80, groundPitch: 14, rotateRate: 10, startFlaps: 1, chase: 26, dial: 1500,
   fbw: { maxG: 9, minG: -3 }, afterburner: 1.65, dragRise: { from: 280, amount: 0.03 }, airbrake: 0.06,
 };
 
@@ -89,7 +93,7 @@ const AIRLINER: Aircraft = {
   rollRate: 0.4, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 5, pitchDamping: 4,
   trim: 0, maxTouchdown: 95,
   takeoffHint: 'At 260 km/h hold Down arrow to lift off',
-  refSpeed: 70, groundPitch: 11, rotateRate: 4, startFlaps: 1, chase: 70, dial: 1000,
+  refSpeed: 70, groundPitch: 11, rotateRate: 4, startFlaps: 1, chase: 62, dial: 1000,
   maxBank: 40, fbw: { maxG: 2.2, minG: 0 }, dragRise: { from: 200, amount: 0.03 }, airbrake: 0.05,
 };
 

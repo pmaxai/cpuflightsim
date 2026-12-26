@@ -20,6 +20,8 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 | F / V | Flaps down / up |
 | N | Wind: calm, light, moderate |
 | C | Camera: front, cockpit, chase |
+| J / L, I / K, O | Chase view: look around the plane, up or down, reset |
+| H | Flight assist for the two propeller planes (on by default) |
 | Space | Wheel brakes; airbrake in flight (jets) |
 | R | Restart |
 | G | View distance: 12, 18, 7 km |
@@ -29,14 +31,11 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 
 ## Flying it
 
-The jets are fly-by-wire: let go and they hold their flight path, so there is no trimming. The airliner will not bank past 40 degrees. Raise flaps with V once you are climbing.
+With assist on (and always in the jets), letting go of the arrows holds your flight path, so there is no trimming. Turns are coordinated for you; the rudder is optional. The airliner will not bank past 40 degrees.
 
-For the two propeller planes:
-
-- **Take off:** full throttle, at about 100 km/h hold Down for a second, then let go.
-- **Cruise:** trim down with Q until it stops climbing (the aerobatic plane needs several taps).
-- **Land:** reduce throttle, add flaps, approach at about 120 km/h, and raise the nose gently just above the runway. Touch down at less than 3 m/s sink.
-- **Stall:** if STALL appears, let go of Down and add throttle.
+- **Take off:** full throttle, hold Down briefly at the speed the message names, then let go. Raise flaps with V.
+- **Land:** reduce throttle, add flaps, push gently to set the descent, and ease the nose up just above the runway. Touch down at less than 3 m/s sink. The shadow shows how high you are.
+- **Unassisted (H):** trim the nose down with Q or up with E to set your speed. If STALL appears, let go of Down and add throttle.
 
 The top right shows thread count, view distance, canvas size, frames per second and the time the sim's own code takes per frame.
 

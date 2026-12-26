@@ -1,4 +1,4 @@
-import { dragCoefficient, FLEET, G, liftCoefficient, RHO, stallAlpha } from './aircraft';
+import { dragCoefficient, FLEET, G, liftCoefficient, RHO, stallAlpha, stallSpeed } from './aircraft';
 import type { Vec3, World } from './world';
 
 export const GEAR_HEIGHT = 2;
@@ -18,6 +18,8 @@ export interface Controls {
   rudder: number;   // +1 right
   trim: number;     // +1 nose up, rate of change
   brake: boolean;
+  orbit?: number;   // outside camera, not used by the flight model
+  tilt?: number;
 }
 export const neutral = (): Controls => ({ throttle: 0, pitch: 0, roll: 0, rudder: 0, trim: 0, brake: false });
 
@@ -30,6 +32,9 @@ export interface State {
   elevator: number; trim: number;     // trim is the angle of attack it holds, rad
   plane: number; flaps: number; thr: number; wind: number;
   afterburner: boolean;
+  assist: boolean;                    // flight-path hold for the propeller planes
+  aileron: number; rudder: number;    // control positions, -1..1
+  gear: number;                       // 1 down, 0 up (looks only)
   airspeed: number; alpha: number;
   airborne: boolean; crashed: boolean;
   msg: string;
@@ -55,7 +60,7 @@ export function setAttitude(s: State, yaw: number, pitch: number, roll: number):
 export function createState(world: World, wind = 0, plane = 0): State {
   const s: State = {
     x: 0, y: GEAR_HEIGHT, z: 0, vel: [0, 0, 0], fwd: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0],
-    yaw: 0, pitch: 0, roll: 0, rollRate: 0, pitchRate: 0, elevator: 0, trim: FLEET[plane].trim * DEG, plane, afterburner: false,
+    yaw: 0, pitch: 0, roll: 0, rollRate: 0, pitchRate: 0, elevator: 0, trim: FLEET[plane].trim * DEG, plane, afterburner: false, assist: false, aileron: 0, rudder: 0, gear: 1,
     flaps: FLEET[plane].startFlaps, thr: 0, wind, airspeed: 0, alpha: 0, airborne: false, crashed: false,
     msg: `Hold W for full throttle. ${FLEET[plane].takeoffHint}`,
     passed: world.rings.map(() => false),
@@ -81,6 +86,12 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   s.thr = clamp(s.thr + c.throttle * dt * 0.5, 0, 1);
   s.trim = clamp(s.trim + c.trim * 2 * DEG * dt, -3 * DEG, 14 * DEG);
   s.elevator = toward(s.elevator, c.pitch, (c.pitch ? 1.5 : 3) * dt);
+  s.aileron = toward(s.aileron, c.roll, (c.roll ? 4 : 6) * dt);
+  s.rudder = toward(s.rudder, c.rudder, (c.rudder ? 2 : 4) * dt);
+  // jets tuck the wheels away once clear of the ground and lower them for the approach
+  const clear = s.y - Math.max(0, world.heightAt(s.x, s.z));
+  const down = !s.airborne || clear < 25 || (clear < 250 && s.vel[1] < -0.5 && s.airspeed < craft.refSpeed * 1.6);
+  s.gear = toward(s.gear, down ? 1 : 0, dt / 2);
 
   const air = add(s.vel, windVector(s.wind), -1);
   const V = Math.hypot(...air);
@@ -102,7 +113,7 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
     + (c.brake && s.airborne ? craft.airbrake ?? 0 : 0)));
   if (s.airborne) force = add(force, s.right, -qS * 0.6 * beta);
 
-  if (s.airborne) flyAttitude(s, c, beta, authority, dt, air, qS);
+  if (s.airborne) flyAttitude(s, c, beta, authority, dt, air, qS, s.y - Math.max(0, world.heightAt(s.x, s.z)));
   else rollAttitude(s, c, authority, dt);
 
   s.vel = add(s.vel, force, dt / craft.mass);
@@ -130,22 +141,30 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
 }
 
 /** Rotate the body axes. Positive: roll right, nose up, nose right. */
-function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt: number, air: Vec3, qS: number) {
+function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt: number, air: Vec3, qS: number, clear: number) {
   const craft = FLEET[s.plane];
-  let rollTarget = c.roll * FLEET[s.plane].rollRate * Math.min(1, authority);
+  let rollTarget = s.aileron * FLEET[s.plane].rollRate * Math.min(1, authority);
   if (!c.roll && Math.abs(s.roll) < 45 * DEG) rollTarget = -0.35 * s.roll;
   if (craft.maxBank && Math.abs(s.roll) > craft.maxBank * DEG && Math.sign(c.roll) === Math.sign(s.roll)) rollTarget = 0;
   s.rollRate += (rollTarget - s.rollRate) * Math.min(1, 5 * dt);
 
   // The tail pulls the wing towards a wanted angle of attack.
   let wanted: number, pathRate = 0;
-  if (craft.fbw) {
+  const fbw = craft.fbw ?? (s.assist ? craft.assist : undefined);
+  if (fbw) {
     // Fly-by-wire: hands off holds the flight path, the stick asks for more or less g.
     const V = Math.hypot(...air) || 1;
     const climb = Math.hypot(air[0], air[2]) / V, bank = Math.cos(s.roll);
     const level = Math.abs(bank) > 0.5 ? climb / bank : climb * bank * 4;
     const e = s.elevator * Math.abs(s.elevator);
-    const g = level + (e > 0 ? (craft.fbw.maxG - level) * e : (level - craft.fbw.minG) * e);
+    let g = level + (e > 0 ? (fbw.maxG - level) * e : (level - fbw.minG) * e);
+    // too slow to hold this path: let the nose down to keep flying speed
+    const slow = 1.3 * stallSpeed(craft, s.flaps);
+    if (bank > 0.5 && V < slow) g -= ((slow - V) / slow) * 4 * (1 - Math.max(0, e));
+    // with the stick released, the assist eases a climb the engine cannot keep up
+    if (!craft.fbw && bank > 0.5 && e <= 0) g -= Math.max(0, Math.asin(clamp(air[1] / V, -1, 1)) - craft.assist!.maxClimb * DEG) * 3;
+    // climb-out: with power on near the ground, hands off means a gentle climb, not skimming the runway
+    if (s.thr > 0.7 && clear < 80 && e === 0 && bank > 0.5) g += Math.max(0, 6 * DEG - Math.asin(clamp(air[1] / V, -1, 1))) * 2.5;
     const limit = stallAlpha(craft, s.flaps) - 3 * DEG;
     const base = craft.cl0 + craft.flapCl[s.flaps];
     wanted = clamp(((g * craft.mass * G) / Math.max(qS, 1) - base) / craft.clAlpha, -limit, limit);
@@ -153,10 +172,15 @@ function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt:
     pathRate = (G * (reached - s.up[1])) / Math.max(V, 40);
   } else {
     wanted = s.trim + s.elevator * (s.elevator > 0 ? craft.elevatorUp : craft.elevatorDown) * DEG;
+    // a little automatic back pressure so that gentle turns do not lose height
+    const bank = Math.cos(s.roll);
+    if (bank > 0.6) wanted += (1 / bank - 1) * Math.max(0, craft.cl0 + craft.flapCl[s.flaps] + craft.clAlpha * s.alpha) / craft.clAlpha;
   }
   const stallDrop = Math.max(0, s.alpha - stallAlpha(craft, s.flaps)) * 8;
   s.pitchRate += (authority * craft.pitchStiffness * (wanted - s.alpha) - craft.pitchDamping * (s.pitchRate - pathRate) - stallDrop) * dt;
-  const yawRate = (3 * beta + c.rudder * 0.25) * Math.min(1, authority);
+  // the nose follows the turn by itself, so that no rudder is needed to stay coordinated
+  const turn = (G * Math.sin(s.roll) * Math.cos(s.pitch)) / Math.max(Math.hypot(...air), craft.refSpeed);
+  const yawRate = turn + (3 * beta + s.rudder * 0.25) * Math.min(1, authority);
 
   let { fwd, right, up } = s;
   const p = s.rollRate * dt, q = s.pitchRate * dt, r = yawRate * dt;
@@ -175,7 +199,8 @@ function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt:
 /** On the wheels: steer, stay level, raise the nose only with the elevator. */
 function rollAttitude(s: State, c: Controls, authority: number, dt: number) {
   const speed = Math.hypot(s.vel[0], s.vel[2]);
-  const yaw = s.yaw + clamp(c.roll + c.rudder, -1, 1) * 0.4 * Math.min(1, speed / 10) * dt;
+  // steering gets gentler with speed, so that the takeoff run stays straight
+  const yaw = s.yaw + (clamp(s.aileron + s.rudder, -1, 1) * 0.5 * Math.min(1, speed / 8) * dt) / (1 + speed / 25);
   // A tap raises the nose and it stays there, until Down is countered or the aircraft slows.
   const pitch = speed < 20
     ? toward(s.pitch, 0, 8 * DEG * dt)

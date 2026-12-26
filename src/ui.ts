@@ -26,9 +26,9 @@ export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: St
   g.fillText(`AIRSPEED ${Math.round(s.airspeed * 3.6)} km/h   ALT ${Math.round(s.y - GEAR_HEIGHT)} m   CLIMB ${climb} m/s   HDG ${hdg}   RINGS ${rings}/${s.passed.length}`, 14, H - 62);
   const wind = WINDS[s.wind];
   const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : 'calm';
-  g.fillText(`THROTTLE ${Math.round(s.thr * 100)}%${s.afterburner ? ' + AFTERBURNER' : ''}   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   TRIM ${FLEET[s.plane].fbw ? 'auto' : ((s.trim * 180) / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
+  g.fillText(`THROTTLE ${Math.round(s.thr * 100)}%${s.afterburner ? ' + AFTERBURNER' : ''}   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   ASSIST ${FLEET[s.plane].fbw ? 'fly-by-wire' : s.assist ? 'on' : 'off'}   TRIM ${FLEET[s.plane].fbw || s.assist ? 'auto' : ((s.trim * 180) / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
   g.font = '13px monospace';
-  g.fillText('W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  C camera  Space brakes  R restart  B burner  1-4 plane  T/G gfx', 14, H - 14);
+  g.fillText('W/S throttle  Arrows fly  A/D rudder  F/V flaps  Space brake  H assist  C camera  J/L/I/K/O look  1-4 plane  R restart  (Q/E trim, B burner, N wind, T/G gfx)', 14, H - 14);
   g.textAlign = 'right';
   g.fillText(`${W}x${H}  ${perf.fps.toFixed(0)} FPS  ${perf.ms.toFixed(1)} ms`, W - 10, 54);
   g.fillText(perf.info, W - 10, 72);
