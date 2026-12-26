@@ -2,7 +2,7 @@ import { exposure, FULL, groundColor, SUN, type Look } from './look';
 import { createPhoto } from './photo';
 import { CELL, COARSE, hash, TILE, type Face, type Tile, type World } from './world';
 
-export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number }
+export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number; realistic?: boolean }
 
 const SKY_TOP = [96, 156, 224], HAZE = [186, 214, 236];
 const NEAR = 1;
@@ -10,6 +10,8 @@ const CHUNK = 16; // cells per side
 const OLD_SUN = [-0.5, 0.75, -0.43];
 const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128], [46, 96, 50], [150, 138, 128], [128, 112, 108]];
 const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208]];
+// against the textured ground, bright houses look like confetti
+const CALM_WALLS = [[170, 164, 152], [156, 140, 120], [146, 150, 154], [176, 172, 166]], CALM_ROOFS = [[134, 88, 72], [120, 90, 76], [100, 100, 104]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
 interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number }
@@ -33,7 +35,8 @@ function lit(face: Face, sun = SUN): Flat {
 export function createRenderer(world: World, look: Look = FULL) {
   const sun = look.relief ? SUN : OLD_SUN;
   const fixed = world.faces.map(f => lit(f, sun));
-  const photo = look.photo ? createPhoto(world) : null;
+  let painter: ReturnType<typeof createPhoto> | undefined; // made when first asked for
+  let photo: typeof painter | null = null;
   const terrain = world.terrain, { coarse } = terrain;
   const i0 = terrain.i0 / CHUNK, j0 = terrain.j0 / CHUNK, i1 = i0 + terrain.cols / CHUNK, j1 = j0 + terrain.rows / CHUNK;
   const chunks = new Map<number, Chunk>();
@@ -121,6 +124,7 @@ export function createRenderer(world: World, look: Look = FULL) {
   /** Renders rows y0..y1 of a W x H picture into pixels (RGBA). */
   function renderBand(view: View, moving: Face[], W: number, H: number, y0: number, y1: number, pixels: Uint32Array, depth: Float32Array): void {
     if (y1 <= y0) return;
+    photo = view.realistic ? (painter ??= createPhoto(world)) : null;
     const F = W * 0.7;
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch),
       cr = Math.cos(view.roll), sr = Math.sin(view.roll);
@@ -296,7 +300,7 @@ export function createRenderer(world: World, look: Look = FULL) {
           const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;
           if (hidden(x, y + h / 2, z, h * 2)) continue;
           if (list[n + 4]) { // a house: four walls and a flat roof
-            const w = 11 + (n % 9), d = 8 + (n % 7), wall = WALLS[n % 4], roof = ROOFS[n % 3];
+            const w = 11 + (n % 9), d = 8 + (n % 7), wall = (photo ? CALM_WALLS : WALLS)[n % 4], roof = (photo ? CALM_ROOFS : ROOFS)[n % 3];
             const corners = [[-w, -d], [w, -d], [w, d], [-w, d]];
             for (let e = 0; e < 4; e++) {
               const [ax, az] = corners[e], [bx, bz] = corners[(e + 1) % 4], shade = [0.85, 0.72, 1, 1.08][e];

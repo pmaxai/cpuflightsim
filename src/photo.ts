@@ -11,6 +11,8 @@ const enum M { water, farm, meadow, forest, town, rock, snow, alp }
 const SIZE = 2048, MASK = SIZE - 1;   // cells in the map around the aircraft
 const TEX = 512, TEXEL = 4;           // texture size and metres per texel: it repeats every 2 km
 const HAZE = [186, 214, 236];
+const OFF = 1 << 20;                    // keeps numbers positive, so that "| 0" rounds down
+const PER_CELL = 1 / CELL, PER_TEXEL = 1 / TEXEL, NEAR_Z = 1 / 42, FINE = 1 / 11, BROAD = 1 / 610;
 
 /** Repeating smooth noise: `cells` bumps across the texture. */
 function noise(u: number, v: number, cells: number, seed: number): number {
@@ -50,15 +52,16 @@ const PAINT: ((u: number, v: number) => RGB)[] = [
   (u, v) => { // forest: crowns lit from one side, with dark gaps
     const p = patch(u, v, 170, 1, 8), q = patch(u + 1, v + 1, 170, 1, 8);
     const crown = p.id === q.id ? Math.min(1, p.edge / 2.5) : 0.25;
-    const stand: RGB = noise(u, v, 7, 9) > 0.55 ? [66, 92, 48] : [40, 70, 42];
+    const mixed = Math.max(0, Math.min(1, (noise(u, v, 23, 9) + noise(u, v, 61, 24) * 0.6 - 0.75) * 3));
+    const stand: RGB = [44 + mixed * 18, 72 + mixed * 16, 43 + mixed * 3];
     return scale(stand, 0.6 + crown * 0.45 + hash(p.id, 11) * 0.3);
   },
   (u, v) => { // town: winding streets, roofs between gardens
     const block = patch(u, v, 26, 1, 12);
-    if (block.edge < 1.7) return [120, 118, 116];
+    if (block.edge < 1.7) return [122, 120, 116];
     const house = patch(u, v, 105, 1.3, 13), what = hash(house.id, 14);
     if (house.edge < 1.2 || what < 0.3) return scale([92, 112, 66], 0.85 + noise(u, v, 128, 15) * 0.3);
-    const roof: RGB = what < 0.62 ? [168, 92, 70] : what < 0.78 ? [140, 122, 112] : what < 0.9 ? [196, 190, 180] : [110, 112, 118];
+    const roof: RGB = what < 0.62 ? [148, 100, 82] : what < 0.78 ? [132, 120, 112] : what < 0.9 ? [166, 162, 154] : [110, 112, 116];
     return scale(roof, 0.85 + hash(house.id, 16) * 0.3);
   },
   (u, v) => { // rock: broken faces and gullies
@@ -163,44 +166,55 @@ export function createPhoto(world: World) {
         const up0 = c0 * c.cp + c.sp, b0 = -c0 * c.sp + c.cp, dup = dc * c.cp, db = -dc * c.sp;
         let rx = a0 * c.cy + b0 * c.sy, rz = -a0 * c.sy + b0 * c.cy, ry = up0;
         const drx = da * c.cy + db * c.sy, drz = -da * c.sy + db * c.cy, dry = dup;
+        // light and haze change slowly: they are worked out every few pixels, the texture for each
+        let done = -2, until = 0, last = 0, mr = 0, mg = 0, mb = 0, ar = 0, ag = 0, ab = 0, level = 0, flat = 0, haze = 0;
         for (let x = 0; x < W; x++, index++, rx += drx, ry += dry, rz += drz) {
           const mark = pixels[index] >>> 24;
           if (mark === 0xff) continue;
           const w = depth[index];
           if (w === 0) continue;
+          // the ground is coloured for every second pixel: the next one takes the same
+          if (done === x - 1 && w < last * 1.02 && w > last * 0.98) { pixels[index] = pixels[index - 1]; continue; }
           const z = 1 / w, wx = px + rx * z, wz = pz + rz * z;
-          const far = z * Math.sqrt(rx * rx + ry * ry + rz * rz);
-          // bend the borders between kinds of ground
-          const nk = ((((wz / 42) | 0) & 255) << 8) | (((wx / 42) | 0) & 255), jitter = soft[nk] - 0.5, other = soft[nk ^ 0x5a3c] - 0.5;
-          const kind = kinds[((Math.round((wz + other * 190) / CELL) & MASK) * SIZE) + (Math.round((wx + jitter * 190) / CELL) & MASK)];
-          // light, smoothly between the four corners
-          const gx = wx / CELL, gz = wz / CELL, i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
-          const r0 = (j & MASK) * SIZE, r1 = ((j + 1) & MASK) * SIZE, c0i = i & MASK, c1i = (i + 1) & MASK;
-          const w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
-          const sun = (direct[r0 + c0i] * w00 + direct[r0 + c1i] * w10 + direct[r1 + c0i] * w01 + direct[r1 + c1i] * w11) / 255;
-          const sky = (open[r0 + c0i] * w00 + open[r0 + c1i] * w10 + open[r1 + c0i] * w01 + open[r1 + c1i] * w11) / 200;
-          // the texture's size that suits the distance; flat views need a smaller one
-          const steep = Math.abs(ry) * z / far;
-          const texels = (far / F) / (TEXEL * Math.sqrt(Math.max(0.1, steep)));
-          let level = 0;
-          while (level < 9 && texels > 1.4 * (1 << level)) level++;
-          const n = TEX >> level, s = 1 / (TEXEL << level);
-          const texel = textures[kind][level][((((wz * s) | 0) & (n - 1)) * n) + (((wx * s) | 0) & (n - 1))];
-          // broad patches of lighter and darker, so that the repeats do not show
-          const tint = 0.88 + soft[((((wz / 610) | 0) & 255) << 8) | (((wx / 610) | 0) & 255)] * 0.24;
-          let r = ((texel >> 16) & 255) * (1.02 * sun + 0.50 * sky) * tint;
-          let g = ((texel >> 8) & 255) * (0.95 * sun + 0.55 * sky) * tint;
-          let b = (texel & 255) * (0.82 * sun + 0.66 * sky) * tint;
+          // bend the borders between kinds of ground, coarsely and finely
+          const nk = ((((wz * NEAR_Z + OFF) | 0) & 255) << 8) | (((wx * NEAR_Z + OFF) | 0) & 255);
+          const fk = ((((wz * FINE + OFF) | 0) & 255) << 8) | (((wx * FINE + OFF) | 0) & 255);
+          const kx = wx + (soft[nk] - 0.5) * 170 + (soft[fk] - 0.5) * 60, kz = wz + (soft[nk ^ 0x5a3c] - 0.5) * 170 + (soft[fk ^ 0x3c5a] - 0.5) * 60;
+          const kind = kinds[((((kz * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + (((kx * PER_CELL + OFF + 0.5) | 0) & MASK)];
+          if (x >= until || w > last * 1.03 || w < last * 0.97) {
+            until = x + 6;
+            const far = z * Math.sqrt(rx * rx + ry * ry + rz * rz);
+            // light, smoothly between the four corners
+            const gx = wx * PER_CELL + OFF, gz = wz * PER_CELL + OFF, i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j;
+            const r0 = (j & MASK) * SIZE, r1 = ((j + 1) & MASK) * SIZE, c0i = i & MASK, c1i = (i + 1) & MASK;
+            const w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
+            const sun = (direct[r0 + c0i] * w00 + direct[r0 + c1i] * w10 + direct[r1 + c0i] * w01 + direct[r1 + c1i] * w11) / 255;
+            const sky = (open[r0 + c0i] * w00 + open[r0 + c1i] * w10 + open[r1 + c0i] * w01 + open[r1 + c1i] * w11) / 200;
+            // the texture's size that suits the distance; flat views need a smaller one
+            const steep = Math.abs(ry) * z / far;
+            const texels = (far / F) / (TEXEL * Math.sqrt(Math.max(0.1, steep)));
+            level = 0;
+            while (level < 9 && texels > 1.4 * (1 << level)) level++;
+            flat = 1 - steep;
+            flat = flat * flat * flat * 0.85;
+            haze = Math.min(1, far / c.distance);
+            haze *= haze;
+            haze += (haze * haze - haze) * c.clear;
+            // broad patches of lighter and darker, so that the repeats do not show
+            const tint = (0.88 + soft[((((wz * BROAD + OFF) | 0) & 255) << 8) | (((wx * BROAD + OFF) | 0) & 255)] * 0.24) * (mark === 0xfd ? 0.6 : 1) * (1 - haze);
+            mr = (1.02 * sun + 0.50 * sky) * tint; mg = (0.95 * sun + 0.55 * sky) * tint; mb = (0.82 * sun + 0.66 * sky) * tint;
+            ar = HAZE[0] * haze; ag = HAZE[1] * haze; ab = HAZE[2] * haze;
+          }
+          last = w;
+          const n = TEX >> level, s = PER_TEXEL / (1 << level);
+          const texel = textures[kind][level][((((wz * s + OFF) | 0) & (n - 1)) * n) + (((wx * s + OFF) | 0) & (n - 1))];
+          let r = ((texel >> 16) & 255) * mr + ar, g = ((texel >> 8) & 255) * mg + ag, b = (texel & 255) * mb + ab;
           if (kind === M.water) { // mirrors the sky when seen flat
-            const flat = 1 - steep, m = flat * flat * flat * 0.85;
+            const m = flat * (1 - haze);
             r += (HAZE[0] - r) * m; g += (HAZE[1] - g) * m; b += (HAZE[2] - b) * m;
           }
-          if (mark === 0xfd) { r *= 0.6; g *= 0.6; b *= 0.6; } // the aircraft's shadow
-          let haze = Math.min(1, far / c.distance);
-          haze *= haze;
-          haze += (haze * haze - haze) * c.clear;
-          r += (HAZE[0] - r) * haze; g += (HAZE[1] - g) * haze; b += (HAZE[2] - b) * haze;
           pixels[index] = 0xff000000 | ((b > 255 ? 255 : b) << 16) | ((g > 255 ? 255 : g) << 8) | (r > 255 ? 255 : r);
+          done = x;
         }
         // clouds at 3500 m, seen from below
         if (py >= 3300) continue;

@@ -26,6 +26,7 @@ The game starts in a menu: place, start and destination airport, aircraft and wi
 | F / V | Flaps down / up |
 | N | Wind: calm, light, moderate |
 | C | Camera: front, cockpit, chase |
+| X | Realistic ground and clouds on / off (needs more CPU; more threads with T help) |
 | J / L, I / K, O | Chase view: look around the plane, up or down, reset |
 | H | Flight assist for the two propeller planes (on by default) |
 | Space | Brakes; on the jets also airbrake and spoilers, in the air and on the ground |

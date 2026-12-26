@@ -58,7 +58,7 @@ let here = await open(first.place, first.airport).catch(error => {
 });
 let world = here.world;
 let home = first.airport, destination = first.destination, mapSize = 1;
-let view = 0, stale = false, redraw = true;
+let view = 0, stale = false, redraw = true, realistic = false;
 const cores = navigator.hardwareConcurrency || 4;
 const THREADS = [...new Set([4, 6, 8, 1, 2].filter(n => n <= Math.max(2, cores)))]; // first is the default
 const DISTANCES = [12000, 18000, 7000];
@@ -164,6 +164,7 @@ const controls = createInput(window, key => {
   }
   if (key === 'KeyH') state.assist = assist = !assist;
   if (key === 'KeyO') chase.orbit = chase.tilt = 0;
+  if (key === 'KeyX') realistic = !realistic;
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
   const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
   if (pick >= 0) state = restart(pick);
@@ -214,13 +215,13 @@ async function frame(now: number) {
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
   // the higher the aircraft, the farther one can see
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4);
-  await pool.draw(g, W, H, { ...eye, distance: reach }, moving);
+  await pool.draw(g, W, H, { ...eye, distance: reach, realistic }, moving);
   if (document.getElementById('loading')) {
     document.getElementById('loading')!.remove();
     show();
   }
   if (mode === 'cockpit') drawCockpit(g, W, H, shown);
-  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km`;
+  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}`;
   drawHud(g, W, H, shown, perf, mode);
   drawNavigation(g, W, H, shown, world.airports[destination]);
   drawMap(g, W, H, shown, destination, mapSize);
