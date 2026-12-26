@@ -45,7 +45,7 @@ const AEROBATIC: Aircraft = {
   clMax: [1.5], clMin: -1.5,
   thrust: v => Math.min(3800, (0.8 * 224000) / Math.max(v, 1)),
   rollRate: 4.5, elevatorUp: 14, elevatorDown: 14, pitchStiffness: 30, pitchDamping: 8,
-  trim: 3, maxTouchdown: 55,
+  trim: 6, maxTouchdown: 55,
   takeoffHint: 'At 130 km/h hold Down arrow briefly to lift off',
 };
 

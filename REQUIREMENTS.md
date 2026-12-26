@@ -40,6 +40,8 @@ A single HTML file, Canvas 2D, no dependencies.
 - Each iteration reports frame time before and after on the same test scene and machine.
 - Offer quality settings (resolution, view distance) for anything costly.
 
+Renderer test on the target machine (2026-12-26, 1280x618, 16 cores): 4 km view 6.0 ms and 9 km view 14.3 ms with 4 threads; 8 or 12 threads were slower at 9 km (24.4 ms). So the default is 4 threads, TypeScript without WebAssembly. The renderer is `src/raster.ts` with a worker per screen band (`src/renderer.ts`); terrain, level of detail and world are in `src/world.ts`.
+
 Measured on the target machine (2026-12-26, iteration 1, user report): 1280x727, 60 FPS, 0.5 ms sim code time. The time covers the JavaScript calls, not necessarily all of Chrome's rasterising.
 
 Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figures, and `test/flight.test.ts` checks them. Not modelled: altitude effects on density and power, gusts, ground effect, spins.

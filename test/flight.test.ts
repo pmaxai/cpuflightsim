@@ -9,7 +9,7 @@ const KT = 0.5144;
 const DEG = Math.PI / 180;
 
 const world = createWorld();
-const open: World = { ...world, boxes: [], peaks: [] }; // nothing to hit
+const open: World = { ...world, boxes: [], heightAt: () => 0 }; // flat and empty
 type Pilot = Partial<Controls> | ((s: State) => Partial<Controls>);
 function fly(s: State, seconds: number, pilot: Pilot = {}, w = open) {
   for (let i = 0; i < Math.round(seconds / STEP); i++)
@@ -176,6 +176,7 @@ const aerobat = (speed: number, height = 800) => {
 test('aerobatic plane: about 380 km/h level', () => {
   const s = aerobat(90);
   const gentle = (p: State) => ({ pitch: Math.max(-0.2, Math.min(0.2, (800 - p.y) * 0.003 - p.vel[1] * 0.03)) });
+  s.trim = 3 * DEG; // trimmed for speed
   fly(s, 90, gentle);
   near(s.airspeed * 3.6, 380, 25, 'top speed km/h');
 });
@@ -208,4 +209,36 @@ test('aerobatic plane takes off quickly', () => {
   const s = createState(open, 0, 1);
   while (!s.airborne && s.z < 1000) fly(s, 0.1, { throttle: 1, pitch: s.airspeed > 34 ? 0.8 : 0 });
   assert.ok(s.z < 300, `ground roll ${s.z}`);
+});
+
+test('hills and water are solid', () => {
+  for (const [ground, why] of [[200, /hillside/], [-4, /water/]] as const) {
+    const s = inAir(50, ground + 3, -0.2);
+    fly(s, 3, {}, { ...open, heightAt: () => ground });
+    assert.equal(s.crashed, true);
+    assert.match(s.msg, why);
+  }
+});
+
+test('the airport is flat and there are hills further out', () => {
+  for (let z = -100; z <= 2100; z += 100) assert.equal(world.heightAt(0, z), 0);
+  let highest = 0;
+  for (let x = -20000; x <= 20000; x += 500)
+    for (let z = -20000; z <= 20000; z += 500) highest = Math.max(highest, world.heightAt(x, z));
+  assert.ok(highest > 500, `highest ${highest}`);
+});
+
+test('letting go of Down after liftoff does not drop either plane back hard', () => {
+  for (const plane of [0, 1])
+    for (const hold of [0.5, 1, 2, 3])
+      for (const from of [28, 34, 40]) {
+        const s = createState(open, 0, plane);
+        let pulled = 0;
+        fly(s, 40, c => {
+          const pitch = c.airspeed > from && pulled < hold ? 1 : 0;
+          if (pitch) pulled += STEP;
+          return { throttle: 1, pitch };
+        });
+        assert.equal(s.crashed, false, `plane ${plane}, held ${hold}s from ${from} m/s: ${s.msg}`);
+      }
 });

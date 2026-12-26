@@ -58,7 +58,7 @@
     elevatorDown: 14,
     pitchStiffness: 30,
     pitchDamping: 8,
-    trim: 3,
+    trim: 6,
     maxTouchdown: 55,
     takeoffHint: "At 130 km/h hold Down arrow briefly to lift off"
   };
@@ -179,10 +179,17 @@
     s.x += s.vel[0] * dt;
     s.y += s.vel[1] * dt;
     s.z += s.vel[2] * dt;
-    if (s.y <= GEAR_HEIGHT) {
-      if (s.airborne) touchDown(s, world2);
-      s.y = GEAR_HEIGHT;
-    } else if (!s.airborne && s.y > GEAR_HEIGHT + 0.05) {
+    const ground = world2.heightAt(s.x, s.z), rest = ground + GEAR_HEIGHT;
+    if (!s.airborne && (ground < -0.5 || ground > 3)) {
+      crash(s, ground < 0 ? "Rolled into the water" : "Rolled into rough ground");
+    } else if (s.y <= rest) {
+      if (s.airborne) {
+        if (ground < -0.5) crash(s, "Ditched in the water");
+        else if (ground > 3) crash(s, "Crashed into a hillside");
+        else touchDown(s, world2);
+      }
+      s.y = rest;
+    } else if (!s.airborne && s.y > rest + 0.05) {
       s.airborne = true;
       s.msg = "Airborne. Fly through the orange rings";
     }
@@ -242,10 +249,6 @@
   function collide(s, world2) {
     for (const b of world2.boxes)
       if (Math.abs(s.x - b.x) < b.w && Math.abs(s.z - b.z) < b.w && s.y < b.h) crash(s, "Crashed into a building");
-    for (const m of world2.peaks) {
-      const d = Math.abs(s.x - m.x) + Math.abs(s.z - m.z);
-      if (d < m.w && s.y < m.h * (1 - d / m.w)) crash(s, "Crashed into a mountain");
-    }
     world2.rings.forEach((r, i) => {
       if (s.passed[i] || Math.hypot(s.x - r.x, s.y - r.y, s.z - r.z) >= 45) return;
       s.passed[i] = true;
@@ -344,6 +347,48 @@
     });
   }
 
+  // src/renderer.ts
+  function createPool(threads2) {
+    const url = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  // src/world.ts\n  var CELL = 60;\n  var SIZE = 1025;\n  var HALF = (SIZE - 1) * CELL / 2;\n  var WATER = -4;\n  var hash = (x, z) => {\n    let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0;\n    h = Math.imul(h ^ h >>> 13, 1274126177);\n    return ((h ^ h >>> 16) >>> 0) / 4294967296;\n  };\n  var smooth = (t) => t * t * (3 - 2 * t);\n  function noise(x, z) {\n    const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);\n    const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;\n    const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;\n    return a + (b - a) * tz;\n  }\n  function wildness(x, z) {\n    const d = Math.hypot(Math.max(0, Math.abs(x - 400) - 2600), Math.max(0, Math.abs(z - 500) - 3800));\n    return smooth(Math.min(1, d / 3500));\n  }\n  function createTerrain() {\n    const height = new Float32Array(SIZE * SIZE);\n    for (let j = 0; j < SIZE; j++)\n      for (let i = 0; i < SIZE; i++) {\n        const x = i * CELL - HALF, z = j * CELL - HALF;\n        const n = noise(i / 60, j / 60) * 0.65 + noise(i / 19, j / 19) * 0.25 + noise(i / 6, j / 6) * 0.1;\n        const hills = n < 0.36 ? WATER : Math.max(0, n - 0.42) * 2100;\n        const w = wildness(x, z);\n        height[j * SIZE + i] = hills < 0 ? w > 0.5 ? WATER : 0 : hills * w;\n      }\n    return { height };\n  }\n  function sample({ height }, x, z) {\n    const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;\n    const i = Math.floor(fx), j = Math.floor(fz);\n    if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return 0;\n    const u = fx - i, v = fz - j, n = j * SIZE + i;\n    const a = height[n], d = height[n + SIZE + 1];\n    return u > v ? a + (height[n + 1] - a) * u + (d - height[n + 1]) * v : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;\n  }\n  function createWorld() {\n    const terrain = createTerrain();\n    const faces = [], boxes = [];\n    let seed = 7;\n    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;\n    const quad = (x0, z0, x1, z1, c, bias) => {\n      for (let z = z0; z < z1; z += 200)\n        faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });\n    };\n    for (let i = 0; i < 260; i++) {\n      const x = (rnd() - 0.5) * 6e3 + 400, z = (rnd() - 0.5) * 8e3 + 500, s = 100 + rnd() * 300;\n      quad(x, z, x + s, z + s, ["#4f8a3c", "#8aa04a", "#b3a055", "#3f7436"][i % 4], 1e-3 + i % 40 * 2e-5);\n    }\n    quad(1500, -3500, 1800, 4800, "#346ea8", 3e-3);\n    quad(-30, -100, 30, 2100, "#46484b", 4e-3);\n    for (let z = -60; z < 2060; z += 80) quad(-1.5, z, 1.5, z + 40, "#eeeeee", 6e-3);\n    function box(x, z, w, h, colors) {\n      const base = [[x - w, 0, z - w], [x + w, 0, z - w], [x + w, 0, z + w], [x - w, 0, z + w]];\n      const up = (p) => [p[0], h, p[2]];\n      base.forEach((p, i) => {\n        const q = base[(i + 1) % 4];\n        faces.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });\n      });\n      faces.push({ c: colors[2], p: base.map(up) });\n      boxes.push({ x, z, w, h });\n    }\n    for (let i = 0; i < 90; i++) {\n      const x = -1300 + rnd() * 1e3, z = 1800 + rnd() * 1100, w = 15 + rnd() * 20, h = 20 + rnd() * 100;\n      box(x, z, w, h, [["#a9b2bc", "#8b95a0", "#d0d7de"], ["#c2a58c", "#a68b74", "#dcc6b2"], ["#8fa8bd", "#718aa0", "#bcd0e0"]][i % 3]);\n    }\n    box(90, 200, 12, 35, ["#d8d0c0", "#b8b0a0", "#c0392b"]);\n    for (let i = 0; i < 4; i++) box(110, 420 + i * 90, 30, 14, ["#b7bcc2", "#959aa0", "#5d6d7e"]);\n    const heightAt = (x, z) => sample(terrain, x, z);\n    const rings = [[0, 130, 2400], [600, 220, 3900], [2600, 320, 2e3], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]].map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));\n    return { heightAt, terrain, faces, boxes, rings, onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 2100 };\n  }\n\n  // src/raster.ts\n  var SKY_TOP = [96, 156, 224];\n  var HAZE = [186, 214, 236];\n  var NEAR = 1;\n  var CHUNK = 16;\n  var CHUNKS = (SIZE - 1) / CHUNK;\n  var SUN = [-0.5, 0.75, -0.43];\n  var LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128]];\n  var parse = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));\n  function lit(face) {\n    const [a, b, c] = face.p;\n    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];\n    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;\n    if (ny < 0) {\n      nx = -nx;\n      ny = -ny;\n      nz = -nz;\n    }\n    const l = Math.hypot(nx, ny, nz) || 1;\n    const light = 0.62 + 0.45 * Math.abs((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l);\n    return { p: face.p, rgb: parse(face.c).map((v) => Math.min(255, v * light)), bias: face.bias ?? 0 };\n  }\n  function createRenderer(world) {\n    const fixed = world.faces.map(lit);\n    const height = world.terrain.height;\n    const chunks = [];\n    for (let cj = 0; cj < CHUNKS; cj++)\n      for (let ci = 0; ci < CHUNKS; ci++) {\n        let low = Infinity, high = -Infinity;\n        for (let j = cj * CHUNK; j <= (cj + 1) * CHUNK; j++)\n          for (let i = ci * CHUNK; i <= (ci + 1) * CHUNK; i++) {\n            const h = height[j * SIZE + i];\n            low = Math.min(low, h);\n            high = Math.max(high, h);\n          }\n        chunks.push({ x: ci * CHUNK * CELL - HALF, z: cj * CHUNK * CELL - HALF, low, high, trees: null });\n      }\n    const colors = new Uint8Array((SIZE - 1) * (SIZE - 1) * 6);\n    for (let j = 0; j < SIZE - 1; j++)\n      for (let i = 0; i < SIZE - 1; i++)\n        for (let t = 0; t < 2; t++) {\n          const n = j * SIZE + i, a = height[n], b = height[n + 1], c = height[n + SIZE], d = height[n + SIZE + 1];\n          const dx = t ? d - c : b - a, dz = t ? c - a : d - b, h = (a + d) / 2;\n          const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + CELL * SUN[1] - dz * SUN[2]) / Math.hypot(dx, CELL, dz));\n          const kind = h < -1 ? 0 : h > 620 ? 5 : h > 380 ? 4 : h < -0.01 ? 6 : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);\n          const k = (j * (SIZE - 1) + i) * 6 + t * 3, speckle = 0.94 + hash(i * 2 + t, j) * 0.12;\n          for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);\n        }\n    function trees(chunk) {\n      if (chunk.trees) return chunk.trees;\n      const out = [];\n      for (let n = 0; n < 45; n++) {\n        const x = chunk.x + hash(chunk.x + n, chunk.z) * CHUNK * CELL, z = chunk.z + hash(chunk.x, chunk.z + n) * CHUNK * CELL;\n        const y = world.heightAt(x, z);\n        const airport = x > -1400 && x < 250 && z > -600 && z < 3e3, river = x > 1480 && x < 1820 && z > -3500 && z < 4800;\n        if (y >= 0 && y < 360 && !airport && !river && !(Math.abs(x) < 250 && z > -2e3 && z < 3500))\n          out.push(x, y, z, 9 + hash(n, chunk.x) * 9);\n      }\n      return chunk.trees = out;\n    }\n    return function renderBand(view, moving, W, H, y0, y1, pixels, depth2) {\n      if (y1 <= y0) return;\n      const F = W * 0.7;\n      const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cr = Math.cos(view.roll), sr = Math.sin(view.roll);\n      const [px, py, pz] = view.pos;\n      depth2.fill(0);\n      for (let y = y0; y < y1; y++) {\n        const v = (H / 2 - y) / F;\n        for (let x0 = 0; x0 < W; x0 += 32) {\n          const h = (x0 + 16 - W / 2) / F;\n          const up = (-h * sr + v * cr) * cp + sp;\n          const t = Math.max(0, Math.min(1, up / Math.hypot(1, h, v) * 2.2));\n          const r = HAZE[0] + (SKY_TOP[0] - HAZE[0]) * t, g = HAZE[1] + (SKY_TOP[1] - HAZE[1]) * t, b = HAZE[2] + (SKY_TOP[2] - HAZE[2]) * t;\n          const row = (y - y0) * W;\n          pixels.fill((4278190080 | b << 16 | g << 8 | r) >>> 0, row + x0, row + Math.min(W, x0 + 32));\n        }\n      }\n      const cx = new Float64Array(8), cyy = new Float64Array(8), cz = new Float64Array(8);\n      const sx = new Float64Array(12), syy = new Float64Array(12), sw = new Float64Array(12);\n      let count = 0;\n      const vertex = (x, y, z) => {\n        const dx = x - px, dy = y - py, dz = z - pz;\n        const a = dx * cy - dz * sy, b = dx * sy + dz * cy, c = dy * cp - b * sp, d = dy * sp + b * cp;\n        cx[count] = a * cr - c * sr;\n        cyy[count] = a * sr + c * cr;\n        cz[count] = d;\n        count++;\n      };\n      const fill = (i, j, k, rgba) => {\n        let ax = sx[i], ay = syy[i], aw = sw[i], bx = sx[j], by = syy[j], bw = sw[j], qx = sx[k], qy = syy[k], qw = sw[k];\n        let area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);\n        if (area === 0) return;\n        if (area < 0) {\n          let t = bx;\n          bx = qx;\n          qx = t;\n          t = by;\n          by = qy;\n          qy = t;\n          t = bw;\n          bw = qw;\n          qw = t;\n          area = -area;\n        }\n        const top = Math.max(y0, Math.ceil(Math.min(ay, by, qy) - 0.5)), bottom = Math.min(y1 - 1, Math.floor(Math.max(ay, by, qy) - 0.5));\n        if (top > bottom) return;\n        const left = Math.max(0, Math.ceil(Math.min(ax, bx, qx) - 0.5)), right = Math.min(W - 1, Math.floor(Math.max(ax, bx, qx) - 0.5));\n        if (left > right) return;\n        const dwx = ((bw - aw) * (qy - ay) - (qw - aw) * (by - ay)) / area;\n        const dwy = ((qw - aw) * (bx - ax) - (bw - aw) * (qx - ax)) / area;\n        for (let y = top; y <= bottom; y++) {\n          const row = y + 0.5;\n          let from = left, to = right;\n          let ex = bx - ax, ey = by - ay;\n          if (ey > 0) to = Math.min(to, Math.floor(ax + ex * (row - ay) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(ax + ex * (row - ay) / ey - 0.5));\n          else if (ex * (row - ay) < 0) continue;\n          ex = qx - bx;\n          ey = qy - by;\n          if (ey > 0) to = Math.min(to, Math.floor(bx + ex * (row - by) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(bx + ex * (row - by) / ey - 0.5));\n          else if (ex * (row - by) < 0) continue;\n          ex = ax - qx;\n          ey = ay - qy;\n          if (ey > 0) to = Math.min(to, Math.floor(qx + ex * (row - qy) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(qx + ex * (row - qy) / ey - 0.5));\n          else if (ex * (row - qy) < 0) continue;\n          let index = (y - y0) * W + from;\n          let w = aw + dwx * (from + 0.5 - ax) + dwy * (row - ay);\n          for (let x = from; x <= to; x++, index++, w += dwx)\n            if (w > depth2[index]) {\n              depth2[index] = w;\n              pixels[index] = rgba;\n            }\n        }\n      };\n      const draw = (r, g, b, bias) => {\n        let n = 0;\n        for (let e = 0; e < count; e++) {\n          const f = e + 1 === count ? 0 : e + 1, za = cz[e], zb = cz[f];\n          if (za > NEAR) {\n            const w = 1 / za;\n            sx[n] = W / 2 + cx[e] * F * w;\n            syy[n] = H / 2 - cyy[e] * F * w;\n            sw[n] = w * (1 + bias);\n            n++;\n          }\n          if (za > NEAR !== zb > NEAR) {\n            const t = (NEAR - za) / (zb - za), w = 1 / NEAR;\n            sx[n] = W / 2 + (cx[e] + (cx[f] - cx[e]) * t) * F * w;\n            syy[n] = H / 2 - (cyy[e] + (cyy[f] - cyy[e]) * t) * F * w;\n            sw[n] = w * (1 + bias);\n            n++;\n          }\n        }\n        if (n < 3) return;\n        const distance = Math.hypot(cx[0], cyy[0], cz[0]);\n        let haze = Math.min(1, distance / view.distance);\n        haze *= haze;\n        const rgba = (4278190080 | b + (HAZE[2] - b) * haze << 16 | g + (HAZE[1] - g) * haze << 8 | r + (HAZE[0] - r) * haze) >>> 0;\n        for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba);\n      };\n      const polygon = (f) => {\n        count = 0;\n        for (const p of f.p) vertex(p[0], p[1], p[2]);\n        draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias);\n      };\n      const hidden = (x, y, z, radius) => {\n        count = 0;\n        vertex(x, y, z);\n        const a = cx[0], b = cyy[0], d = cz[0];\n        if (d < -radius) return true;\n        const side = W / 2 / F, above = (H / 2 - y0) / F, below = (H / 2 - y1) / F;\n        return (Math.abs(a) - side * d) / Math.hypot(1, side) > radius || (b - above * d) / Math.hypot(1, above) > radius || (below * d - b) / Math.hypot(1, below) > radius;\n      };\n      const grid = (i, j) => height[j * SIZE + i];\n      const span = CHUNK * CELL;\n      for (let c = 0; c < chunks.length; c++) {\n        const chunk = chunks[c];\n        const mx = chunk.x + span / 2, mz = chunk.z + span / 2;\n        const away = Math.hypot(mx - px, mz - pz);\n        if (away > view.distance + span) continue;\n        if (hidden(mx, (chunk.low + chunk.high) / 2, mz, Math.hypot(span / 2, span / 2, (chunk.high - chunk.low) / 2 + 60))) continue;\n        const step = away < 2500 ? 1 : away < 5e3 ? 2 : away < 9e3 ? 4 : 8;\n        const i0 = c % CHUNKS * CHUNK, j0 = Math.floor(c / CHUNKS) * CHUNK;\n        const corner = (i, j, drop = 0) => vertex(i * CELL - HALF, grid(i, j) - drop, j * CELL - HALF);\n        for (let j = j0; j < j0 + CHUNK; j += step)\n          for (let i = i0; i < i0 + CHUNK; i += step) {\n            const k = ((j + (step >> 1)) * (SIZE - 1) + i + (step >> 1)) * 6;\n            count = 0;\n            corner(i, j);\n            corner(i + step, j);\n            corner(i + step, j + step);\n            draw(colors[k], colors[k + 1], colors[k + 2], 0);\n            count = 0;\n            corner(i, j);\n            corner(i + step, j + step);\n            corner(i, j + step);\n            draw(colors[k + 3], colors[k + 4], colors[k + 5], 0);\n          }\n        if (chunk.high > WATER + 1 && chunk.high - chunk.low > 1)\n          for (let n = 0; n < CHUNK; n += step)\n            for (const [ai, aj, bi, bj] of [[n, 0, n + step, 0], [n, CHUNK, n + step, CHUNK], [0, n, 0, n + step], [CHUNK, n, CHUNK, n + step]]) {\n              const k = ((j0 + Math.min(aj, CHUNK - 1)) * (SIZE - 1) + i0 + Math.min(ai, CHUNK - 1)) * 6, drop = step * 12;\n              count = 0;\n              corner(i0 + ai, j0 + aj);\n              corner(i0 + bi, j0 + bj);\n              corner(i0 + bi, j0 + bj, drop);\n              corner(i0 + ai, j0 + aj, drop);\n              draw(colors[k], colors[k + 1], colors[k + 2], 0);\n            }\n        if (away < 3200) {\n          const list = trees(chunk);\n          for (let n = 0; n < list.length; n += 4) {\n            const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;\n            if (hidden(x, y + h / 2, z, h)) continue;\n            for (const [ax, az, bx, bz, shade] of [[-r, -r, r, -r, 0.8], [r, -r, r, r, 0.7], [r, r, -r, r, 0.95], [-r, r, -r, -r, 1.1]]) {\n              count = 0;\n              vertex(x + ax, y, z + az);\n              vertex(x + bx, y, z + bz);\n              vertex(x, y + h, z);\n              draw(46 * shade, 102 * shade, 48 * shade, 5e-4);\n            }\n          }\n        }\n      }\n      for (const f of fixed) if (Math.hypot(f.p[0][0] - px, f.p[0][2] - pz) < view.distance) polygon(f);\n      for (const f of moving) polygon(lit(f));\n    };\n  }\n\n  // src/worker.ts\n  var render = createRenderer(createWorld());\n  var depth = new Float32Array(0);\n  var scope = self;\n  scope.onmessage = ({ data: { view, moving, W, H, y0, y1, buffer } }) => {\n    const start = performance.now();\n    if (depth.length < W * (y1 - y0)) depth = new Float32Array(W * H);\n    render(view, moving, W, H, y0, y1, new Uint32Array(buffer), depth);\n    scope.postMessage({ y0, ms: performance.now() - start, buffer }, [buffer]);\n  };\n})();\n'], { type: "text/javascript" }));
+    const workers = Array.from({ length: threads2 }, () => new Worker(url));
+    URL.revokeObjectURL(url);
+    let share = workers.map(() => 1 / threads2);
+    return {
+      close: () => workers.forEach((w) => w.terminate()),
+      draw(g2, W, H, view2, moving) {
+        let y = 0, sum = 0;
+        const bands = share.map((s, n) => {
+          sum += s;
+          const y0 = y, y1 = n === threads2 - 1 ? H : Math.round(sum * H);
+          y = y1;
+          return { y0, y1 };
+        });
+        const results = [];
+        let waiting = threads2;
+        return new Promise((resolve, reject) => {
+          workers.forEach((worker, n) => {
+            const { y0, y1 } = bands[n];
+            worker.onerror = (e) => reject(new Error(e.message));
+            worker.onmessage = ({ data }) => {
+              results[n] = data;
+              if (--waiting) return;
+              results.forEach((r, i) => {
+                const rows = bands[i].y1 - bands[i].y0;
+                if (rows > 0) g2.putImageData(new ImageData(new Uint8ClampedArray(r.buffer), W, rows), 0, r.y0);
+              });
+              const speed = results.map((r, i) => (bands[i].y1 - bands[i].y0 + 1) / (r.ms + 0.5));
+              const total = speed.reduce((a, b) => a + b, 0);
+              share = share.map((s, i) => s * 0.7 + speed[i] / total * 0.3);
+              resolve();
+            };
+            const job = { view: view2, moving, W, H, y0, y1, buffer: new ArrayBuffer(W * Math.max(0, y1 - y0) * 4) };
+            worker.postMessage(job, [job.buffer]);
+          });
+        });
+      }
+    };
+  }
+
   // src/plane.ts
   var mirror = (c, p) => [{ c, p }, { c, p: p.map(([r, u, f]) => [-r, u, f]) }];
   var TRAINER2 = [
@@ -393,68 +438,16 @@
     return SHAPES[s.plane].map((part) => ({ c: part.c, p: part.p.map(world2) }));
   }
 
-  // src/render.ts
-  var NEAR = 1;
-  function render(g2, W, H, world2, s, view2, showPlane) {
-    const F = W * 0.7;
-    const cy = Math.cos(view2.yaw), sy = Math.sin(view2.yaw), cp = Math.cos(view2.pitch), sp = Math.sin(view2.pitch), cr = Math.cos(view2.roll), sr = Math.sin(view2.roll);
-    const [px, py, pz] = view2.pos;
-    const cam = (q) => {
-      const x = q[0] - px, y = q[1] - py, z = q[2] - pz;
-      const a = x * cy - z * sy, b = x * sy + z * cy, c = y * cp - b * sp, d = y * sp + b * cp;
-      return [a * cr - c * sr, a * sr + c * cr, d];
-    };
-    const sx = (v) => W / 2 + v[0] / v[2] * F;
-    const syy = (v) => H / 2 - v[1] / v[2] * F;
-    const clip = (v) => {
-      const out = [];
-      for (let i = 0; i < v.length; i++) {
-        const a = v[i], b = v[(i + 1) % v.length], ia = a[2] > NEAR, ib = b[2] > NEAR;
-        if (ia) out.push(a);
-        if (ia !== ib) {
-          const t = (NEAR - a[2]) / (b[2] - a[2]);
-          out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]);
-        }
-      }
-      return out;
-    };
-    const trace = (v) => {
-      g2.beginPath();
-      v.forEach((q, i) => i ? g2.lineTo(sx(q), syy(q)) : g2.moveTo(sx(q), syy(q)));
-      g2.closePath();
-    };
-    const poly = (v, color) => {
-      v = clip(v);
-      if (v.length < 3) return;
-      g2.fillStyle = color;
-      trace(v);
-      g2.fill();
-    };
-    g2.fillStyle = "#8cc4ee";
-    g2.fillRect(0, 0, W, H);
-    const R = 6e4;
-    poly([[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, z]) => cam([x + px, 0, z + pz])), world2.ground);
-    for (const f of world2.flat) poly(f.p.map(cam), f.c);
-    const sorted = (faces) => faces.map((f) => {
-      const v = f.p.map(cam);
-      return { v, c: f.c, d: v.reduce((sum, q) => sum + Math.hypot(q[0], q[1], q[2]), 0) / v.length };
-    }).sort((a, b) => b.d - a.d).forEach((f) => poly(f.v, f.c));
-    sorted(world2.solid);
-    g2.strokeStyle = "#ff8c00";
-    g2.lineWidth = 4;
-    world2.rings.forEach((r, n) => {
-      if (s.passed[n]) return;
-      const pts = [];
-      for (let i = 0; i < 24; i++) {
-        const a = i / 24 * 6.283;
-        pts.push(cam([r.x + Math.cos(a) * 40, r.y + Math.sin(a) * 40, r.z]));
-      }
-      if (pts.every((q) => q[2] > NEAR)) {
-        trace(pts);
-        g2.stroke();
-      }
+  // src/scenery.ts
+  function ringFaces(world2, s) {
+    return world2.rings.flatMap((r, n) => {
+      if (s.passed[n]) return [];
+      const at = (i, radius) => {
+        const a = i / 20 * Math.PI * 2;
+        return [r.x + Math.cos(a) * radius, r.y + Math.sin(a) * radius, r.z];
+      };
+      return Array.from({ length: 20 }, (_, i) => ({ c: "#ff8c00", p: [at(i, 36), at(i, 44), at(i + 1, 44), at(i + 1, 36)] }));
     });
-    if (showPlane) sorted(planeFaces(s));
   }
 
   // src/ui.ts
@@ -482,10 +475,11 @@
     const wind = WINDS[s.wind];
     const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : "calm";
     g2.fillText(`THROTTLE ${Math.round(s.thr * 100)}%   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   TRIM ${(s.trim * 180 / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
-    g2.font = "14px monospace";
-    g2.fillText("W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  C camera  Space brake  R restart  1/2 plane", 14, H - 14);
+    g2.font = "13px monospace";
+    g2.fillText("W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  C camera  Space brake  R restart  1/2 plane  T threads  G view", 14, H - 14);
     g2.textAlign = "right";
-    g2.fillText(`${W}x${H}  ${perf2.fps.toFixed(0)} FPS  ${perf2.ms.toFixed(1)} ms`, W - 10, 22);
+    g2.fillText(`${W}x${H}  ${perf2.fps.toFixed(0)} FPS  ${perf2.ms.toFixed(1)} ms`, W - 10, 54);
+    g2.fillText(perf2.info, W - 10, 72);
     g2.textAlign = "center";
     g2.fillText(s.msg, W / 2, 22);
     g2.textAlign = "left";
@@ -500,50 +494,81 @@
   }
 
   // src/world.ts
+  var CELL = 60;
+  var SIZE = 1025;
+  var HALF = (SIZE - 1) * CELL / 2;
+  var WATER = -4;
+  var hash = (x, z) => {
+    let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0;
+    h = Math.imul(h ^ h >>> 13, 1274126177);
+    return ((h ^ h >>> 16) >>> 0) / 4294967296;
+  };
+  var smooth = (t) => t * t * (3 - 2 * t);
+  function noise(x, z) {
+    const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);
+    const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;
+    const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;
+    return a + (b - a) * tz;
+  }
+  function wildness(x, z) {
+    const d = Math.hypot(Math.max(0, Math.abs(x - 400) - 2600), Math.max(0, Math.abs(z - 500) - 3800));
+    return smooth(Math.min(1, d / 3500));
+  }
+  function createTerrain() {
+    const height = new Float32Array(SIZE * SIZE);
+    for (let j = 0; j < SIZE; j++)
+      for (let i = 0; i < SIZE; i++) {
+        const x = i * CELL - HALF, z = j * CELL - HALF;
+        const n = noise(i / 60, j / 60) * 0.65 + noise(i / 19, j / 19) * 0.25 + noise(i / 6, j / 6) * 0.1;
+        const hills = n < 0.36 ? WATER : Math.max(0, n - 0.42) * 2100;
+        const w = wildness(x, z);
+        height[j * SIZE + i] = hills < 0 ? w > 0.5 ? WATER : 0 : hills * w;
+      }
+    return { height };
+  }
+  function sample({ height }, x, z) {
+    const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
+    const i = Math.floor(fx), j = Math.floor(fz);
+    if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return 0;
+    const u = fx - i, v = fz - j, n = j * SIZE + i;
+    const a = height[n], d = height[n + SIZE + 1];
+    return u > v ? a + (height[n + 1] - a) * u + (d - height[n + 1]) * v : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;
+  }
   function createWorld() {
-    const flat = [], solid = [], boxes = [], peaks = [];
+    const terrain = createTerrain();
+    const faces = [], boxes = [];
     let seed = 7;
     const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const quad = (x0, z0, x1, z1, c) => flat.push({ c, p: [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]] });
+    const quad = (x0, z0, x1, z1, c, bias) => {
+      for (let z = z0; z < z1; z += 200)
+        faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });
+    };
     for (let i = 0; i < 260; i++) {
-      const x = (rnd() - 0.5) * 16e3, z = (rnd() - 0.5) * 16e3, s = 100 + rnd() * 350;
-      quad(x, z, x + s, z + s, ["#4f8a3c", "#7a9a45", "#a3924f", "#3f7436"][i % 4]);
+      const x = (rnd() - 0.5) * 6e3 + 400, z = (rnd() - 0.5) * 8e3 + 500, s = 100 + rnd() * 300;
+      quad(x, z, x + s, z + s, ["#4f8a3c", "#8aa04a", "#b3a055", "#3f7436"][i % 4], 1e-3 + i % 40 * 2e-5);
     }
-    quad(1500, -6e3, 1900, 6e3, "#2f6fa8");
-    quad(-30, -100, 30, 1300, "#444");
-    for (let z = -60; z < 1280; z += 80) quad(-1.5, z, 1.5, z + 40, "#eee");
+    quad(1500, -3500, 1800, 4800, "#346ea8", 3e-3);
+    quad(-30, -100, 30, 2100, "#46484b", 4e-3);
+    for (let z = -60; z < 2060; z += 80) quad(-1.5, z, 1.5, z + 40, "#eeeeee", 6e-3);
     function box(x, z, w, h, colors) {
       const base = [[x - w, 0, z - w], [x + w, 0, z - w], [x + w, 0, z + w], [x - w, 0, z + w]];
       const up = (p) => [p[0], h, p[2]];
       base.forEach((p, i) => {
         const q = base[(i + 1) % 4];
-        solid.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });
+        faces.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });
       });
-      solid.push({ c: colors[2], p: base.map(up) });
+      faces.push({ c: colors[2], p: base.map(up) });
       boxes.push({ x, z, w, h });
     }
-    for (let i = 0; i < 50; i++) {
-      const x = -900 + rnd() * 600, z = 1800 + rnd() * 900, w = 15 + rnd() * 20, h = 20 + rnd() * 100;
-      box(x, z, w, h, ["#9aa3ad", "#7d8791", "#c3cad1"]);
+    for (let i = 0; i < 90; i++) {
+      const x = -1300 + rnd() * 1e3, z = 1800 + rnd() * 1100, w = 15 + rnd() * 20, h = 20 + rnd() * 100;
+      box(x, z, w, h, [["#a9b2bc", "#8b95a0", "#d0d7de"], ["#c2a58c", "#a68b74", "#dcc6b2"], ["#8fa8bd", "#718aa0", "#bcd0e0"]][i % 3]);
     }
     box(90, 200, 12, 35, ["#d8d0c0", "#b8b0a0", "#c0392b"]);
-    for (let i = 0; i < 24; i++) {
-      const a = i / 24 * 6.283, r = 5500 + rnd() * 2500;
-      const x = Math.sin(a) * r, z = Math.cos(a) * r, w = 600 + rnd() * 700, h = 300 + rnd() * 600;
-      peaks.push({ x, z, w, h });
-      const b = [[x - w, 0, z], [x, 0, z - w], [x + w, 0, z], [x, 0, z + w]];
-      b.forEach((p, j) => solid.push({ c: ["#6b6355", "#7d7565", "#8c8473", "#5d5649"][j], p: [p, b[(j + 1) % 4], [x, h, z]] }));
-    }
-    const rings = [[0, 130, 2e3], [600, 220, 3400], [2200, 300, 1800], [2200, 300, -600], [0, 200, -2200], [0, 60, -900]].map(([x, y, z]) => ({ x, y, z }));
-    return {
-      ground: "#5c8f42",
-      flat,
-      solid,
-      boxes,
-      peaks,
-      rings,
-      onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 1300
-    };
+    for (let i = 0; i < 4; i++) box(110, 420 + i * 90, 30, 14, ["#b7bcc2", "#959aa0", "#5d6d7e"]);
+    const heightAt = (x, z) => sample(terrain, x, z);
+    const rings = [[0, 130, 2400], [600, 220, 3900], [2600, 320, 2e3], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]].map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));
+    return { heightAt, terrain, faces, boxes, rings, onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 2100 };
   }
 
   // src/main.ts
@@ -558,8 +583,20 @@
   var world = createWorld();
   var state = createState(world);
   var view = 0;
+  var stale = false;
+  var cores = navigator.hardwareConcurrency || 4;
+  var THREADS = [...new Set([4, 6, 8, 1, 2].filter((n) => n <= Math.max(2, cores)))];
+  var DISTANCES = [12e3, 18e3, 7e3];
+  var threads = 0;
+  var distance = 0;
+  var pool = createPool(THREADS[0]);
   var controls = createInput(window, (key) => {
     if (key === "KeyR") state = createState(world, state.wind, state.plane);
+    if (key === "KeyG") distance = (distance + 1) % DISTANCES.length;
+    if (key === "KeyT") {
+      threads = (threads + 1) % THREADS.length;
+      stale = true;
+    }
     if (key === "KeyC") view = (view + 1) % VIEWS.length;
     const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
     if (pick >= 0) state = createState(world, state.wind, pick);
@@ -567,23 +604,32 @@
     if (key === "KeyV") state.flaps = Math.max(0, state.flaps - 1);
     if (key === "KeyN") state.wind = (state.wind + 1) % WINDS.length;
   });
-  var perf = { fps: 0, ms: 0 };
+  var perf = { fps: 0, ms: 0, info: "" };
   var last = 0;
   var pending = 0;
   var frames = 0;
   var busy = 0;
   var since = 0;
-  function frame(now) {
-    const start = performance.now();
+  async function frame(now) {
     if (!last) last = since = now;
     pending += Math.min(0.1, (now - last) / 1e3);
     last = now;
     const c = controls();
     for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
-    const mode = VIEWS[view];
-    render(g, canvas.width, canvas.height, world, state, camera(mode, state), mode === "chase");
-    if (mode === "cockpit") drawCockpit(g, canvas.width, canvas.height, state);
-    drawHud(g, canvas.width, canvas.height, state, perf, mode);
+    if (stale) {
+      pool.close();
+      pool = createPool(THREADS[threads]);
+      stale = false;
+    }
+    const start = performance.now();
+    const mode = VIEWS[view], W = canvas.width, H = canvas.height;
+    const shown = state;
+    const moving = ringFaces(world, shown);
+    if (mode === "chase") moving.push(...planeFaces(shown));
+    await pool.draw(g, W, H, { ...camera(mode, shown), distance: DISTANCES[distance] }, moving);
+    if (mode === "cockpit") drawCockpit(g, W, H, shown);
+    perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1e3} km`;
+    drawHud(g, W, H, shown, perf, mode);
     frames++;
     busy += performance.now() - start;
     if (now - since >= 500) {

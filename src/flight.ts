@@ -109,10 +109,17 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   s.y += s.vel[1] * dt;
   s.z += s.vel[2] * dt;
 
-  if (s.y <= GEAR_HEIGHT) {
-    if (s.airborne) touchDown(s, world);
-    s.y = GEAR_HEIGHT;
-  } else if (!s.airborne && s.y > GEAR_HEIGHT + 0.05) {
+  const ground = world.heightAt(s.x, s.z), rest = ground + GEAR_HEIGHT;
+  if (!s.airborne && (ground < -0.5 || ground > 3)) {
+    crash(s, ground < 0 ? 'Rolled into the water' : 'Rolled into rough ground');
+  } else if (s.y <= rest) {
+    if (s.airborne) {
+      if (ground < -0.5) crash(s, 'Ditched in the water');
+      else if (ground > 3) crash(s, 'Crashed into a hillside');
+      else touchDown(s, world);
+    }
+    s.y = rest;
+  } else if (!s.airborne && s.y > rest + 0.05) {
     s.airborne = true;
     s.msg = 'Airborne. Fly through the orange rings';
   }
@@ -185,10 +192,6 @@ function touchDown(s: State, world: World) {
 function collide(s: State, world: World) {
   for (const b of world.boxes)
     if (Math.abs(s.x - b.x) < b.w && Math.abs(s.z - b.z) < b.w && s.y < b.h) crash(s, 'Crashed into a building');
-  for (const m of world.peaks) {
-    const d = Math.abs(s.x - m.x) + Math.abs(s.z - m.z);
-    if (d < m.w && s.y < m.h * (1 - d / m.w)) crash(s, 'Crashed into a mountain');
-  }
   world.rings.forEach((r, i) => {
     if (s.passed[i] || Math.hypot(s.x - r.x, s.y - r.y, s.z - r.z) >= 45) return;
     s.passed[i] = true;

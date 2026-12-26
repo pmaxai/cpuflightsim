@@ -1,6 +1,6 @@
 # CPU Flight Sim
 
-A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU.
+A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A software renderer draws hills, water, trees, a city and an airport across several CPU threads.
 
 ## Play
 
@@ -22,20 +22,18 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU.
 | C | Camera: front, cockpit, chase |
 | Space | Brake |
 | R | Restart |
+| G | View distance: 12, 18, 7 km |
+| T | Rendering threads (4 is the default) |
 | 1 / 2 | Trainer / aerobatic plane (restarts on the runway) |
 
 ## Flying it
 
 - **Take off:** full throttle, at about 100 km/h hold Down for a second, then let go.
-- **Cruise:** trim down with Q until it stops climbing.
+- **Cruise:** trim down with Q until it stops climbing (the aerobatic plane needs several taps).
 - **Land:** reduce throttle, add flaps, approach at about 120 km/h, and raise the nose gently just above the runway. Touch down at less than 3 m/s sink.
 - **Stall:** if STALL appears, let go of Down and add throttle.
 
-The top right shows canvas size, frames per second and the time the sim's own code takes per frame.
-
-## Renderer test
-
-`dist/render-test.html` (Docker: <http://localhost:8080/render-test.html>) measures a new software renderer on your machine. It runs by itself for about a minute, then shows a table to copy. Keep the window in front.
+The top right shows thread count, view distance, canvas size, frames per second and the time the sim's own code takes per frame.
 
 ## Develop
 

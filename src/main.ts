@@ -3,7 +3,9 @@ import { camera, VIEWS } from './camera';
 import { drawCockpit } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
-import { render } from './render';
+import { createPool } from './renderer';
+import { planeFaces } from './plane';
+import { ringFaces } from './scenery';
 import { drawHud, type Perf } from './ui';
 import { createWorld } from './world';
 
@@ -18,9 +20,19 @@ resize();
 
 const world = createWorld();
 let state = createState(world);
-let view = 0;
+let view = 0, stale = false;
+const cores = navigator.hardwareConcurrency || 4;
+const THREADS = [...new Set([4, 6, 8, 1, 2].filter(n => n <= Math.max(2, cores)))]; // first is the default
+const DISTANCES = [12000, 18000, 7000];
+let threads = 0, distance = 0;
+let pool = createPool(THREADS[0]);
 const controls = createInput(window, key => {
   if (key === 'KeyR') state = createState(world, state.wind, state.plane);
+  if (key === 'KeyG') distance = (distance + 1) % DISTANCES.length;
+  if (key === 'KeyT') {
+    threads = (threads + 1) % THREADS.length;
+    stale = true;
+  }
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
   const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
   if (pick >= 0) state = createState(world, state.wind, pick);
@@ -29,20 +41,30 @@ const controls = createInput(window, key => {
   if (key === 'KeyN') state.wind = (state.wind + 1) % WINDS.length;
 });
 
-const perf: Perf = { fps: 0, ms: 0 };
+const perf: Perf = { fps: 0, ms: 0, info: '' };
 let last = 0, pending = 0, frames = 0, busy = 0, since = 0;
 
-function frame(now: number) {
-  const start = performance.now();
+async function frame(now: number) {
   if (!last) last = since = now;
   pending += Math.min(0.1, (now - last) / 1000);
   last = now;
   const c = controls();
   for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
-  const mode = VIEWS[view];
-  render(g, canvas.width, canvas.height, world, state, camera(mode, state), mode === 'chase');
-  if (mode === 'cockpit') drawCockpit(g, canvas.width, canvas.height, state);
-  drawHud(g, canvas.width, canvas.height, state, perf, mode);
+
+  if (stale) { // the number of threads was changed
+    pool.close();
+    pool = createPool(THREADS[threads]);
+    stale = false;
+  }
+  const start = performance.now();
+  const mode = VIEWS[view], W = canvas.width, H = canvas.height;
+  const shown = state; // a restart while the workers draw must not mix two states
+  const moving = ringFaces(world, shown);
+  if (mode === 'chase') moving.push(...planeFaces(shown));
+  await pool.draw(g, W, H, { ...camera(mode, shown), distance: DISTANCES[distance] }, moving);
+  if (mode === 'cockpit') drawCockpit(g, W, H, shown);
+  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km`;
+  drawHud(g, W, H, shown, perf, mode);
 
   frames++;
   busy += performance.now() - start;

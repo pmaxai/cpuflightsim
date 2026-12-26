@@ -11,6 +11,5 @@ function page(template, js, name) {
 }
 
 mkdirSync('dist', { recursive: true });
-page('src/index.html', await bundle('src/main.ts'), 'flight-sim.html');
-const worker = await bundle('src/bench/worker.ts');
-page('src/bench/index.html', await bundle('src/bench/main.ts', { WORKER_SOURCE: JSON.stringify(worker) }), 'render-test.html');
+const worker = await bundle('src/worker.ts');
+page('src/index.html', await bundle('src/main.ts', { WORKER_SOURCE: JSON.stringify(worker) }), 'flight-sim.html');
