@@ -44,7 +44,7 @@ Renderer test on the target machine (2026-12-26, 1280x618, 16 cores): 4 km view 
 
 Measured on the target machine (2026-12-26, iteration 1, user report): 1280x727, 60 FPS, 0.5 ms sim code time. The time covers the JavaScript calls, not necessarily all of Chrome's rasterising.
 
-Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figures, and `test/flight.test.ts` checks them. Not modelled: altitude effects on density and power, gusts, ground effect, spins.
+Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figures, and `test/flight.test.ts` checks them. Not modelled: gusts, ground effect, spins. Air density, thrust lapse and Mach effects were added later.
 
 ### Agreed order (2026-12-26)
 

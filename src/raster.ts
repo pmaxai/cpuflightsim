@@ -91,7 +91,9 @@ export function createRenderer(world: World) {
         const h = (x0 + 16 - W / 2) / F;
         const up = (-h * sr + v * cr) * cp + sp;
         const t = Math.max(0, Math.min(1, up / Math.hypot(1, h, v) * 2.2));
-        const r = HAZE[0] + (SKY_TOP[0] - HAZE[0]) * t, g = HAZE[1] + (SKY_TOP[1] - HAZE[1]) * t, b = HAZE[2] + (SKY_TOP[2] - HAZE[2]) * t;
+        // the sky darkens towards space with height
+        const thin = Math.max(0, Math.min(0.8, (py - 3000) / 20000)) * t;
+        const r = (HAZE[0] + (SKY_TOP[0] - HAZE[0]) * t) * (1 - thin), g = (HAZE[1] + (SKY_TOP[1] - HAZE[1]) * t) * (1 - thin), b = (HAZE[2] + (SKY_TOP[2] - HAZE[2]) * t) * (1 - thin * 0.6);
         const row = (y - y0) * W;
         pixels.fill(((0xff000000 | (b << 16) | (g << 8) | r) >>> 0), row + x0, row + Math.min(W, x0 + 32));
       }
@@ -203,7 +205,8 @@ export function createRenderer(world: World) {
       const away = Math.hypot(mx - px, mz - pz);
       if (away > view.distance + span) continue;
       if (hidden(mx, (chunk.low + chunk.high) / 2, mz, Math.hypot(span / 2, span / 2, (chunk.high - chunk.low) / 2 + 60))) continue;
-      const step = away < 2500 ? 1 : away < 5000 ? 2 : away < 9000 ? 4 : 8;
+      const slant = Math.hypot(away, py);
+      const step = slant < 2500 ? 1 : slant < 5000 ? 2 : slant < 9000 ? 4 : slant < 22000 ? 8 : 16;
       const i0 = (c % CHUNKS) * CHUNK, j0 = Math.floor(c / CHUNKS) * CHUNK;
       const corner = (i: number, j: number, drop = 0) => vertex(i * CELL - HALF, grid(i, j) - drop, j * CELL - HALF);
       for (let j = j0; j < j0 + CHUNK; j += step)
@@ -223,7 +226,7 @@ export function createRenderer(world: World) {
             corner(i0 + ai, j0 + aj); corner(i0 + bi, j0 + bj); corner(i0 + bi, j0 + bj, drop); corner(i0 + ai, j0 + aj, drop);
             draw(colors[k], colors[k + 1], colors[k + 2], 0);
           }
-      if (away < 3200) {
+      if (slant < 3500) {
         const list = trees(chunk);
         for (let n = 0; n < list.length; n += 4) {
           const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;

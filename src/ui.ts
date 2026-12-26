@@ -23,10 +23,10 @@ export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: St
   const hdg = Math.round((((s.yaw * 180) / Math.PI) % 360 + 360) % 360) % 360;
   const rings = s.passed.filter(Boolean).length;
   const climb = `${s.vel[1] >= 0 ? '+' : ''}${s.vel[1].toFixed(1)}`;
-  g.fillText(`AIRSPEED ${Math.round(s.airspeed * 3.6)} km/h   ALT ${Math.round(s.y - GEAR_HEIGHT)} m   CLIMB ${climb} m/s   HDG ${hdg}   RINGS ${rings}/${s.passed.length}`, 14, H - 62);
+  g.fillText(`AIRSPEED ${Math.round(s.airspeed * 3.6)} km/h${FLEET[s.plane].fbw ? `  MACH ${s.mach.toFixed(2)}` : ''}   ALT ${Math.round(s.y - GEAR_HEIGHT)} m   CLIMB ${climb} m/s   HDG ${hdg}   RINGS ${rings}/${s.passed.length}`, 14, H - 62);
   const wind = WINDS[s.wind];
   const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : 'calm';
-  g.fillText(`THROTTLE ${Math.round(s.thr * 100)}%${s.afterburner ? ' + AFTERBURNER' : ''}   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   ASSIST ${FLEET[s.plane].fbw ? 'fly-by-wire' : s.assist ? 'on' : 'off'}   TRIM ${FLEET[s.plane].fbw || s.assist ? 'auto' : ((s.trim * 180) / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
+  g.fillText(`THROTTLE ${Math.round(s.thr * 100)}%${s.braking ? '  BRAKES' : ''}${s.afterburner ? ' + AFTERBURNER' : ''}   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   ASSIST ${FLEET[s.plane].fbw ? 'fly-by-wire' : s.assist ? 'on' : 'off'}   TRIM ${FLEET[s.plane].fbw || s.assist ? 'auto' : ((s.trim * 180) / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
   g.font = '13px monospace';
   g.fillText('W/S throttle  Arrows fly  F/V flaps  Space brake  1-4 plane  7-9 airport  P destination  Z autopilot  M map  C camera  R restart', 14, H - 14);
   g.textAlign = 'right';

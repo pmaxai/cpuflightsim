@@ -22,7 +22,7 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 | C | Camera: front, cockpit, chase |
 | J / L, I / K, O | Chase view: look around the plane, up or down, reset |
 | H | Flight assist for the two propeller planes (on by default) |
-| Space | Wheel brakes; airbrake in flight (jets) |
+| Space | Brakes; on the jets also airbrake and spoilers, in the air and on the ground |
 | R | Restart |
 | 7 / 8 / 9 | Start at Valley Field, Coast International, Mountain Strip |
 | P | Next destination |
@@ -31,7 +31,7 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 | G | View distance: 12, 18, 7 km |
 | T | Rendering threads (4 is the default) |
 | 1 / 2 / 3 / 4 | Trainer, aerobatic, jet fighter, airliner (restarts on the runway) |
-| B | Afterburner (jet fighter) |
+| B | Afterburner (jet fighter): about Mach 1.3 near the ground, over Mach 2 above 10 km |
 
 ## Navigating
 

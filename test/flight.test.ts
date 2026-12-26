@@ -266,13 +266,33 @@ test('jets hold level flight hands off', () => {
   }
 });
 
-test('fighter: supersonic only with afterburner', () => {
-  const dry = jet(2, 280), wet = jet(2, 280);
-  wet.afterburner = true;
+test('fighter: about Mach 1.3 low down, over Mach 2 up high', () => {
+  for (const [height, low, high] of [[300, 1.15, 1.45], [12000, 2.2, 2.8]]) {
+    const s = jet(2, 280, height);
+    s.afterburner = true;
+    fly(s, 240);
+    near(s.mach, (low + high) / 2, (high - low) / 2, `Mach at ${height} m`);
+  }
+  const dry = jet(2, 280, 300);
   fly(dry, 120);
-  fly(wet, 120);
-  near(dry.airspeed * 3.6, 1140, 90, 'dry km/h');
-  near(wet.airspeed * 3.6, 1310, 90, 'afterburner km/h');
+  assert.ok(dry.mach < 1.15, `dry ${dry.mach}`);
+});
+
+test('thin air: the airliner cruises near Mach 0.8 at 10 km', () => {
+  const s = jet(3, 230, 10000);
+  fly(s, 240);
+  near(s.mach, 0.8, 0.07, 'Mach');
+});
+
+test('the jets stop on the runway with the brakes', () => {
+  for (const [plane, speed, within] of [[2, 85, 700], [3, 72, 700]]) {
+    const s = createState(open, 0, plane);
+    s.vel = [0, 0, speed];
+    s.flaps = plane === 2 ? 1 : 3;
+    const from = s.z;
+    fly(s, 60, { brake: true });
+    assert.ok(Math.hypot(s.vel[0], s.vel[2]) < 0.1 && s.z - from < within, `plane ${plane}: ${(s.z - from).toFixed(0)} m`);
+  }
 });
 
 test('fly-by-wire limits the g: about 9 for the fighter, 2.2 for the airliner', () => {

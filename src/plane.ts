@@ -94,7 +94,7 @@ function propeller(out: Part[], nose: number, y: number, radius: number, turn: n
 const light = (out: Part[], [x, y, z]: P, c: string, size = 0.14) =>
   out.push({ c, bias: 0.004, p: [[x, y + size, z], [x, y, z + size], [x, y - size, z], [x, y, z - size]] });
 
-interface Moves { aileron: number; elevator: number; rudder: number; flap: number; turn: number; gear: number; flame: number }
+interface Moves { aileron: number; elevator: number; rudder: number; flap: number; turn: number; gear: number; flame: number; brake: number }
 
 function highWing(out: Part[], m: Moves) {
   const white = '#f4f6f8', trim = '#c0392b';
@@ -161,6 +161,10 @@ function fighter(out: Part[], m: Moves) {
       const c = ['#8fc4ff', '#ffb02e', '#ff6a1a'][i];
       out.push({ c, p: [[-r, 0, from], [0, a * r, from], [r, 0, from], [0, 0, to]] });
     }
+  if (m.brake) // airbrake petals beside the nozzle
+    for (const x of [-1, 1])
+      for (const y of [-1, 1])
+        out.push({ c: '#c0392b', p: [[x * 0.55, y * 0.15, -4.8], [x * 1.3, y * 0.15, -4.8], [x * 1.3, y * 0.8, -6.3], [x * 0.55, y * 0.8, -6.3]] });
   if (m.gear > 0) {
     const drop = -0.6 - 1.15 * m.gear;
     for (const x of [-1, 1]) { strut(out, [x * 0.8, -0.4, -1.2], [x * 1.25, drop, -1.3], 0.07); wheel(out, [x * 1.3, drop, -1.3], 0.35, 0.24); }
@@ -196,6 +200,9 @@ function airliner(out: Part[], m: Moves) {
     strut(out, [0, -0.2, 3.4], [0, -0.3, 0.8], 0.12, grey);
     for (const part of out.slice(start)) part.p = part.p.map(([r, u, f]): P => [r + x, u, f]);
   }
+  if (m.brake) // spoilers standing up from the wings
+    for (const x of [-1, 1])
+      out.push({ c: '#e8ecef', p: [[x * 2.5, -0.1, -0.6], [x * 10.5, 0.45, -3], [x * 10.5, 1.15, -3.5], [x * 2.5, 0.8, -1.3]] });
   light(out, [-17.5, 2.6, -6.6], '#ff2a2a', 0.25);
   light(out, [17.5, 2.6, -6.6], '#2aff5a', 0.25);
   light(out, [0, 7.9, -17.6], '#ffffff', 0.2);
@@ -223,6 +230,7 @@ export function planeFaces(s: State, time = 0): Face[] {
     turn: (time * (8 + s.thr * 30)) % (Math.PI * 2),
     gear: s.gear,
     flame: s.afterburner && s.thr > 0.9 ? 1 : 0,
+    brake: s.braking ? 1 : 0,
   });
   const world = ([r, u, f]: P): Vec3 => [
     s.x + s.right[0] * r + s.up[0] * u + s.fwd[0] * f,

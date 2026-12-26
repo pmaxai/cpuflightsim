@@ -1,6 +1,6 @@
 import { AIRPORTS, place, runwayHeight } from './airports';
 import type { Autopilot } from './autopilot';
-import { dragCoefficient, FLEET, G, liftCoefficient, RHO, stallAlpha, stallSpeed } from './aircraft';
+import { airDensity, dragCoefficient, engineThrust, FLEET, G, liftCoefficient, RHO, speedOfSound, stallAlpha, stallSpeed, waveDrag } from './aircraft';
 import type { Vec3, World } from './world';
 
 export const GEAR_HEIGHT = 2;
@@ -37,7 +37,8 @@ export interface State {
   assist: boolean;                    // flight-path hold for the propeller planes
   aileron: number; rudder: number;    // control positions, -1..1
   gear: number;                       // 1 down, 0 up (looks only)
-  airspeed: number; alpha: number;
+  airspeed: number; alpha: number; mach: number;
+  braking: boolean;
   airborne: boolean; crashed: boolean;
   msg: string;
   passed: boolean[];
@@ -65,7 +66,7 @@ export function createState(world: World, wind = 0, plane = 0, home = 0): State 
   const s: State = {
     x: 0, y: GEAR_HEIGHT, z: 0, vel: [0, 0, 0], fwd: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0],
     yaw: 0, pitch: 0, roll: 0, rollRate: 0, pitchRate: 0, elevator: 0, trim: FLEET[plane].trim * DEG, plane, afterburner: false, assist: false, aileron: 0, rudder: 0, gear: 1,
-    flaps: FLEET[plane].startFlaps, thr: 0, wind, airspeed: 0, alpha: 0, airborne: false, crashed: false,
+    flaps: FLEET[plane].startFlaps, thr: 0, wind, airspeed: 0, alpha: 0, mach: 0, braking: false, airborne: false, crashed: false,
     msg: `Hold W for full throttle. ${FLEET[plane].takeoffHint}`,
     passed: world.rings.map(() => false),
     home, autopilot: null,
@@ -112,15 +113,19 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   const authority = Math.min(1.5, (V / craft.refSpeed) ** 2);
 
   // forces
-  const qS = 0.5 * RHO * V * V * craft.wingArea;
+  const height = s.y - GEAR_HEIGHT, mach = V / speedOfSound(height);
+  s.mach = mach;
+  s.braking = c.brake;
+  const spoiled = c.brake && !s.airborne ? craft.liftDump ?? 0 : 0;
+  const qS = 0.5 * airDensity(height) * V * V * craft.wingArea;
   const flow = unit(air);
   const liftDir = unit(add(s.up, flow, -dot(s.up, flow)));
   let force: Vec3 = [0, -craft.mass * G, 0];
-  force = add(force, s.fwd, s.thr * craft.thrust(Math.max(0, along)) * (s.afterburner ? craft.afterburner ?? 1 : 1));
-  force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps));
+  force = add(force, s.fwd, s.thr * engineThrust(craft, Math.max(0, along), height) * (s.afterburner ? craft.afterburner ?? 1 : 1));
+  force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps) * (1 - spoiled));
   force = add(force, flow, -qS * (dragCoefficient(craft, s.alpha, s.flaps) + craft.cdIdle * (1 - s.thr)
-    + (craft.dragRise ? craft.dragRise.amount * clamp((V - craft.dragRise.from) / 60, 0, 2) : 0)
-    + (c.brake && s.airborne ? craft.airbrake ?? 0 : 0)));
+    + waveDrag(craft, mach)
+    + (c.brake ? craft.airbrake ?? 0 : 0)));
   if (s.airborne) force = add(force, s.right, -qS * 0.6 * beta);
 
   if (s.airborne) flyAttitude(s, c, beta, authority, dt, air, qS, s.y - Math.max(0, world.heightAt(s.x, s.z)));
@@ -174,7 +179,7 @@ function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt:
     const e = s.elevator * Math.abs(s.elevator);
     let g = level + (e > 0 ? (fbw.maxG - level) * e : (level - fbw.minG) * e);
     // too slow to hold this path: let the nose down to keep flying speed
-    const slow = 1.3 * stallSpeed(craft, s.flaps);
+    const slow = 1.3 * stallSpeed(craft, s.flaps) * Math.sqrt(RHO / airDensity(s.y)); // faster in thin air
     if (bank > 0.5 && V < slow) g -= ((slow - V) / slow) * 4 * (1 - Math.max(0, e));
     // with the stick released, the assist eases a climb the engine cannot keep up
     if (!craft.fbw && bank > 0.5 && e <= 0) g -= Math.max(0, Math.asin(clamp(air[1] / V, -1, 1)) - craft.assist!.maxClimb * DEG) * 3;
@@ -228,7 +233,7 @@ function rollAttitude(s: State, c: Controls, authority: number, dt: number) {
 function applyGear(s: State, c: Controls, force: Vec3, dt: number, world: World) {
   const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw);
   const load = Math.max(0, -force[1]); // weight left on the wheels
-  const drag = ((c.brake ? 0.35 : 0.03) * load * dt) / FLEET[s.plane].mass;
+  const drag = ((c.brake ? FLEET[s.plane].brakeGrip : 0.03) * load * dt) / FLEET[s.plane].mass;
   // gravity pulls along a sloping runway
   const slope = (world.heightAt(s.x + hx * 5, s.z + hz * 5) - world.heightAt(s.x - hx * 5, s.z - hz * 5)) / 10;
   let rolling = Math.max(0, s.vel[0] * hx + s.vel[2] * hz - drag - G * slope * dt); // tyres do not slide sideways

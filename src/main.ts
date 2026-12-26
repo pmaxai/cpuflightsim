@@ -91,7 +91,9 @@ async function frame(now: number) {
   moving.push(...shadowFaces(craft, shown, world));
   if (mode === 'chase') moving.push(...craft);
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
-  await pool.draw(g, W, H, { ...eye, distance: DISTANCES[distance] }, moving);
+  // the higher the aircraft, the farther one can see
+  const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4);
+  await pool.draw(g, W, H, { ...eye, distance: reach }, moving);
   document.getElementById('loading')?.remove();
   if (mode === 'cockpit') drawCockpit(g, W, H, shown);
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km`;
