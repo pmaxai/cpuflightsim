@@ -159,6 +159,28 @@ for name in ('rivers_lake_centerlines', 'rivers_europe'):
                     cover[np.array(mask)] = 1
                 run = []
 
+# towns the world-wide data is too coarse for, given in the place file
+ys, xs_ = np.mgrid[0:SIZE, 0:SIZE]
+for lat, lon, radius in place.get('builtup', []):
+    x, y = cell(lon, lat)
+    d = np.hypot(xs_ - x, ys - y) * CELL + 180 * np.sin(np.arctan2(ys - y, xs_ - x) * 5 + lat * 1000)
+    cover[(d < radius) & (cover == 0)] = 2
+
+# lakes it lacks: in the laser data a lake is perfectly flat, so flood outwards from a point in it
+for lat, lon in place.get('lakes', []):
+    x, y = (int(round(v)) for v in cell(lon, lat))
+    flat = np.abs(height - height[y, x]) < 0.6
+    seen, queue = {(x, y)}, [(x, y)]
+    while queue:
+        i, j = queue.pop()
+        for n in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            if n not in seen and inside(*n) and flat[n[1], n[0]]:
+                seen.add(n)
+                queue.append(n)
+    print('lake at', lat, lon, f'{len(seen) * CELL ** 2 / 1e6:.1f} km2')
+    for i, j in seen:
+        cover[j, i] = 1
+
 # water lies flat
 pad = np.pad(height, 2, mode='edge')
 low = np.min([pad[2 + a:2 + a + SIZE, 2 + b:2 + b + SIZE] for a in range(-2, 3) for b in range(-2, 3)], axis=0)

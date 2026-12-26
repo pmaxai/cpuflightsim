@@ -63,6 +63,8 @@ Real places (2026-12-26): the default world is now Vienna and the eastern Alps (
 
 Menu (2026-12-26): the user will extend this to many places. Menu in `src/menu.ts` (keyboard first, Esc pauses), places listed in `src/places.ts`, each real one described by `places/<id>.json` plus `data/<id>.bin`. Every place adds about 3.5 MB to the single file; if that gets too big, decide with the user whether the Docker image should serve places separately.
 
+Website and Austria (2026-12-26, supersedes the single-file delivery): the user runs the Docker image and will put it on a website, so the build is `dist/index.html` plus one hashed data file per place, fetched on demand; `dist/` is not committed. Roadmap: all of Austria region by region, later other countries. Done: Vienna, Styria/Carinthia. The Red Bull Ring must be very well done (`src/circuit.ts`, outline in `places/styria.json`). No logos or sponsor artwork on a public site; keep data credits visible. A seamless Austria (streamed tiles instead of separate regions) is an open decision.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.

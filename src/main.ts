@@ -14,7 +14,7 @@ import { planeFaces, shadowFaces } from './plane';
 import { ringFaces } from './scenery';
 import { drawHud, type Perf } from './ui';
 
-declare const TERRAIN: Record<string, string>; // data/<id>.bin in base64, filled in by build.mjs
+declare const FILES: Record<string, string>; // where each place's data is, filled in by build.mjs
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const g = canvas.getContext('2d', { alpha: false })!;
@@ -30,8 +30,9 @@ const loaded = new Map<string, RealData>();
 async function load(id: string): Promise<RealData | null> {
   if (!placeById(id).real) return null;
   if (!loaded.has(id)) {
-    const packed = Uint8Array.from(atob(TERRAIN[id]), c => c.charCodeAt(0));
-    const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const response = await fetch(FILES[id]);
+    if (!response.ok) throw new Error(`${FILES[id]}: ${response.status}`);
+    const stream = response.body!.pipeThrough(new DecompressionStream('gzip'));
     loaded.set(id, decodeTerrain(new Uint8Array(await new Response(stream).arrayBuffer())));
   }
   return loaded.get(id)!;
@@ -46,7 +47,10 @@ function remembered(): Choice {
 
 const first = remembered();
 let placeId = first.place;
-let data = await load(placeId);
+let data = await load(placeId).catch(error => {
+  document.getElementById('loading')!.textContent = 'Could not download the landscape. Reload the page to try again.';
+  throw error;
+});
 let world = build(placeId, data);
 let home = first.airport, destination = first.destination, mapSize = 1;
 let view = 0, stale = false, redraw = true;
@@ -73,9 +77,15 @@ async function start(choice: Choice) {
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
   if (choice.place !== placeId) {
     loading = true;
-    show('Building the world...');
+    show('Downloading and building the world...');
     await new Promise(done => setTimeout(done, 30)); // let that appear first
-    data = await load(choice.place);
+    try {
+      data = await load(choice.place);
+    } catch {
+      loading = false;
+      show('Could not download this place. Check the connection and try again.');
+      return;
+    }
     world = build(choice.place, data);
     placeId = choice.place;
     drawMap = createMap(world);

@@ -1,4 +1,5 @@
 import { local, nearRunway, onRunway, place, runwayHeight, type Airport } from './airports';
+import { buildCircuit, type CircuitSpec } from './circuit';
 import { createBuilder, GROUND, hash, HALF, CELL, sample, SIZE, type World } from './world';
 
 /*
@@ -26,6 +27,8 @@ export interface PlaceSpec {
   landmarks: (string | number)[][]; // name, latitude, longitude, half width, height, style
   towns: (string | number)[][];     // name, latitude, longitude
   rings: number[][];                // latitude, longitude, height above ground
+  circuit?: CircuitSpec;
+  builtup?: number[][]; lakes?: number[][]; // only used by tools/make_terrain.py
 }
 
 const STYLES: Record<string, string[]> = {
@@ -126,20 +129,32 @@ export function createRealWorld(place_: PlaceSpec, data: RealData): World {
     }
   });
 
+  const circuit = place_.circuit && buildCircuit(place_.circuit, at, height, data.cover, grid);
+  if (circuit) {
+    faces.push(...circuit.faces);
+    boxes.push(...circuit.boxes);
+  }
+
   const cell = (x: number, z: number) => {
     const i = Math.round((x + HALF) / CELL), j = Math.round((z + HALF) / CELL);
     return i < 0 || j < 0 || i >= SIZE || j >= SIZE ? 0 : data.cover[j * SIZE + i];
   };
   const wooded = (i: number, j: number, h: number, slope: number) =>
-    h < place_.rock && (slope > 0.16 || (h > 250 && hash(i >> 4, j >> 4) < 0.35) || hash(i >> 3, j >> 3) < 0.07);
+    h < place_.rock && (slope > 0.16 || (slope > 0.07 && hash(i >> 4, j >> 4) < 0.5) || hash(i >> 3, j >> 3) < 0.07);
 
   const rings = place_.rings.map(([lat, lon, above]) => {
     const [x, z] = at(lat, lon);
-    return { x, y: grid(x, z) + above, z };
+    return { x, y: grid(x, z) + above, z, heading: 0 };
   });
+  // a lap of the circuit, flown through rings
+  if (circuit)
+    for (const f of [0.06, 0.2, 0.31, 0.45, 0.62, 0.76, 0.86, 0.985]) {
+      const p = circuit.lap[Math.floor(f * circuit.lap.length)];
+      rings.push({ x: p.x, y: p.y + 55, z: p.z, heading: p.heading });
+    }
 
   return {
-    name: place_.name, credit: place_.credit, airports: fields, faces, boxes, rings, terrain: { height },
+    name: place_.name, credit: place_.credit, track: circuit && { name: place_.circuit!.name, line: circuit.line }, airports: fields, faces, boxes, rings, terrain: { height },
     places: place_.towns.map(([name, lat, lon]) => { const [x, z] = at(+lat, +lon); return { name: String(name), x, z }; }),
     heightAt: grid,
     onRunway: (x, z) => onRunway(fields, x, z),
@@ -151,11 +166,11 @@ export function createRealWorld(place_: PlaceSpec, data: RealData): World {
       if (h > place_.rock || slope > 1.1) return GROUND.rock;
       // blocks of houses, darker ones and parks
       if (c === 2) return [GROUND.town, GROUND.town, GROUND.town2, GROUND.town2, GROUND.sand, GROUND.field3][Math.floor(hash(i >> 1, j >> 1) * 6)];
-      return wooded(i, j, h, slope) ? GROUND.forest : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);
+      return c !== 3 && wooded(i, j, h, slope) ? GROUND.forest : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);
     },
     cover(x, z) {
       const c = cell(x, z);
-      if (c === 1 || nearRunway(fields, x, z)) return null;
+      if (c === 1 || c === 3 || nearRunway(fields, x, z) || circuit?.near(x, z)) return null;
       if (c === 2) return 'house';
       const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
       const h = grid(x, z), slope = Math.hypot(grid(x + 40, z) - grid(x - 40, z), grid(x, z + 40) - grid(x, z - 40)) / 80;

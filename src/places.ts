@@ -1,3 +1,4 @@
+import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
 import { createRealWorld, type PlaceSpec, type RealData } from './realworld';
 import { createWorld, type World } from './world';
@@ -17,6 +18,7 @@ const real = (spec: PlaceSpec): Place => ({
 
 export const PLACES: Place[] = [
   real(vienna),
+  real(styria),
   {
     id: 'fictional', name: 'Fictional world', about: 'Invented hills, coast and mountains', real: false,
     airports: [

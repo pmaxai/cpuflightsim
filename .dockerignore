@@ -1,2 +1,9 @@
 *
-!dist/flight-sim.html
+!package.json
+!package-lock.json
+!tsconfig.json
+!build.mjs
+!nginx.conf
+!src
+!places
+!data

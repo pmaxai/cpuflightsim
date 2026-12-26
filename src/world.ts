@@ -2,9 +2,9 @@ import { AIRPORTS, local, nearRunway, onRunway, place, runwayHeight, type Airpor
 
 export type Vec3 = [number, number, number]; // metres: x east, y up, z north
 /** A flat, convex polygon. `bias` lifts decals (runway, river) above the ground in the depth test. */
-export interface Face { c: string; p: Vec3[]; bias?: number; shadow?: boolean } // shadows darken what is below
+export interface Face { c: string; p: Vec3[]; bias?: number; shadow?: boolean; near?: number } // near: only drawn this close // shadows darken what is below
 export interface Box { x: number; z: number; w: number; h: number }
-export interface Ring { x: number; y: number; z: number }
+export interface Ring { x: number; y: number; z: number; heading?: number } // flown through this way
 export interface World {
   name: string;
   airports: Airport[];
@@ -24,6 +24,7 @@ export interface World {
   outside: { height: number; kind: number }; // beyond the edge of the map
   peaks: { rock: number; snow: number };     // heights where the map turns grey and white
   credit?: string;                           // whose data the map shows
+  track?: { name: string; line: [number, number][] }; // a race circuit, for the map
 }
 
 export const GROUND = {

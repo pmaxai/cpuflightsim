@@ -7,7 +7,8 @@ export function ringFaces(world: World, s: State): Face[] {
     if (s.passed[n]) return [];
     const at = (i: number, radius: number): Vec3 => {
       const a = (i / 20) * Math.PI * 2;
-      return [r.x + Math.cos(a) * radius, r.y + Math.sin(a) * radius, r.z];
+      const across = Math.cos(a) * radius, h = r.heading ?? 0;
+      return [r.x + Math.cos(h) * across, r.y + Math.sin(a) * radius, r.z - Math.sin(h) * across];
     };
     return Array.from({ length: 20 }, (_, i) => ({ c: '#ff8c00', p: [at(i, 36), at(i, 44), at(i + 1, 44), at(i + 1, 36)] }));
   });

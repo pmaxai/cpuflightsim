@@ -51,6 +51,14 @@ export function createMap(world: World) {
 
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'center';
+    if (world.track) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      world.track.line.forEach(([x, z], n) => (n ? ctx.lineTo(...at(x, z)) : ctx.moveTo(...at(x, z))));
+      ctx.closePath();
+      ctx.stroke();
+    }
     ctx.font = '11px monospace';
     ctx.lineJoin = 'round';
     ctx.fillStyle = '#ffd';

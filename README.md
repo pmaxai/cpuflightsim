@@ -4,11 +4,11 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 
 You fly over **Vienna and the eastern Alps** (about 154 x 154 km, real terrain), or over a fictional world. Choose in the menu.
 
-## Play
+## Run
 
-**Single file:** download [`dist/flight-sim.html`](dist/flight-sim.html) and open it in a browser.
+Download [`docker-compose.yml`](docker-compose.yml), then in its folder run `docker compose up -d` and open <http://localhost:8080>. Update with `docker compose pull && docker compose up -d`, stop with `docker compose down`.
 
-**Docker:** download [`docker-compose.yml`](docker-compose.yml), then in its folder run `docker compose up -d` and open <http://localhost:8080>. Stop with `docker compose down`.
+**On a website:** the container is a plain static web server on port 80 (published on 127.0.0.1:8080 by the compose file). Put your reverse proxy with HTTPS in front of it. The page is small; each place (about 3.5 MB) is downloaded only when someone picks it and is then cached by the browser. Keep the data credits visible.
 
 ## Menu
 
@@ -58,10 +58,11 @@ The top right shows thread count, view distance, canvas size, frames per second 
 
 ## Real terrain
 
-`data/vienna.bin` (75 m grid) is built by [`tools/make_terrain.py`](tools/make_terrain.py), which lists the inputs.
+Places so far: Vienna and the eastern Alps; Styria and Carinthia with Zeltweg, the Red Bull Ring, Graz and Klagenfurt. The data files (`data/<id>.bin`, 75 m grid) are built by [`tools/make_terrain.py`](tools/make_terrain.py), which lists the inputs.
 
 - Heights: Sonny's LiDAR Digital Terrain Models of Europe, <https://sonny.4lima.de>, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: resampled to 75 m, water and airport areas levelled.
-- Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain.
+- Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain, with some towns and lakes added by hand.
+- Circuit outline: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), Copyright (c) 2019-2025 Tomislav Bacinger, MIT licence. Width, kerbs, run-off, buildings and grandstands are approximations. The sim is not affiliated with the circuit or its owner; no logos are used.
 
 Buildings, woods and fields are generated, apart from a few Vienna and Bratislava landmarks drawn as simple blocks. Smaller rivers and lakes and all roads are missing. Not for real navigation.
 
@@ -71,11 +72,12 @@ Buildings, woods and fields are generated, apart from a few Vienna and Bratislav
 2. Run `tools/make_terrain.py` to make `data/<id>.bin`.
 3. Add it to the list in [`src/places.ts`](src/places.ts).
 
-Each place adds about 3.5 MB to the single file. The tool and the map size are set up for 154 x 154 km in Europe.
+Each place is a separate download of about 3.5 MB. The tool and the map size are set up for 154 x 154 km in Europe.
 
 ## Develop
 
     npm ci
     npm run typecheck && npm test && npm run build
+    python3 -m http.server -d dist    # then open http://localhost:8000
 
-`dist/flight-sim.html` is committed; CI fails if it does not match the source. Plans are in [`REQUIREMENTS.md`](REQUIREMENTS.md).
+`dist/` is built by the Dockerfile and not committed. Plans are in [`REQUIREMENTS.md`](REQUIREMENTS.md).

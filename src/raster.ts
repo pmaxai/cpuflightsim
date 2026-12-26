@@ -11,7 +11,7 @@ const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128
 const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
-interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean }
+interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number }
 interface Chunk { x: number; z: number; low: number; high: number; trees: number[] | null }
 
 const parse = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -24,7 +24,7 @@ function lit(face: Face): Flat {
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
   const light = 0.62 + 0.45 * Math.abs((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l);
-  return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow };
+  return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity };
 }
 
 /** Everything about the fixed world that only needs working out once. */
@@ -261,7 +261,10 @@ export function createRenderer(world: World) {
         draw(beyond[0], beyond[1], beyond[2], 0);
       }
 
-    for (const f of fixed) if (Math.hypot(f.p[0][0] - px, f.p[0][2] - pz) < view.distance) polygon(f);
+    for (const f of fixed) {
+      const d = Math.hypot(f.p[0][0] - px, f.p[0][2] - pz);
+      if (d < view.distance && d < f.near) polygon(f);
+    }
     for (const f of moving) polygon(lit(f));
   };
 }
