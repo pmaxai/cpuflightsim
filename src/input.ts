@@ -1,11 +1,11 @@
 import type { Controls } from './flight';
 
-export function createInput(target: Window, onRestart: () => void): () => Controls {
+export function createInput(target: Window, onPress: (code: string) => void): () => Controls {
   const down = new Set<string>();
   target.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
     down.add(e.code);
-    if (e.code === 'KeyR') onRestart();
+    if (!e.repeat) onPress(e.code);
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
   target.addEventListener('keyup', e => down.delete(e.code));
@@ -16,6 +16,7 @@ export function createInput(target: Window, onRestart: () => void): () => Contro
     pitch: axis('ArrowDown', 'ArrowUp'),
     roll: axis('ArrowRight', 'ArrowLeft'),
     rudder: axis('KeyD', 'KeyA'),
+    trim: axis('KeyE', 'KeyQ'),
     brake: down.has('Space'),
   });
 }

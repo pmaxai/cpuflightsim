@@ -10,7 +10,24 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU.
 
 ## Controls
 
-W/S throttle, Down/Up nose up/down, Left/Right bank, A/D rudder, Space brake, R restart.
+| Key | Action |
+|---|---|
+| W / S | Throttle up / down |
+| Down / Up | Nose up / down |
+| Left / Right | Bank |
+| A / D | Rudder |
+| E / Q | Trim nose up / down (sets the speed it settles at) |
+| F / V | Flaps down / up |
+| N | Wind: calm, light, moderate |
+| Space | Brake |
+| R | Restart |
+
+## Flying it
+
+- **Take off:** full throttle, at about 100 km/h hold Down for a second, then let go.
+- **Cruise:** trim down with Q until it stops climbing.
+- **Land:** reduce throttle, add flaps, approach at about 120 km/h, and raise the nose gently just above the runway. Touch down at less than 3 m/s sink.
+- **Stall:** if STALL appears, let go of Down and add throttle.
 
 The top right shows canvas size, frames per second and the time the sim's own code takes per frame.
 

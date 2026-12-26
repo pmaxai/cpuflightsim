@@ -53,7 +53,8 @@ export function createWorld(): World {
     b.forEach((p, j) => solid.push({ c: ['#6b6355', '#7d7565', '#8c8473', '#5d5649'][j], p: [p, b[(j + 1) % 4], [x, h, z]] }));
   }
 
-  const rings = ([[0, 120, 2000], [700, 220, 3200], [2500, 300, 1500], [2000, 350, -1500], [0, 200, -2500], [0, 60, -700]] as Vec3[])
+  // spaced for a climb of about 3.5 m/s; the last one sits on the approach to the runway
+  const rings = ([[0, 130, 2000], [600, 220, 3400], [2200, 300, 1800], [2200, 300, -600], [0, 200, -2200], [0, 60, -900]] as Vec3[])
     .map(([x, y, z]) => ({ x, y, z }));
 
   return {

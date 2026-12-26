@@ -1,69 +1,153 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createState, neutral, stalled, step, STEP, type Controls, type State } from '../src/flight';
-import { createWorld } from '../src/world';
+import { stallSpeed } from '../src/aircraft';
+import { createState, neutral, setAttitude, stalled, step, STEP, type Controls, type State } from '../src/flight';
+import { createWorld, type World } from '../src/world';
+
+// Reference values: Cessna 172S handbook, maximum weight, sea level.
+const KT = 0.5144;
+const DEG = Math.PI / 180;
 
 const world = createWorld();
-function fly(s: State, seconds: number, c: Partial<Controls> = {}) {
-  for (let i = 0; i < Math.round(seconds / STEP); i++) step(s, { ...neutral(), ...c }, world, STEP);
+const open: World = { ...world, boxes: [], peaks: [] }; // nothing to hit
+type Pilot = Partial<Controls> | ((s: State) => Partial<Controls>);
+function fly(s: State, seconds: number, pilot: Pilot = {}, w = open) {
+  for (let i = 0; i < Math.round(seconds / STEP); i++)
+    step(s, { ...neutral(), ...(typeof pilot === 'function' ? pilot(s) : pilot) }, w, STEP);
 }
-function takeoff() {
-  const s = createState(world);
-  fly(s, 8, { throttle: 1 });
-  fly(s, 0.5, { pitch: 1 });
-  fly(s, 3);
+const inAir = (speed: number, height = 500, pitch = 0) => {
+  const s = createState(open);
+  Object.assign(s, { y: height, z: 200, airborne: true, vel: [0, 0, speed], airspeed: speed });
+  setAttitude(s, 0, pitch, 0);
   return s;
-}
+};
+const near = (actual: number, expected: number, tolerance: number, what: string) =>
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: ${actual.toFixed(2)}, expected ${expected.toFixed(2)} ± ${tolerance}`);
+/** Holds a height with the elevator. */
+const holdAltitude = (height: number) => (s: State) => ({ pitch: Math.max(-1, Math.min(1, (height - s.y) * 0.03 - s.vel[1] * 0.2)) });
 
-test('stays parked without input', () => {
-  const s = createState(world);
-  fly(s, 5);
-  assert.deepEqual([s.x, s.y, s.z, s.v], [0, 2, 0, 0]);
+test('stays parked without input, even in wind', () => {
+  for (const wind of [0, 2]) {
+    const s = createState(open, wind);
+    fly(s, 5);
+    assert.deepEqual([s.x, s.y, s.z], [0, 2, 0]);
+  }
 });
 
-test('takes off with throttle and back pressure', () => {
-  const s = takeoff();
+test('stall speeds: 53 kt clean, 48 kt with full flaps', () => {
+  near(stallSpeed(0), 53 * KT, 0.5, 'clean');
+  near(stallSpeed(3), 48 * KT, 0.5, 'full flaps');
+});
+
+test('takeoff ground roll is about 290 m and needs the elevator', () => {
+  const t = createState(open);
+  while (!t.airborne && t.z < 1000) fly(t, 0.1, { throttle: 1, pitch: t.airspeed > 28 ? 0.8 : 0 });
+  near(t.z, 293, 90, 'ground roll');
+  const hands = createState(open);
+  fly(hands, 15, { throttle: 1 });
+  assert.equal(hands.airborne, false);
+});
+
+test('climbs at about 730 ft/min at full throttle', () => {
+  const s = inAir(38, 200, 8 * DEG);
+  fly(s, 60, { throttle: 1 });
+  const before = s.y;
+  fly(s, 20);
+  near((s.y - before) / 20, 3.7, 0.8, 'climb rate m/s');
+  near(s.airspeed, 38, 5, 'climb speed');
+});
+
+test('cruises level at about 124 kt', () => {
+  const s = inAir(55);
+  s.thr = 1;
+  s.trim = 1 * DEG;
+  fly(s, 120, holdAltitude(500));
+  near(s.airspeed, 124 * KT, 4, 'cruise speed');
+  near(s.y, 500, 15, 'height held');
+});
+
+test('glides about 9 to 1 with the engine off', () => {
+  const s = inAir(35, 1000);
+  fly(s, 30);
+  const { y, z } = s;
+  fly(s, 40);
+  near((s.z - z) / (y - s.y), 9, 2, 'glide ratio');
+});
+
+test('trim sets the speed', () => {
+  const speeds = [3, 9].map(trim => {
+    const s = inAir(40, 1500);
+    s.trim = trim * DEG;
+    fly(s, 90);
+    return s.airspeed;
+  });
+  assert.ok(speeds[0] > speeds[1] + 8, speeds.join(' '));
+});
+
+test('flaps lower the gliding speed', () => {
+  const clean = inAir(40, 1500), flapped = inAir(40, 1500);
+  flapped.flaps = 3;
+  fly(clean, 60);
+  fly(flapped, 60);
+  assert.ok(flapped.airspeed < clean.airspeed - 3);
+});
+
+test('holding full back pressure stalls, letting go recovers', () => {
+  const s = inAir(40);
+  let warned = false, slowest = 99;
+  for (let i = 0; i < 100; i++) {
+    fly(s, 0.1, { pitch: 1 });
+    warned ||= stalled(s);
+    slowest = Math.min(slowest, s.airspeed);
+  }
+  assert.ok(warned, 'stall warning');
+  assert.ok(slowest < 32, `slowest ${slowest}`);
+  fly(s, 8, { throttle: 1 });
+  assert.equal(stalled(s), false);
+  assert.ok(s.airspeed > stallSpeed(0));
   assert.equal(s.crashed, false);
-  assert.ok(s.y > 20, `altitude ${s.y}`);
 });
 
-test('banking right turns right', () => {
-  const s = takeoff();
-  fly(s, 0.5, { roll: 1 });
-  fly(s, 2);
-  assert.ok(s.yaw > 0);
+test('banking right turns right without much sideslip', () => {
+  const s = inAir(45);
+  s.thr = 0.8;
+  fly(s, 0.9, { roll: 1 });
+  fly(s, 4, { roll: 0.0001 }); // holds the bank
+  assert.ok(s.yaw > 0.4, `heading ${s.yaw}`);
+  assert.ok(Math.abs(s.vel[0] * s.right[0] + s.vel[2] * s.right[2]) < 3);
 });
 
-test('slow flight stalls', () => {
-  const s = createState(world);
-  Object.assign(s, { y: 500, v: 25, airborne: true });
-  assert.ok(stalled(s));
+test('a crosswind makes the aircraft drift downwind', () => {
+  const s = inAir(45);
+  s.wind = 2; // from 300 degrees: blows towards the east
+  s.vel = [6.06, 0, 41.5]; // heading north through the moving air
+  s.thr = 0.7;
+  fly(s, 20, holdAltitude(500));
+  assert.ok(s.x > 30, `drift ${s.x}`);
 });
 
-test('a gentle touchdown is a landing, a dive is a crash', () => {
-  const soft = createState(world);
-  Object.assign(soft, { y: 3, airborne: true, v: 40, pitch: -0.05, z: 200 });
-  fly(soft, 2);
-  assert.equal(soft.crashed, false);
-  assert.match(soft.msg, /landing/);
+test('a flared approach lands, a dive crashes', () => {
+  const s = inAir(33, 22, 0);
+  s.z = -200;
+  s.flaps = 2;
+  s.thr = 0.2;
+  const flare = (p: State) => ({ pitch: Math.max(-1, Math.min(1, ((p.y > 8 ? -2 : -0.5) - p.vel[1]) * 0.6)), throttle: p.y < 8 ? -1 : 0 });
+  for (let i = 0; i < 400 && s.airborne; i++) fly(s, 0.1, flare);
+  assert.equal(s.crashed, false, s.msg);
+  assert.match(s.msg, /landing/);
+  fly(s, 30, { brake: true });
+  assert.ok(Math.hypot(s.vel[0], s.vel[2]) < 0.1, 'stops');
 
-  const hard = createState(world);
-  Object.assign(hard, { y: 30, airborne: true, v: 60, pitch: -0.8 });
-  fly(hard, 2);
-  assert.equal(hard.crashed, true);
+  const dive = inAir(50, 40, -30 * DEG);
+  dive.vel = [0, -25, 43];
+  fly(dive, 3);
+  assert.equal(dive.crashed, true);
 });
 
 test('passing a ring counts it once', () => {
-  const s = createState(world);
-  const r = world.rings[0];
-  Object.assign(s, { x: r.x, y: r.y, z: r.z, v: 50, airborne: true });
+  const s = inAir(50);
+  const r = open.rings[0];
+  Object.assign(s, { x: r.x, y: r.y, z: r.z });
   fly(s, 0.1);
-  assert.deepEqual(s.passed.filter(Boolean).length, 1);
-});
-
-test('a very soft touchdown still counts as a landing', () => {
-  const s = createState(world);
-  Object.assign(s, { y: 2.005, airborne: true, v: 40, pitch: -0.02, z: 200 });
-  fly(s, 1);
-  assert.match(s.msg, /landing/);
+  assert.equal(s.passed.filter(Boolean).length, 1);
 });

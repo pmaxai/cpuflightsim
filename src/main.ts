@@ -1,4 +1,4 @@
-import { createState, step, STEP } from './flight';
+import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
 import { render } from './render';
 import { drawHud, type Perf } from './ui';
@@ -15,7 +15,12 @@ resize();
 
 const world = createWorld();
 let state = createState(world);
-const controls = createInput(window, () => { state = createState(world); });
+const controls = createInput(window, key => {
+  if (key === 'KeyR') state = createState(world, state.wind);
+  if (key === 'KeyF') state.flaps = Math.min(3, state.flaps + 1);
+  if (key === 'KeyV') state.flaps = Math.max(0, state.flaps - 1);
+  if (key === 'KeyN') state.wind = (state.wind + 1) % WINDS.length;
+});
 
 const perf: Perf = { fps: 0, ms: 0 };
 let last = 0, pending = 0, frames = 0, busy = 0, since = 0;

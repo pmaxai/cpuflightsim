@@ -42,6 +42,8 @@ A single HTML file, Canvas 2D, no dependencies.
 
 Measured on the target machine (2026-12-26, iteration 1, user report): 1280x727, 60 FPS, 0.5 ms sim code time. The time covers the JavaScript calls, not necessarily all of Chrome's rasterising.
 
+Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figures, and `test/flight.test.ts` checks them. Not modelled: altitude effects on density and power, gusts, ground effect, spins.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.
