@@ -14,11 +14,12 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU.
 |---|---|
 | W / S | Throttle up / down |
 | Down / Up | Nose up / down |
-| Left / Right | Bank |
+| Left / Right | Bank; keep holding to roll all the way round |
 | A / D | Rudder |
 | E / Q | Trim nose up / down (sets the speed it settles at) |
 | F / V | Flaps down / up |
 | N | Wind: calm, light, moderate |
+| C | Camera: front, cockpit, chase |
 | Space | Brake |
 | R | Restart |
 

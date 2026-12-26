@@ -7,6 +7,15 @@
 <script>
 "use strict";
 (() => {
+  // src/camera.ts
+  var VIEWS = ["front", "cockpit", "chase"];
+  function camera(view2, s) {
+    if (view2 !== "chase") return { pos: [s.x, s.y, s.z], yaw: s.yaw, pitch: s.pitch, roll: s.roll };
+    const pos = [s.x - s.fwd[0] * 22, Math.max(1.5, s.y - s.fwd[1] * 22 + 5), s.z - s.fwd[2] * 22];
+    const pitch = Math.atan2(s.y + 1.5 - pos[1], Math.hypot(s.x - pos[0], s.z - pos[2]));
+    return { pos, yaw: s.yaw, pitch, roll: 0 };
+  }
+
   // src/aircraft.ts
   var AIRCRAFT = {
     mass: 1157,
@@ -144,9 +153,8 @@
     collide(s, world2);
   }
   function flyAttitude(s, c, beta, authority, dt) {
-    let rollTarget = c.roll * 0.9 * Math.min(1, authority);
+    let rollTarget = c.roll * 1.6 * Math.min(1, authority);
     if (!c.roll && Math.abs(s.roll) < 45 * DEG) rollTarget = -0.35 * s.roll;
-    if (Math.abs(s.roll) > 70 * DEG && Math.sign(c.roll) === Math.sign(s.roll)) rollTarget = 0;
     s.rollRate += (rollTarget - s.rollRate) * Math.min(1, 5 * dt);
     const wanted = s.trim + s.elevator * (s.elevator > 0 ? 11 : 9) * DEG;
     const stallDrop = Math.max(0, s.alpha - stallAlpha(s.flaps)) * 8;
@@ -209,6 +217,74 @@
     });
   }
 
+  // src/cockpit.ts
+  function drawCockpit(g2, W, H, s) {
+    const top = H * 0.64;
+    const shape = (color, points) => {
+      g2.fillStyle = color;
+      g2.beginPath();
+      points.forEach(([x, y2], i) => i ? g2.lineTo(x, y2) : g2.moveTo(x, y2));
+      g2.closePath();
+      g2.fill();
+    };
+    shape("#24272b", [[0, 0], [W, 0], [W, H * 0.06], [W * 0.5, H * 0.03], [0, H * 0.06]]);
+    shape("#24272b", [[0, 0], [W * 0.035, 0], [W * 0.1, top + 20], [0, top + 40]]);
+    shape("#24272b", [[W, 0], [W * 0.965, 0], [W * 0.9, top + 20], [W, top + 40]]);
+    shape("#1b1d20", [[0, top + 30], [W * 0.2, top - 8], [W * 0.5, top + 14], [W * 0.8, top - 8], [W, top + 30], [W, H], [0, H]]);
+    const radius = Math.max(20, Math.min((H - 88 - top - 40) / 2, W * 0.07));
+    const y = top + 30 + radius;
+    const dial = (x, label) => {
+      g2.fillStyle = "#0c0d0e";
+      g2.strokeStyle = "#8b9096";
+      g2.lineWidth = 3;
+      g2.beginPath();
+      g2.arc(x, y, radius, 0, Math.PI * 2);
+      g2.fill();
+      g2.stroke();
+      g2.fillStyle = "#c8ccd0";
+      g2.font = "12px monospace";
+      g2.textAlign = "center";
+      g2.fillText(label, x, y + radius * 0.6);
+    };
+    const needle = (x, turns, length) => {
+      const a = turns * Math.PI * 2;
+      g2.strokeStyle = "#fff";
+      g2.lineWidth = 3;
+      g2.beginPath();
+      g2.moveTo(x, y);
+      g2.lineTo(x + Math.sin(a) * length, y - Math.cos(a) * length);
+      g2.stroke();
+    };
+    const left = W / 2 - radius * 2.4, right = W / 2 + radius * 2.4;
+    dial(left, "km/h");
+    needle(left, Math.min(s.airspeed * 3.6, 300) / 330, radius * 0.85);
+    dial(W / 2, "");
+    g2.save();
+    g2.beginPath();
+    g2.arc(W / 2, y, radius - 3, 0, Math.PI * 2);
+    g2.clip();
+    g2.translate(W / 2, y);
+    g2.rotate(-s.roll);
+    const horizon = Math.max(-radius, Math.min(radius, s.pitch * 180 / Math.PI * (radius / 30)));
+    g2.fillStyle = "#3f86c9";
+    g2.fillRect(-radius * 2, -radius * 2, radius * 4, radius * 2 + horizon);
+    g2.fillStyle = "#8a5a2b";
+    g2.fillRect(-radius * 2, horizon, radius * 4, radius * 2);
+    g2.restore();
+    g2.strokeStyle = "#ffd200";
+    g2.lineWidth = 3;
+    g2.beginPath();
+    g2.moveTo(W / 2 - radius * 0.6, y);
+    g2.lineTo(W / 2 - radius * 0.2, y);
+    g2.moveTo(W / 2 + radius * 0.2, y);
+    g2.lineTo(W / 2 + radius * 0.6, y);
+    g2.stroke();
+    dial(right, "alt m");
+    const alt = Math.max(0, s.y - GEAR_HEIGHT);
+    needle(right, alt / 1e4, radius * 0.5);
+    needle(right, alt / 1e3, radius * 0.85);
+  }
+
   // src/input.ts
   function createInput(target, onPress) {
     const down = /* @__PURE__ */ new Set();
@@ -231,13 +307,54 @@
     });
   }
 
+  // src/plane.ts
+  var mirror = (c, p) => [{ c, p }, { c, p: p.map(([r, u, f]) => [-r, u, f]) }];
+  var PARTS = [
+    ...mirror("#d9dee3", [[0.6, 0.5, 1.6], [0.6, -0.6, 1.6], [0.6, -0.6, -0.8], [0.6, 0.6, -0.8]]),
+    // cabin sides
+    ...mirror("#d9dee3", [[0.6, 0.6, -0.8], [0.6, -0.6, -0.8], [0.12, -0.1, -4.6], [0.12, 0.35, -4.6]]),
+    // tail cone sides
+    ...mirror("#c0392b", [[0.6, 0.5, 1.6], [0.6, -0.6, 1.6], [0.25, -0.4, 2.8], [0.25, 0.15, 2.8]]),
+    // nose
+    { c: "#eef1f4", p: [[-0.6, 0.6, -0.8], [0.6, 0.6, -0.8], [0.12, 0.35, -4.6], [-0.12, 0.35, -4.6]] },
+    { c: "#33475b", p: [[-0.6, 0.6, -0.8], [0.6, 0.6, -0.8], [0.6, 0.9, 0.1], [-0.6, 0.9, 0.1]] },
+    // rear window
+    { c: "#e8ecef", p: [[-0.6, 0.9, 0.1], [0.6, 0.9, 0.1], [0.6, 0.9, 1.2], [-0.6, 0.9, 1.2]] },
+    { c: "#c0392b", p: [[-0.25, 0.15, 2.8], [0.25, 0.15, 2.8], [0.25, -0.4, 2.8], [-0.25, -0.4, 2.8]] },
+    ...mirror("#f4f6f8", [[0, 0.95, 1.3], [3, 1, 1.3], [3, 1, -0.3], [0, 0.95, -0.3]]),
+    // inner wing
+    ...mirror("#f4f6f8", [[3, 1, 1.3], [5.5, 1.1, 1], [5.5, 1.1, -0.1], [3, 1, -0.3]]),
+    // outer wing
+    ...mirror("#c0392b", [[4.8, 1.08, 1.1], [5.5, 1.1, 1], [5.5, 1.1, -0.1], [4.8, 1.08, -0.15]]),
+    // tips
+    ...mirror("#e8ecef", [[0, 0.25, -3.7], [1.8, 0.25, -4.1], [1.8, 0.25, -4.8], [0, 0.25, -4.7]]),
+    // tailplane
+    { c: "#c0392b", p: [[0, 0.3, -3.4], [0, 1.9, -4.5], [0, 1.9, -5], [0, 0.3, -4.7]] },
+    // fin
+    ...mirror("#555c63", [[0.5, -0.5, 0.6], [1.2, -1.5, 0.5], [1.2, -1.5, 0.2], [0.5, -0.5, 0.2]]),
+    // gear legs
+    ...mirror("#1c1c1c", [[1.2, -1.3, 0.65], [1.2, -2, 0.65], [1.2, -2, 0.05], [1.2, -1.3, 0.05]]),
+    // wheels
+    { c: "#1c1c1c", p: [[0, -1.3, 2.35], [0, -2, 2.35], [0, -2, 1.85], [0, -1.3, 1.85]] }
+    // nose wheel
+  ];
+  function planeFaces(s) {
+    const world2 = ([r, u, f]) => [
+      s.x + s.right[0] * r + s.up[0] * u + s.fwd[0] * f,
+      s.y + s.right[1] * r + s.up[1] * u + s.fwd[1] * f,
+      s.z + s.right[2] * r + s.up[2] * u + s.fwd[2] * f
+    ];
+    return PARTS.map((part) => ({ c: part.c, p: part.p.map(world2) }));
+  }
+
   // src/render.ts
   var NEAR = 1;
-  function render(g2, W, H, world2, s) {
+  function render(g2, W, H, world2, s, view2, showPlane) {
     const F = W * 0.7;
-    const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), cr = Math.cos(s.roll), sr = Math.sin(s.roll);
+    const cy = Math.cos(view2.yaw), sy = Math.sin(view2.yaw), cp = Math.cos(view2.pitch), sp = Math.sin(view2.pitch), cr = Math.cos(view2.roll), sr = Math.sin(view2.roll);
+    const [px, py, pz] = view2.pos;
     const cam = (q) => {
-      const x = q[0] - s.x, y = q[1] - s.y, z = q[2] - s.z;
+      const x = q[0] - px, y = q[1] - py, z = q[2] - pz;
       const a = x * cy - z * sy, b = x * sy + z * cy, c = y * cp - b * sp, d = y * sp + b * cp;
       return [a * cr - c * sr, a * sr + c * cr, d];
     };
@@ -270,12 +387,13 @@
     g2.fillStyle = "#8cc4ee";
     g2.fillRect(0, 0, W, H);
     const R = 6e4;
-    poly([[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, z]) => cam([x + s.x, 0, z + s.z])), world2.ground);
+    poly([[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, z]) => cam([x + px, 0, z + pz])), world2.ground);
     for (const f of world2.flat) poly(f.p.map(cam), f.c);
-    world2.solid.map((f) => {
+    const sorted = (faces) => faces.map((f) => {
       const v = f.p.map(cam);
       return { v, c: f.c, d: v.reduce((sum, q) => sum + Math.hypot(q[0], q[1], q[2]), 0) / v.length };
     }).sort((a, b) => b.d - a.d).forEach((f) => poly(f.v, f.c));
+    sorted(world2.solid);
     g2.strokeStyle = "#ff8c00";
     g2.lineWidth = 4;
     world2.rings.forEach((r, n) => {
@@ -290,17 +408,20 @@
         g2.stroke();
       }
     });
+    if (showPlane) sorted(planeFaces(s));
   }
 
   // src/ui.ts
-  function drawHud(g2, W, H, s, perf2) {
+  function drawHud(g2, W, H, s, perf2, view2) {
     g2.strokeStyle = "#fff";
     g2.lineWidth = 2;
     g2.beginPath();
-    g2.moveTo(W / 2 - 30, H / 2);
-    g2.lineTo(W / 2 - 10, H / 2);
-    g2.moveTo(W / 2 + 10, H / 2);
-    g2.lineTo(W / 2 + 30, H / 2);
+    if (view2 !== "chase") {
+      g2.moveTo(W / 2 - 30, H / 2);
+      g2.lineTo(W / 2 - 10, H / 2);
+      g2.moveTo(W / 2 + 10, H / 2);
+      g2.lineTo(W / 2 + 30, H / 2);
+    }
     g2.stroke();
     g2.fillStyle = "rgba(0,0,0,.65)";
     g2.fillRect(0, H - 88, W, 88);
@@ -316,7 +437,7 @@
     const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : "calm";
     g2.fillText(`THROTTLE ${Math.round(s.thr * 100)}%   FLAPS ${AIRCRAFT.flapDegrees[s.flaps]}   TRIM ${(s.trim * 180 / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
     g2.font = "14px monospace";
-    g2.fillText("W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  Space brake  R restart", 14, H - 14);
+    g2.fillText("W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  C camera  Space brake  R restart", 14, H - 14);
     g2.textAlign = "right";
     g2.fillText(`${W}x${H}  ${perf2.fps.toFixed(0)} FPS  ${perf2.ms.toFixed(1)} ms`, W - 10, 22);
     g2.textAlign = "center";
@@ -386,8 +507,10 @@
   resize();
   var world = createWorld();
   var state = createState(world);
+  var view = 0;
   var controls = createInput(window, (key) => {
     if (key === "KeyR") state = createState(world, state.wind);
+    if (key === "KeyC") view = (view + 1) % VIEWS.length;
     if (key === "KeyF") state.flaps = Math.min(3, state.flaps + 1);
     if (key === "KeyV") state.flaps = Math.max(0, state.flaps - 1);
     if (key === "KeyN") state.wind = (state.wind + 1) % WINDS.length;
@@ -405,8 +528,10 @@
     last = now;
     const c = controls();
     for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
-    render(g, canvas.width, canvas.height, world, state);
-    drawHud(g, canvas.width, canvas.height, state, perf);
+    const mode = VIEWS[view];
+    render(g, canvas.width, canvas.height, world, state, camera(mode, state), mode === "chase");
+    if (mode === "cockpit") drawCockpit(g, canvas.width, canvas.height, state);
+    drawHud(g, canvas.width, canvas.height, state, perf, mode);
     frames++;
     busy += performance.now() - start;
     if (now - since >= 500) {

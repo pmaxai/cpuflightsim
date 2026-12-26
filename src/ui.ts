@@ -1,14 +1,17 @@
+import type { View } from './camera';
 import { AIRCRAFT } from './aircraft';
 import { GEAR_HEIGHT, stalled, WINDS, type State } from './flight';
 
 export interface Perf { fps: number; ms: number }
 
-export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: State, perf: Perf): void {
+export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: State, perf: Perf, view: View): void {
   g.strokeStyle = '#fff';
   g.lineWidth = 2;
   g.beginPath();
+  if (view !== 'chase') {
   g.moveTo(W / 2 - 30, H / 2); g.lineTo(W / 2 - 10, H / 2);
   g.moveTo(W / 2 + 10, H / 2); g.lineTo(W / 2 + 30, H / 2);
+  }
   g.stroke();
 
   g.fillStyle = 'rgba(0,0,0,.65)';
@@ -25,7 +28,7 @@ export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: St
   const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : 'calm';
   g.fillText(`THROTTLE ${Math.round(s.thr * 100)}%   FLAPS ${AIRCRAFT.flapDegrees[s.flaps]}   TRIM ${((s.trim * 180) / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
   g.font = '14px monospace';
-  g.fillText('W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  Space brake  R restart', 14, H - 14);
+  g.fillText('W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  C camera  Space brake  R restart', 14, H - 14);
   g.textAlign = 'right';
   g.fillText(`${W}x${H}  ${perf.fps.toFixed(0)} FPS  ${perf.ms.toFixed(1)} ms`, W - 10, 22);
   g.textAlign = 'center';

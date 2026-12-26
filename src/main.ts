@@ -1,3 +1,5 @@
+import { camera, VIEWS } from './camera';
+import { drawCockpit } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
 import { render } from './render';
@@ -15,8 +17,10 @@ resize();
 
 const world = createWorld();
 let state = createState(world);
+let view = 0;
 const controls = createInput(window, key => {
   if (key === 'KeyR') state = createState(world, state.wind);
+  if (key === 'KeyC') view = (view + 1) % VIEWS.length;
   if (key === 'KeyF') state.flaps = Math.min(3, state.flaps + 1);
   if (key === 'KeyV') state.flaps = Math.max(0, state.flaps - 1);
   if (key === 'KeyN') state.wind = (state.wind + 1) % WINDS.length;
@@ -32,8 +36,10 @@ function frame(now: number) {
   last = now;
   const c = controls();
   for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
-  render(g, canvas.width, canvas.height, world, state);
-  drawHud(g, canvas.width, canvas.height, state, perf);
+  const mode = VIEWS[view];
+  render(g, canvas.width, canvas.height, world, state, camera(mode, state), mode === 'chase');
+  if (mode === 'cockpit') drawCockpit(g, canvas.width, canvas.height, state);
+  drawHud(g, canvas.width, canvas.height, state, perf, mode);
 
   frames++;
   busy += performance.now() - start;

@@ -120,9 +120,8 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
 
 /** Rotate the body axes. Positive: roll right, nose up, nose right. */
 function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt: number) {
-  let rollTarget = c.roll * 0.9 * Math.min(1, authority);
+  let rollTarget = c.roll * 1.6 * Math.min(1, authority);
   if (!c.roll && Math.abs(s.roll) < 45 * DEG) rollTarget = -0.35 * s.roll;
-  if (Math.abs(s.roll) > 70 * DEG && Math.sign(c.roll) === Math.sign(s.roll)) rollTarget = 0;
   s.rollRate += (rollTarget - s.rollRate) * Math.min(1, 5 * dt);
 
   // The tail pulls the wing towards the angle of attack set by trim plus elevator.

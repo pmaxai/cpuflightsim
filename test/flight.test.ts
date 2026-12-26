@@ -111,7 +111,7 @@ test('holding full back pressure stalls, letting go recovers', () => {
 test('banking right turns right without much sideslip', () => {
   const s = inAir(45);
   s.thr = 0.8;
-  fly(s, 0.9, { roll: 1 });
+  fly(s, 0.5, { roll: 1 });
   fly(s, 4, { roll: 0.0001 }); // holds the bank
   assert.ok(s.yaw > 0.4, `heading ${s.yaw}`);
   assert.ok(Math.abs(s.vel[0] * s.right[0] + s.vel[2] * s.right[2]) < 3);
@@ -150,4 +150,18 @@ test('passing a ring counts it once', () => {
   Object.assign(s, { x: r.x, y: r.y, z: r.z });
   fly(s, 0.1);
   assert.equal(s.passed.filter(Boolean).length, 1);
+});
+
+test('holding Right rolls all the way round, and the aircraft flies on', () => {
+  const s = inAir(55, 800);
+  s.thr = 1;
+  let turned = 0, last = s.roll;
+  for (let i = 0; i < 60; i++) {
+    fly(s, 0.1, { roll: 1 });
+    turned += Math.atan2(Math.sin(s.roll - last), Math.cos(s.roll - last));
+    last = s.roll;
+  }
+  assert.ok(turned > 2 * Math.PI, `rolled ${turned / DEG} degrees`);
+  fly(s, 5);
+  assert.equal(s.crashed, false);
 });

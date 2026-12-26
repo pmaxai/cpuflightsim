@@ -1,16 +1,19 @@
+import type { Camera } from './camera';
 import type { State } from './flight';
-import type { Vec3, World } from './world';
+import { planeFaces } from './plane';
+import type { Face, Vec3, World } from './world';
 
 const NEAR = 1;
 
-export function render(g: CanvasRenderingContext2D, W: number, H: number, world: World, s: State): void {
+export function render(g: CanvasRenderingContext2D, W: number, H: number, world: World, s: State, view: Camera, showPlane: boolean): void {
   const F = W * 0.7;
-  const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), cp = Math.cos(s.pitch), sp = Math.sin(s.pitch),
-    cr = Math.cos(s.roll), sr = Math.sin(s.roll);
+  const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch),
+    cr = Math.cos(view.roll), sr = Math.sin(view.roll);
+  const [px, py, pz] = view.pos;
 
   // world to camera: yaw, pitch, roll
   const cam = (q: Vec3): Vec3 => {
-    const x = q[0] - s.x, y = q[1] - s.y, z = q[2] - s.z;
+    const x = q[0] - px, y = q[1] - py, z = q[2] - pz;
     const a = x * cy - z * sy, b = x * sy + z * cy, c = y * cp - b * sp, d = y * sp + b * cp;
     return [a * cr - c * sr, a * sr + c * cr, d];
   };
@@ -45,16 +48,19 @@ export function render(g: CanvasRenderingContext2D, W: number, H: number, world:
   g.fillStyle = '#8cc4ee';
   g.fillRect(0, 0, W, H);
   const R = 60000;
-  poly(([[-R, -R], [R, -R], [R, R], [-R, R]]).map(([x, z]) => cam([x + s.x, 0, z + s.z])), world.ground);
+  poly(([[-R, -R], [R, -R], [R, R], [-R, R]]).map(([x, z]) => cam([x + px, 0, z + pz])), world.ground);
   for (const f of world.flat) poly(f.p.map(cam), f.c);
 
-  world.solid
-    .map(f => {
-      const v = f.p.map(cam);
-      return { v, c: f.c, d: v.reduce((sum, q) => sum + Math.hypot(q[0], q[1], q[2]), 0) / v.length };
-    })
-    .sort((a, b) => b.d - a.d)
-    .forEach(f => poly(f.v, f.c));
+  // painter's algorithm: farthest first
+  const sorted = (faces: Face[]) =>
+    faces
+      .map(f => {
+        const v = f.p.map(cam);
+        return { v, c: f.c, d: v.reduce((sum, q) => sum + Math.hypot(q[0], q[1], q[2]), 0) / v.length };
+      })
+      .sort((a, b) => b.d - a.d)
+      .forEach(f => poly(f.v, f.c));
+  sorted(world.solid);
 
   g.strokeStyle = '#ff8c00';
   g.lineWidth = 4;
@@ -67,4 +73,6 @@ export function render(g: CanvasRenderingContext2D, W: number, H: number, world:
     }
     if (pts.every(q => q[2] > NEAR)) { trace(pts); g.stroke(); }
   });
+
+  if (showPlane) sorted(planeFaces(s));
 }
