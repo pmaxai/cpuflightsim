@@ -100,3 +100,5 @@ Each one ends playable. Order can change with user feedback.
 - Keyboard only, or a gamepad or joystick too?
 
 Seamless map (2026-12-26, user: yes, keep it efficient): one map in `data/austria/` (overview plus 19 km tiles, streamed around the aircraft). All shaping is done by `tools/bake.ts`, not in the browser. New regions extend this map (`places/austria.json` bounds); they are not separate places. `src/circuit.ts` moved to `tools/circuit.ts`.
+
+Graphics (2026-12-27): relief lighting and calmer ground colours are on; key X adds per-pixel ground, clouds and water reflections (off by default, about 2.5x the render time, user wants to try it and be able to revert). Version before this: branch `before-realistic`.
