@@ -1,0 +1,75 @@
+# CPU-only browser flight sim: requirements
+
+Written for Claude, to be read at the start of every work session. It assumes no memory of earlier chats.
+
+## 1. Goal
+
+Grow `flight-sim.html` into a more realistic and better-looking flight sim, in small playable iterations, rendering on the CPU only.
+
+## 2. User and target machine
+
+- Debian 12, Google Chrome (or Chromium), AMD Ryzen 5800X (8 cores, 16 threads).
+- Hardware acceleration is off and must stay off: turning it on breaks the system.
+- GeoFS with software WebGL (SwiftShader) did not run well enough, even on low graphics.
+- The user liked the first version of this sim.
+
+## 3. Hard constraints
+
+- **No WebGL and no WebGPU**, not even as an optional path. No instruction to enable GPU features.
+- Runs in the browser. Free, no login, no server-side service, works offline.
+- Never ask the user to run Chrome with special flags.
+- Must start by opening a local HTML file. A build step is fine for development if the built output is committed and still opens that way.
+- `file://` limits: no module workers or `fetch` of local files, and no `SharedArrayBuffer` (needs HTTP headers). If workers are used, create them from inline Blob URLs and transfer buffers.
+- No third-party code or assets without a compatible licence, recorded in the repo.
+
+## 4. Baseline (version 0)
+
+A single HTML file, Canvas 2D, no dependencies.
+
+- Rendering: flat-coloured polygons, near-plane clipping, painter's algorithm, width capped at 1280 px.
+- World: ground, random fields, river, one runway, 50 city buildings, a tower, 24 pyramid mountains, 6 rings.
+- Flight: throttle, pitch, bank, rudder, drag, simple stall, pitch self-levelling, ground roll, brake, landing and crash checks.
+- UI: text instruments, messages, stall warning, restart.
+- Controls: W/S throttle, Down/Up nose up/down, Left/Right bank, A/D rudder, Space brake, R restart.
+- Known weaknesses: rings are not hidden by terrain; a ring vanishes when partly behind the camera; painter's sorting can misorder faces; collisions are approximate; ring check ignores direction.
+
+## 5. Performance budget
+
+- Target 60 fps, floor 30 fps, at 1280x720 on the target machine.
+- Add an on-screen FPS and frame-time readout first, and ask the user for real numbers. Cloud test results do not count as their performance.
+- Each iteration reports frame time before and after on the same test scene and machine.
+- Offer quality settings (resolution, view distance) for anything costly.
+
+## 6. Iterations
+
+Each one ends playable. Order can change with user feedback.
+
+| # | Iteration | Done when |
+|---|-----------|-----------|
+| 1 | Foundations: split code (flight model, world, renderer, input, UI), FPS readout, headless tests, fixed-step physics | Plays like version 0; tests pass; the user has sent FPS figures |
+| 2 | Flight model: lift, drag, thrust, weight, angle of attack, stall, trim, flaps, wind | Takeoff, cruise, stall recovery and landing are tested with stated reference values for one light aircraft |
+| 3 | Cockpit: airspeed, attitude, altimeter, heading, vertical speed, engine gauges | Readable at 1280x720; values match the simulation |
+| 4 | Renderer: per-pixel depth buffer, lighting, fog; evaluate Web Workers and WebAssembly (SIMD) with a prototype and measurements | No sorting errors; choice is backed by numbers; budget met |
+| 5 | World: heightmap terrain, level of detail, water, trees, more airports | Terrain collision matches what is drawn; budget met |
+| 6 | Atmosphere and sound: sky, clouds, time of day, engine and wind audio | Each can be switched off; budget met |
+| 7 | Gameplay: missions, landing score, gamepad, settings saved locally | Works after a restart; still playable if storage is unavailable |
+
+## 7. Working rules
+
+- Start each session by reading this file, the README and recent git history. If the repo differs from this document, say so.
+- Do one iteration at a time and agree its scope first.
+- Make small commits on a branch, then merge to `main` once tests pass (see Decisions).
+- Test with GPU and WebGL disabled, look at screenshots, and say what was not tested.
+- After each iteration, give the user a short list of things to try and update this file.
+
+## 8. Decisions (2026-12-26)
+
+- Priority: flight realism, then looks and missions.
+- One light aircraft first.
+- Fictional terrain now; real places (from open elevation data) later. Keep world data behind an interface so it can be swapped. Real-world data must be bundled or served by the container, with its licence recorded.
+- Stack: Claude's choice. TypeScript, bundled by esbuild into one HTML file.
+- Delivery: a single HTML file, or a public Docker image with a `docker-compose.yml`. The user does not work in the repo and does not review pull requests, so Claude merges to `main` after tests pass.
+
+## 9. Open question
+
+- Keyboard only, or a gamepad or joystick too?

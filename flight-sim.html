@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Canvas Flight Sim</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let W,H,F;
+function size(){W=cv.width=Math.min(innerWidth,1280);H=cv.height=Math.round(W*innerHeight/innerWidth);F=W*0.7}
+onresize=size;size();
+const keys={};
+onkeydown=e=>{keys[e.code]=1;if(e.code==='KeyR')reset();if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()};
+onkeyup=e=>keys[e.code]=0;
+onblur=()=>{for(const k in keys)keys[k]=0};
+
+// scenery: flat polygons in metres (x east, y up, z north)
+const flat=[],solid=[],rings=[];
+const quad=(x0,z0,x1,z1,c)=>flat.push({c,p:[[x0,0,z0],[x1,0,z0],[x1,0,z1],[x0,0,z1]]});
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+for(let i=0;i<260;i++){const x=(rnd()-.5)*16000,z=(rnd()-.5)*16000,s=100+rnd()*350;
+  quad(x,z,x+s,z+s,['#4f8a3c','#7a9a45','#a3924f','#3f7436'][i%4])}
+quad(1500,-6000,1900,6000,'#2f6fa8');
+quad(-30,-100,30,1300,'#444');
+for(let z=-60;z<1280;z+=80)quad(-1.5,z,1.5,z+40,'#eee');
+function box(x,z,w,h,c){const a=[x-w,0,z-w],b=[x+w,0,z-w],d=[x+w,0,z+w],e=[x-w,0,z+w],u=p=>[p[0],h,p[2]];
+  for(const [p,q] of [[a,b],[b,d],[d,e],[e,a]])solid.push({c:c[(p[0]===q[0])|0],p:[p,q,u(q),u(p)]});
+  solid.push({c:c[2],p:[u(a),u(b),u(d),u(e)]})}
+const boxes=[];
+for(let i=0;i<50;i++){const x=-900+rnd()*600,z=1800+rnd()*900,w=15+rnd()*20,h=20+rnd()*100;boxes.push([x,z,w,h]);box(x,z,w,h,['#9aa3ad','#7d8791','#c3cad1'])}
+box(90,200,12,35,['#d8d0c0','#b8b0a0','#c0392b']);boxes.push([90,200,12,35]);
+const peaks=[];
+for(let i=0;i<24;i++){const a=i/24*6.283,r=5500+rnd()*2500,x=Math.sin(a)*r,z=Math.cos(a)*r,w=600+rnd()*700,h=300+rnd()*600;
+  peaks.push([x,z,w,h]);const b=[[x-w,0,z],[x,0,z-w],[x+w,0,z],[x,0,z+w]];
+  b.forEach((p,j)=>solid.push({c:['#6b6355','#7d7565','#8c8473','#5d5649'][j],p:[p,b[(j+1)%4],[x,h,z]]}))}
+for(const [x,y,z] of [[0,120,2000],[700,220,3200],[2500,300,1500],[2000,350,-1500],[0,200,-2500],[0,60,-700]])rings.push({x,y,z});
+
+let p,state,msg,score;
+function reset(){p={x:0,y:2,z:0,yaw:0,pitch:0,roll:0,v:0,thr:0};state='fly';score=0;
+  msg='Hold W for throttle, then press Down arrow to lift off';rings.forEach(r=>r.done=0)}
+reset();
+
+function step(dt){
+  if(state!=='fly')return;
+  const k=c=>keys[c]?1:0;
+  p.thr=Math.max(0,Math.min(1,p.thr+(k('KeyW')-k('KeyS'))*dt*.5));
+  const ground=p.y<=2.01, auth=Math.min(1,p.v/40);
+  p.pitch+=(k('ArrowDown')-k('ArrowUp'))*0.6*auth*dt;
+  p.pitch=Math.max(-1.2,Math.min(1.2,p.pitch));
+  if(ground){p.roll=0;p.yaw+=(k('ArrowRight')+k('KeyD')-k('ArrowLeft')-k('KeyA'))*0.4*Math.min(1,p.v/10)*dt;
+    p.pitch=Math.max(0,Math.min(.25,p.pitch))}
+  else{p.roll+=(k('ArrowRight')-k('ArrowLeft'))*1.4*auth*dt;p.roll=Math.max(-1.3,Math.min(1.3,p.roll));
+    if(!k('ArrowRight')&&!k('ArrowLeft'))p.roll*=Math.exp(-.6*dt);
+    if(!k('ArrowUp')&&!k('ArrowDown'))p.pitch*=Math.exp(-.25*dt);
+    p.yaw+=(9.81*Math.tan(p.roll)/Math.max(p.v,30)+(k('KeyD')-k('KeyA'))*0.25)*dt}
+  const brake=ground&&k('Space')?8:0;
+  p.v=Math.max(0,p.v+(p.thr*9-0.0009*p.v*p.v-9.81*Math.sin(p.pitch)-(ground&&p.v>0?0.4:0)-brake)*dt);
+  const stall=!ground&&p.v<32;
+  if(stall)p.pitch-=0.7*dt;
+  let vy=p.v*Math.sin(p.pitch)-(ground?0:Math.max(0,35-p.v)*0.8);
+  const h=p.v*Math.cos(p.pitch);
+  p.x+=Math.sin(p.yaw)*h*dt;p.z+=Math.cos(p.yaw)*h*dt;
+  const was=p.y;p.y+=vy*dt;
+  if(p.y<=2){
+    if(was>2.01){const onRwy=Math.abs(p.x)<30&&p.z>-100&&p.z<1300;
+      if(vy<-6||Math.abs(p.roll)>.25||p.pitch<-.12||p.v>75)crash('Crashed: too hard, too fast or not level');
+      else msg=onRwy?'Nice landing! Space brakes':'Landed off the runway';
+      p.pitch=Math.max(0,p.pitch)}
+    p.y=2}
+  else if(ground)msg='Airborne. Fly through the orange rings';
+  for(const [x,z,w,bh] of boxes)if(Math.abs(p.x-x)<w&&Math.abs(p.z-z)<w&&p.y<bh)crash('Crashed into a building');
+  for(const [x,z,w,mh] of peaks){const d=Math.abs(p.x-x)+Math.abs(p.z-z);if(d<w&&p.y<mh*(1-d/w))crash('Crashed into a mountain')}
+  for(const r of rings)if(!r.done&&Math.hypot(p.x-r.x,p.y-r.y,p.z-r.z)<45){r.done=1;score++;msg=score===rings.length?'All rings! Now land on the runway':'Ring '+score+' of '+rings.length}
+}
+function crash(t){state='crash';msg=t+'. Press R to restart'}
+
+// camera transform: yaw, pitch, roll
+let cy,sy,cp,sp,cr,sr;
+function cam(q){const x=q[0]-p.x,y=q[1]-p.y,z=q[2]-p.z;
+  const a=x*cy-z*sy,b=x*sy+z*cy,c=y*cp-b*sp,d=y*sp+b*cp;
+  return[a*cr-c*sr,a*sr+c*cr,d]}
+const NEAR=1;
+function clip(v){const o=[];for(let i=0;i<v.length;i++){const a=v[i],b=v[(i+1)%v.length],ia=a[2]>NEAR,ib=b[2]>NEAR;
+  if(ia)o.push(a);if(ia!==ib){const t=(NEAR-a[2])/(b[2]-a[2]);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR])}}return o}
+const sx=v=>W/2+v[0]/v[2]*F, syy=v=>H/2-v[1]/v[2]*F;
+function poly(v,c){v=clip(v);if(v.length<3)return;g.fillStyle=c;g.beginPath();
+  v.forEach((q,i)=>i?g.lineTo(sx(q),syy(q)):g.moveTo(sx(q),syy(q)));g.fill()}
+
+function draw(){
+  cy=Math.cos(p.yaw);sy=Math.sin(p.yaw);cp=Math.cos(p.pitch);sp=Math.sin(p.pitch);cr=Math.cos(p.roll);sr=Math.sin(p.roll);
+  g.fillStyle='#8cc4ee';g.fillRect(0,0,W,H);
+  const R=60000;poly([[-R,0,-R],[R,0,-R],[R,0,R],[-R,0,R]].map(q=>cam([q[0]+p.x,0,q[2]+p.z])),'#5c8f42');
+  for(const f of flat)poly(f.p.map(cam),f.c);
+  solid.map(f=>{const v=f.p.map(cam);return{v,c:f.c,d:v.reduce((s,q)=>s+Math.hypot(...q),0)/v.length}})
+    .sort((a,b)=>b.d-a.d).forEach(f=>poly(f.v,f.c));
+  for(const r of rings){if(r.done)continue;const pts=[];
+    for(let i=0;i<24;i++){const a=i/24*6.283;pts.push(cam([r.x+Math.cos(a)*40,r.y+Math.sin(a)*40,r.z]))}
+    if(pts.every(q=>q[2]>NEAR)){g.strokeStyle='#ff8c00';g.lineWidth=4;g.beginPath();pts.forEach((q,i)=>i?g.lineTo(sx(q),syy(q)):g.moveTo(sx(q),syy(q)));g.closePath();g.stroke()}}
+  // cockpit and instruments
+  g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(W/2-30,H/2);g.lineTo(W/2-10,H/2);g.moveTo(W/2+10,H/2);g.lineTo(W/2+30,H/2);g.stroke();
+  g.fillStyle='rgba(0,0,0,.65)';g.fillRect(0,H-64,W,64);g.fillRect(0,0,W,34);
+  g.fillStyle='#fff';g.font='18px monospace';g.textAlign='left';
+  const hdg=Math.round(((p.yaw*180/Math.PI)%360+360)%360);
+  g.fillText(`SPEED ${Math.round(p.v*3.6)} km/h   ALT ${Math.round(p.y-2)} m   HDG ${hdg}   THROTTLE ${Math.round(p.thr*100)}%   RINGS ${score}/${rings.length}`,14,H-38);
+  g.font='14px monospace';g.fillText('W/S throttle  Down/Up nose up/down  Left/Right bank  A/D rudder  Space brake  R restart',14,H-14);
+  g.textAlign='center';g.fillText(msg,W/2,22);
+  if(state==='fly'&&p.y>2.01&&p.v<36){g.fillStyle='#f33';g.font='bold 28px monospace';g.fillText('STALL',W/2,H/2-60)}
+}
+let last=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;step(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</html>
