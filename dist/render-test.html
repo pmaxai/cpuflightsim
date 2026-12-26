@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CPU renderer test</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}
+textarea{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:620px;height:300px;font:14px monospace;padding:12px}</style>
+<canvas id="c"></canvas>
+<textarea id="report" readonly hidden></textarea>
+<script>
+"use strict";
+(() => {
+  // src/bench/main.ts
+  var canvas = document.getElementById("c");
+  var g = canvas.getContext("2d", { alpha: false });
+  var url = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  // src/bench/raster.ts\n  var SKY = [140, 196, 238];\n  var NEAR = 2;\n  function renderBand(scene2, view, W, H, y0, y1, pixels, depth2) {\n    const rows = y1 - y0;\n    pixels.fill(4278190080 | SKY[2] << 16 | SKY[1] << 8 | SKY[0]);\n    depth2.fill(0);\n    const F = W * 0.7;\n    const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cr = Math.cos(view.roll), sr = Math.sin(view.roll);\n    const { size, cell, height, color } = scene2;\n    const reach = Math.ceil(view.distance / cell);\n    const ci = Math.floor(view.x / cell), cj = Math.floor(view.z / cell);\n    const span = reach * 2 + 2;\n    const vx = new Float32Array(span * span), vy = new Float32Array(span * span), vz = new Float32Array(span * span);\n    const wrap = (n) => (n % size + size) % size;\n    for (let b = 0; b < span; b++)\n      for (let a = 0; a < span; a++) {\n        const i = ci - reach + a, j = cj - reach + b;\n        const x = i * cell - view.x, y = height[wrap(j) * size + wrap(i)] - view.y, z = j * cell - view.z;\n        const p = x * cy - z * sy, q = x * sy + z * cy, u = y * cp - q * sp, d = y * sp + q * cp;\n        const n = b * span + a;\n        vx[n] = p * cr - u * sr;\n        vy[n] = p * sr + u * cr;\n        vz[n] = d;\n      }\n    let drawn = 0;\n    const xs = [0, 0, 0, 0], ys = [0, 0, 0, 0], ws = [0, 0, 0, 0];\n    const tri = [0, 0, 0];\n    const fill = (ax, ay, aw, bx, by, bw, cx, cyy, cw, rgba) => {\n      let area = (bx - ax) * (cyy - ay) - (by - ay) * (cx - ax);\n      if (area === 0) return;\n      if (area < 0) {\n        let t = bx;\n        bx = cx;\n        cx = t;\n        t = by;\n        by = cyy;\n        cyy = t;\n        t = bw;\n        bw = cw;\n        cw = t;\n        area = -area;\n      }\n      const top = Math.max(y0, Math.ceil(Math.min(ay, by, cyy) - 0.5)), bottom = Math.min(y1 - 1, Math.floor(Math.max(ay, by, cyy) - 0.5));\n      const left = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)), right = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx) - 0.5));\n      if (top > bottom || left > right) return;\n      drawn++;\n      const dwx = ((bw - aw) * (cyy - ay) - (cw - aw) * (by - ay)) / area;\n      const dwy = ((cw - aw) * (bx - ax) - (bw - aw) * (cx - ax)) / area;\n      for (let y = top; y <= bottom; y++) {\n        let from = left, to = right;\n        const py = y + 0.5;\n        for (let e = 0; e < 3; e++) {\n          const px = e === 0 ? ax : e === 1 ? bx : cx, qy = e === 0 ? ay : e === 1 ? by : cyy;\n          const ex = (e === 0 ? bx : e === 1 ? cx : ax) - px, ey = (e === 0 ? by : e === 1 ? cyy : ay) - qy;\n          const k = ex * (py - qy);\n          if (ey > 0) to = Math.min(to, Math.floor(px + k / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(px + k / ey - 0.5));\n          else if (k < 0) to = -1;\n        }\n        let index = (y - y0) * W + from;\n        let w = aw + dwx * (from + 0.5 - ax) + dwy * (py - ay);\n        for (let x = from; x <= to; x++, index++, w += dwx)\n          if (w > depth2[index]) {\n            depth2[index] = w;\n            pixels[index] = rgba;\n          }\n      }\n    };\n    const emit = (colorIndex) => {\n      let n = 0;\n      for (let e = 0; e < 3; e++) {\n        const a = tri[e], b2 = tri[(e + 1) % 3], za = vz[a], zb = vz[b2];\n        if (za > NEAR) {\n          const w = 1 / za;\n          xs[n] = W / 2 + vx[a] * F * w;\n          ys[n] = H / 2 - vy[a] * F * w;\n          ws[n] = w;\n          n++;\n        }\n        if (za > NEAR !== zb > NEAR) {\n          const t = (NEAR - za) / (zb - za), w = 1 / NEAR;\n          xs[n] = W / 2 + (vx[a] + (vx[b2] - vx[a]) * t) * F * w;\n          ys[n] = H / 2 - (vy[a] + (vy[b2] - vy[a]) * t) * F * w;\n          ws[n] = w;\n          n++;\n        }\n      }\n      if (n < 3) return;\n      const distance = Math.hypot(vx[tri[0]], vy[tri[0]], vz[tri[0]]);\n      const haze = Math.min(1, (distance / view.distance) ** 2);\n      const r = color[colorIndex] + (SKY[0] - color[colorIndex]) * haze, g = color[colorIndex + 1] + (SKY[1] - color[colorIndex + 1]) * haze, b = color[colorIndex + 2] + (SKY[2] - color[colorIndex + 2]) * haze;\n      const rgba = (4278190080 | b << 16 | g << 8 | r) >>> 0;\n      for (let k = 1; k + 1 < n; k++) fill(xs[0], ys[0], ws[0], xs[k], ys[k], ws[k], xs[k + 1], ys[k + 1], ws[k + 1], rgba);\n    };\n    if (rows <= 0) return 0;\n    for (let b = 0; b < span - 1; b++)\n      for (let a = 0; a < span - 1; a++) {\n        const n = b * span + a, k = (wrap(cj - reach + b) * size + wrap(ci - reach + a)) * 6;\n        tri[0] = n;\n        tri[1] = n + 1;\n        tri[2] = n + span + 1;\n        emit(k);\n        tri[0] = n;\n        tri[1] = n + span + 1;\n        tri[2] = n + span;\n        emit(k + 3);\n      }\n    return drawn;\n  }\n\n  // src/bench/scene.ts\n  var hash = (x, z) => {\n    let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0;\n    h = Math.imul(h ^ h >>> 13, 1274126177);\n    return ((h ^ h >>> 16) >>> 0) / 4294967296;\n  };\n  var smooth = (t) => t * t * (3 - 2 * t);\n  function noise(x, z) {\n    const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);\n    const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;\n    const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;\n    return a + (b - a) * tz;\n  }\n  function createScene() {\n    const size = 512, cell = 60;\n    const height = new Float32Array(size * size), color = new Uint8Array(size * size * 2 * 3);\n    for (let j = 0; j < size; j++)\n      for (let i = 0; i < size; i++) {\n        const n = noise(i / 48, j / 48) * 0.65 + noise(i / 16, j / 16) * 0.25 + noise(i / 5, j / 5) * 0.1;\n        height[j * size + i] = Math.max(0, n - 0.42) * 1600;\n      }\n    const at = (i, j) => height[j % size * size + i % size];\n    const sun = [-0.5, 0.75, -0.43];\n    for (let j = 0; j < size; j++)\n      for (let i = 0; i < size; i++)\n        for (let t = 0; t < 2; t++) {\n          const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);\n          const dx = t ? h11 - h01 : h10 - h00, dz = t ? h11 - h10 : h01 - h00, h = (h00 + h11) / 2;\n          const light = 0.45 + 0.65 * Math.max(0, (-dx * sun[0] + cell * sun[1] - dz * sun[2]) / Math.hypot(dx, cell, dz));\n          const base = h < 1 ? [52, 110, 168] : h > 520 ? [236, 240, 244] : h > 330 ? [128, 116, 100] : hash(i >> 2, j >> 2) > 0.7 ? [150, 150, 78] : [82, 138, 62];\n          const k = (j * size + i) * 6 + t * 3, speckle = 0.93 + hash(i * 2 + t, j) * 0.14;\n          for (let c = 0; c < 3; c++) color[k + c] = Math.min(255, base[c] * light * speckle);\n        }\n    return { size, cell, height, color };\n  }\n\n  // src/bench/worker.ts\n  var scene = createScene();\n  var depth = new Float32Array(0);\n  var scope = self;\n  scope.onmessage = ({ data: { view, W, H, y0, y1, buffer } }) => {\n    const length = W * (y1 - y0);\n    if (depth.length !== length) depth = new Float32Array(length);\n    const triangles = renderBand(scene, view, W, H, y0, y1, new Uint32Array(buffer), depth);\n    scope.postMessage({ y0, y1, triangles, buffer }, [buffer]);\n  };\n})();\n'], { type: "text/javascript" }));
+  var cores = navigator.hardwareConcurrency || 4;
+  var threadChoices = [...new Set([1, 2, 4, 8, 12].filter((n) => n <= Math.max(2, cores)))];
+  var distances = [4e3, 9e3];
+  var SECONDS = 5;
+  var runs = distances.flatMap((distance) => threadChoices.map((threads) => ({ distance, threads })));
+  var results = [];
+  var workers = [];
+  function viewAt(t, distance) {
+    return { x: 3e3 + t * 60, y: 620 + Math.sin(t * 0.4) * 150, z: 2e3 + t * 200, yaw: Math.sin(t * 0.3) * 0.7, pitch: -0.12, roll: Math.sin(t * 0.9) * 1.2, distance };
+  }
+  function frame(view, W, H) {
+    return new Promise((resolve) => {
+      let waiting = workers.length, triangles = 0;
+      workers.forEach((worker, n) => {
+        const y0 = Math.floor(H * n / workers.length), y1 = Math.floor(H * (n + 1) / workers.length);
+        worker.onmessage = ({ data }) => {
+          g.putImageData(new ImageData(new Uint8ClampedArray(data.buffer), W, data.y1 - data.y0), 0, data.y0);
+          triangles = Math.max(triangles, data.triangles);
+          if (--waiting === 0) resolve(triangles);
+        };
+        const buffer = new ArrayBuffer(W * (y1 - y0) * 4);
+        worker.postMessage({ view, W, H, y0, y1, buffer }, [buffer]);
+      });
+    });
+  }
+  var nextPaint = () => new Promise(requestAnimationFrame);
+  async function main() {
+    const W = Math.min(innerWidth, 1280), H = Math.round(W * innerHeight / innerWidth);
+    canvas.width = W;
+    canvas.height = H;
+    for (let r = 0; r < runs.length; r++) {
+      const { threads, distance } = runs[r];
+      workers.forEach((w) => w.terminate());
+      workers = Array.from({ length: threads }, () => new Worker(url));
+      await frame(viewAt(0, distance), W, H);
+      const times = [];
+      const start = await nextPaint();
+      let now = start, frames = 0;
+      while (now - start < SECONDS * 1e3) {
+        const before = performance.now();
+        await frame(viewAt((now - start) / 1e3, distance), W, H);
+        times.push(performance.now() - before);
+        frames++;
+        g.fillStyle = "rgba(0,0,0,.65)";
+        g.fillRect(0, 0, W, 30);
+        g.fillStyle = "#fff";
+        g.font = "16px monospace";
+        g.fillText(`Test ${r + 1}/${runs.length}: ${threads} thread(s), view ${distance / 1e3} km, ${times[times.length - 1].toFixed(1)} ms`, 12, 20);
+        now = await nextPaint();
+      }
+      times.sort((a, b) => a - b);
+      const at = (q) => times[Math.floor(q * (times.length - 1))].toFixed(1);
+      results.push(`${String(distance / 1e3).padStart(4)} km  ${String(threads).padStart(2)} threads  ${(frames * 1e3 / (now - start)).toFixed(0).padStart(3)} FPS  ${at(0.5).padStart(6)} ms  (slowest 5%: ${at(0.95)} ms)`);
+    }
+    workers.forEach((w) => w.terminate());
+    const report = [`CPU renderer test  ${W}x${H}  ${cores} cores reported`, ...results].join("\n");
+    const box = document.getElementById("report");
+    box.value = report;
+    box.hidden = false;
+  }
+  main();
+})();
+</script>
+</html>

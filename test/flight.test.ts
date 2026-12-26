@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stallSpeed } from '../src/aircraft';
+import { FLEET, stallSpeed } from '../src/aircraft';
 import { createState, neutral, setAttitude, stalled, step, STEP, type Controls, type State } from '../src/flight';
 import { createWorld, type World } from '../src/world';
 
@@ -35,8 +35,8 @@ test('stays parked without input, even in wind', () => {
 });
 
 test('stall speeds: 53 kt clean, 48 kt with full flaps', () => {
-  near(stallSpeed(0), 53 * KT, 0.5, 'clean');
-  near(stallSpeed(3), 48 * KT, 0.5, 'full flaps');
+  near(stallSpeed(FLEET[0], 0), 53 * KT, 0.5, 'clean');
+  near(stallSpeed(FLEET[0], 3), 48 * KT, 0.5, 'full flaps');
 });
 
 test('takeoff ground roll is about 290 m and needs the elevator', () => {
@@ -104,7 +104,7 @@ test('holding full back pressure stalls, letting go recovers', () => {
   assert.ok(slowest < 32, `slowest ${slowest}`);
   fly(s, 8, { throttle: 1 });
   assert.equal(stalled(s), false);
-  assert.ok(s.airspeed > stallSpeed(0));
+  assert.ok(s.airspeed > stallSpeed(FLEET[0], 0));
   assert.equal(s.crashed, false);
 });
 
@@ -164,4 +164,48 @@ test('holding Right rolls all the way round, and the aircraft flies on', () => {
   assert.ok(turned > 2 * Math.PI, `rolled ${turned / DEG} degrees`);
   fly(s, 5);
   assert.equal(s.crashed, false);
+});
+
+const aerobat = (speed: number, height = 800) => {
+  const s = createState(open, 0, 1);
+  Object.assign(s, { y: height, airborne: true, vel: [0, 0, speed], airspeed: speed, thr: 1 });
+  setAttitude(s, 0, 0, 0);
+  return s;
+};
+
+test('aerobatic plane: about 380 km/h level', () => {
+  const s = aerobat(90);
+  const gentle = (p: State) => ({ pitch: Math.max(-0.2, Math.min(0.2, (800 - p.y) * 0.003 - p.vel[1] * 0.03)) });
+  fly(s, 90, gentle);
+  near(s.airspeed * 3.6, 380, 25, 'top speed km/h');
+});
+
+test('aerobatic plane: rolls 360 degrees in under 2 seconds', () => {
+  const s = aerobat(80);
+  let turned = 0, last = 0;
+  for (let i = 0; i < 20; i++) {
+    fly(s, 0.1, { roll: 1 });
+    turned += Math.atan2(Math.sin(s.roll - last), Math.cos(s.roll - last));
+    last = s.roll;
+  }
+  assert.ok(turned > 2 * Math.PI, `rolled ${turned / DEG}`);
+});
+
+test('aerobatic plane: holding Down flies a loop', () => {
+  const s = aerobat(100);
+  let inverted = false, done = false, top = 0;
+  for (let i = 0; i < 150 && !done; i++) {
+    fly(s, 0.1, { pitch: 1 });
+    top = Math.max(top, s.y);
+    inverted ||= s.up[1] < -0.9;
+    done = inverted && s.up[1] > 0.9 && s.fwd[2] > 0.9;
+  }
+  assert.ok(done, `inverted ${inverted}, up ${s.up}, fwd ${s.fwd}`);
+  assert.ok(top > 950 && !s.crashed);
+});
+
+test('aerobatic plane takes off quickly', () => {
+  const s = createState(open, 0, 1);
+  while (!s.airborne && s.z < 1000) fly(s, 0.1, { throttle: 1, pitch: s.airspeed > 34 ? 0.8 : 0 });
+  assert.ok(s.z < 300, `ground roll ${s.z}`);
 });

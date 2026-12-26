@@ -1,4 +1,4 @@
-import { AIRCRAFT, dragCoefficient, G, liftCoefficient, RHO, stallAlpha } from './aircraft';
+import { dragCoefficient, FLEET, G, liftCoefficient, RHO, stallAlpha } from './aircraft';
 import type { Vec3, World } from './world';
 
 export const GEAR_HEIGHT = 2;
@@ -28,7 +28,7 @@ export interface State {
   yaw: number; pitch: number; roll: number; // derived from the axes
   rollRate: number; pitchRate: number;
   elevator: number; trim: number;     // trim is the angle of attack it holds, rad
-  flaps: number; thr: number; wind: number;
+  plane: number; flaps: number; thr: number; wind: number;
   airspeed: number; alpha: number;
   airborne: boolean; crashed: boolean;
   msg: string;
@@ -51,19 +51,19 @@ export function setAttitude(s: State, yaw: number, pitch: number, roll: number):
   Object.assign(s, { yaw, pitch, roll });
 }
 
-export function createState(world: World, wind = 0): State {
+export function createState(world: World, wind = 0, plane = 0): State {
   const s: State = {
     x: 0, y: GEAR_HEIGHT, z: 0, vel: [0, 0, 0], fwd: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0],
-    yaw: 0, pitch: 0, roll: 0, rollRate: 0, pitchRate: 0, elevator: 0, trim: 7 * DEG,
+    yaw: 0, pitch: 0, roll: 0, rollRate: 0, pitchRate: 0, elevator: 0, trim: FLEET[plane].trim * DEG, plane,
     flaps: 0, thr: 0, wind, airspeed: 0, alpha: 0, airborne: false, crashed: false,
-    msg: 'Hold W for full throttle. At 100 km/h hold Down arrow for a second to lift off',
+    msg: `Hold W for full throttle. ${FLEET[plane].takeoffHint}`,
     passed: world.rings.map(() => false),
   };
   return s;
 }
 
 export const onGround = (s: State) => !s.airborne;
-export const stalled = (s: State) => s.airborne && s.alpha > stallAlpha(s.flaps) - 2 * DEG;
+export const stalled = (s: State) => s.airborne && s.alpha > stallAlpha(FLEET[s.plane], s.flaps) - 2 * DEG;
 export const windVector = (i: number): Vec3 => {
   const w = WINDS[i];
   return [-Math.sin(w.from * DEG) * w.speed, 0, -Math.cos(w.from * DEG) * w.speed];
@@ -76,6 +76,7 @@ function crash(s: State, why: string) {
 
 export function step(s: State, c: Controls, world: World, dt: number): void {
   if (s.crashed) return;
+  const craft = FLEET[s.plane];
   s.thr = clamp(s.thr + c.throttle * dt * 0.5, 0, 1);
   s.trim = clamp(s.trim + c.trim * 2 * DEG * dt, -3 * DEG, 14 * DEG);
   s.elevator = toward(s.elevator, c.pitch, (c.pitch ? 1.5 : 3) * dt);
@@ -89,19 +90,19 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   const authority = Math.min(1.5, (V / 35) ** 2);
 
   // forces
-  const qS = 0.5 * RHO * V * V * AIRCRAFT.wingArea;
+  const qS = 0.5 * RHO * V * V * craft.wingArea;
   const flow = unit(air);
   const liftDir = unit(add(s.up, flow, -dot(s.up, flow)));
-  let force: Vec3 = [0, -AIRCRAFT.mass * G, 0];
-  force = add(force, s.fwd, s.thr * AIRCRAFT.thrust(Math.max(0, along)));
-  force = add(force, liftDir, qS * liftCoefficient(s.alpha, s.flaps));
-  force = add(force, flow, -qS * (dragCoefficient(s.alpha, s.flaps) + AIRCRAFT.cdIdle * (1 - s.thr)));
+  let force: Vec3 = [0, -craft.mass * G, 0];
+  force = add(force, s.fwd, s.thr * craft.thrust(Math.max(0, along)));
+  force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps));
+  force = add(force, flow, -qS * (dragCoefficient(craft, s.alpha, s.flaps) + craft.cdIdle * (1 - s.thr)));
   if (s.airborne) force = add(force, s.right, -qS * 0.6 * beta);
 
   if (s.airborne) flyAttitude(s, c, beta, authority, dt);
   else rollAttitude(s, c, authority, dt);
 
-  s.vel = add(s.vel, force, dt / AIRCRAFT.mass);
+  s.vel = add(s.vel, force, dt / craft.mass);
   if (!s.airborne) applyGear(s, c, force, dt);
 
   s.x += s.vel[0] * dt;
@@ -120,14 +121,15 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
 
 /** Rotate the body axes. Positive: roll right, nose up, nose right. */
 function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt: number) {
-  let rollTarget = c.roll * 1.6 * Math.min(1, authority);
+  let rollTarget = c.roll * FLEET[s.plane].rollRate * Math.min(1, authority);
   if (!c.roll && Math.abs(s.roll) < 45 * DEG) rollTarget = -0.35 * s.roll;
   s.rollRate += (rollTarget - s.rollRate) * Math.min(1, 5 * dt);
 
   // The tail pulls the wing towards the angle of attack set by trim plus elevator.
-  const wanted = s.trim + s.elevator * (s.elevator > 0 ? 11 : 9) * DEG;
-  const stallDrop = Math.max(0, s.alpha - stallAlpha(s.flaps)) * 8;
-  s.pitchRate += (authority * 9 * (wanted - s.alpha) - 3 * s.pitchRate - stallDrop) * dt;
+  const craft = FLEET[s.plane];
+  const wanted = s.trim + s.elevator * (s.elevator > 0 ? craft.elevatorUp : craft.elevatorDown) * DEG;
+  const stallDrop = Math.max(0, s.alpha - stallAlpha(craft, s.flaps)) * 8;
+  s.pitchRate += (authority * craft.pitchStiffness * (wanted - s.alpha) - craft.pitchDamping * s.pitchRate - stallDrop) * dt;
   const yawRate = (3 * beta + c.rudder * 0.25) * Math.min(1, authority);
 
   let { fwd, right, up } = s;
@@ -159,7 +161,7 @@ function rollAttitude(s: State, c: Controls, authority: number, dt: number) {
 function applyGear(s: State, c: Controls, force: Vec3, dt: number) {
   const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw);
   const load = Math.max(0, -force[1]); // weight left on the wheels
-  const drag = ((c.brake ? 0.35 : 0.03) * load * dt) / AIRCRAFT.mass;
+  const drag = ((c.brake ? 0.35 : 0.03) * load * dt) / FLEET[s.plane].mass;
   const rolling = Math.max(0, s.vel[0] * hx + s.vel[2] * hz - drag); // tyres do not slide sideways
   s.vel = [hx * rolling, Math.max(0, s.vel[1]), hz * rolling];
 }
@@ -170,7 +172,7 @@ function touchDown(s: State, world: World) {
   if (sink > 3) crash(s, `Crashed: touched down at ${sink.toFixed(1)} m/s sink`);
   else if (Math.abs(s.roll) > 12 * DEG) crash(s, 'Crashed: wing hit the ground');
   else if (s.pitch < -3 * DEG) crash(s, 'Crashed: landed on the nose wheel');
-  else if (speed > 45) crash(s, 'Crashed: far too fast to land');
+  else if (speed > FLEET[s.plane].maxTouchdown) crash(s, 'Crashed: far too fast to land');
   else {
     const grade = sink < 1 ? 'Smooth' : sink < 2 ? 'Good' : 'Hard';
     s.msg = world.onRunway(s.x, s.z) ? `${grade} landing (${sink.toFixed(1)} m/s). Space brakes` : `${grade} landing, off the runway`;

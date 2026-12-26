@@ -7,17 +7,9 @@
 <script>
 "use strict";
 (() => {
-  // src/camera.ts
-  var VIEWS = ["front", "cockpit", "chase"];
-  function camera(view2, s) {
-    if (view2 !== "chase") return { pos: [s.x, s.y, s.z], yaw: s.yaw, pitch: s.pitch, roll: s.roll };
-    const pos = [s.x - s.fwd[0] * 22, Math.max(1.5, s.y - s.fwd[1] * 22 + 5), s.z - s.fwd[2] * 22];
-    const pitch = Math.atan2(s.y + 1.5 - pos[1], Math.hypot(s.x - pos[0], s.z - pos[2]));
-    return { pos, yaw: s.yaw, pitch, roll: 0 };
-  }
-
   // src/aircraft.ts
-  var AIRCRAFT = {
+  var TRAINER = {
+    name: "Trainer (Cessna 172)",
     mass: 1157,
     // kg (2550 lb)
     wingArea: 16.2,
@@ -25,33 +17,75 @@
     aspectRatio: 7.4,
     oswald: 0.75,
     cd0: 0.031,
-    cl0: 0.3,
     cdIdle: 0.012,
     // extra drag of a windmilling propeller at idle
+    cl0: 0.3,
     clAlpha: 5,
     // per radian
-    // per flap notch: 0, 10, 20, 30 degrees
     flapDegrees: [0, 10, 20, 30],
     flapCl: [0, 0.3, 0.55, 0.72],
     flapCd: [0, 0.01, 0.03, 0.06],
     clMax: [1.54, 1.68, 1.79, 1.87],
-    /** Full-throttle propeller thrust in N at airspeed v. */
-    thrust: (v) => Math.max(0, 2400 + 1.15 * v - 0.252 * v * v)
+    clMin: -1,
+    thrust: (v) => Math.max(0, 2400 + 1.15 * v - 0.252 * v * v),
+    rollRate: 1.6,
+    elevatorUp: 11,
+    elevatorDown: 9,
+    pitchStiffness: 9,
+    pitchDamping: 3,
+    trim: 7,
+    maxTouchdown: 45,
+    takeoffHint: "At 100 km/h hold Down arrow for a second to lift off"
   };
+  var AEROBATIC = {
+    name: "Aerobatic",
+    mass: 820,
+    wingArea: 10.7,
+    aspectRatio: 6,
+    oswald: 0.8,
+    cd0: 0.022,
+    cdIdle: 0.02,
+    cl0: 0,
+    clAlpha: 4.8,
+    flapDegrees: [0],
+    flapCl: [0],
+    flapCd: [0],
+    clMax: [1.5],
+    clMin: -1.5,
+    thrust: (v) => Math.min(3800, 0.8 * 224e3 / Math.max(v, 1)),
+    rollRate: 4.5,
+    elevatorUp: 14,
+    elevatorDown: 14,
+    pitchStiffness: 30,
+    pitchDamping: 8,
+    trim: 3,
+    maxTouchdown: 55,
+    takeoffHint: "At 130 km/h hold Down arrow briefly to lift off"
+  };
+  var FLEET = [TRAINER, AEROBATIC];
   var RHO = 1.225;
   var G = 9.81;
-  var stallAlpha = (flaps) => (AIRCRAFT.clMax[flaps] - AIRCRAFT.cl0 - AIRCRAFT.flapCl[flaps]) / AIRCRAFT.clAlpha;
-  function liftCoefficient(alpha, flaps) {
-    const base = AIRCRAFT.cl0 + AIRCRAFT.flapCl[flaps], max = AIRCRAFT.clMax[flaps], stall = stallAlpha(flaps);
+  var stallAlpha = (a, flaps) => (a.clMax[flaps] - a.cl0 - a.flapCl[flaps]) / a.clAlpha;
+  function liftCoefficient(a, alpha, flaps) {
+    const base = a.cl0 + a.flapCl[flaps], max = a.clMax[flaps], stall = stallAlpha(a, flaps);
     if (alpha > stall) return Math.max(max - (alpha - stall) * 4, Math.sin(2 * alpha));
-    const cl = base + AIRCRAFT.clAlpha * alpha;
-    return cl < -1 ? Math.min(-1 - (cl + 1) * 0.8, Math.sin(2 * alpha)) : cl;
+    const cl = base + a.clAlpha * alpha;
+    return cl < a.clMin ? Math.min(a.clMin - (cl - a.clMin) * 0.8, Math.sin(2 * alpha)) : cl;
   }
-  function dragCoefficient(alpha, flaps) {
-    const cl = liftCoefficient(alpha, flaps);
-    const induced = cl * cl / (Math.PI * AIRCRAFT.aspectRatio * AIRCRAFT.oswald);
-    const separated = alpha > stallAlpha(flaps) ? 1.2 * Math.sin(alpha - stallAlpha(flaps)) : 0;
-    return AIRCRAFT.cd0 + AIRCRAFT.flapCd[flaps] + induced + separated;
+  function dragCoefficient(a, alpha, flaps) {
+    const cl = liftCoefficient(a, alpha, flaps), stall = stallAlpha(a, flaps);
+    const induced = cl * cl / (Math.PI * a.aspectRatio * a.oswald);
+    const separated = alpha > stall ? 1.2 * Math.sin(alpha - stall) : 0;
+    return a.cd0 + a.flapCd[flaps] + induced + separated;
+  }
+
+  // src/camera.ts
+  var VIEWS = ["front", "cockpit", "chase"];
+  function camera(view2, s) {
+    if (view2 !== "chase") return { pos: [s.x, s.y, s.z], yaw: s.yaw, pitch: s.pitch, roll: s.roll };
+    const pos = [s.x - s.fwd[0] * 22, Math.max(1.5, s.y - s.fwd[1] * 22 + 5), s.z - s.fwd[2] * 22];
+    const pitch = Math.atan2(s.y + 1.5 - pos[1], Math.hypot(s.x - pos[0], s.z - pos[2]));
+    return { pos, yaw: s.yaw, pitch, roll: 0 };
   }
 
   // src/flight.ts
@@ -79,7 +113,7 @@
     s.up = add([up0[0] * cr, up0[1] * cr, up0[2] * cr], right0, sr);
     Object.assign(s, { yaw, pitch, roll });
   }
-  function createState(world2, wind = 0) {
+  function createState(world2, wind = 0, plane = 0) {
     const s = {
       x: 0,
       y: GEAR_HEIGHT,
@@ -94,7 +128,8 @@
       rollRate: 0,
       pitchRate: 0,
       elevator: 0,
-      trim: 7 * DEG,
+      trim: FLEET[plane].trim * DEG,
+      plane,
       flaps: 0,
       thr: 0,
       wind,
@@ -102,12 +137,12 @@
       alpha: 0,
       airborne: false,
       crashed: false,
-      msg: "Hold W for full throttle. At 100 km/h hold Down arrow for a second to lift off",
+      msg: `Hold W for full throttle. ${FLEET[plane].takeoffHint}`,
       passed: world2.rings.map(() => false)
     };
     return s;
   }
-  var stalled = (s) => s.airborne && s.alpha > stallAlpha(s.flaps) - 2 * DEG;
+  var stalled = (s) => s.airborne && s.alpha > stallAlpha(FLEET[s.plane], s.flaps) - 2 * DEG;
   var windVector = (i) => {
     const w = WINDS[i];
     return [-Math.sin(w.from * DEG) * w.speed, 0, -Math.cos(w.from * DEG) * w.speed];
@@ -118,6 +153,7 @@
   }
   function step(s, c, world2, dt) {
     if (s.crashed) return;
+    const craft = FLEET[s.plane];
     s.thr = clamp(s.thr + c.throttle * dt * 0.5, 0, 1);
     s.trim = clamp(s.trim + c.trim * 2 * DEG * dt, -3 * DEG, 14 * DEG);
     s.elevator = toward(s.elevator, c.pitch, (c.pitch ? 1.5 : 3) * dt);
@@ -128,17 +164,17 @@
     s.alpha = V > 1 ? Math.atan2(-normal, along) : 0;
     const beta = V > 1 ? Math.atan2(side, Math.abs(along)) : 0;
     const authority = Math.min(1.5, (V / 35) ** 2);
-    const qS = 0.5 * RHO * V * V * AIRCRAFT.wingArea;
+    const qS = 0.5 * RHO * V * V * craft.wingArea;
     const flow = unit(air);
     const liftDir = unit(add(s.up, flow, -dot(s.up, flow)));
-    let force = [0, -AIRCRAFT.mass * G, 0];
-    force = add(force, s.fwd, s.thr * AIRCRAFT.thrust(Math.max(0, along)));
-    force = add(force, liftDir, qS * liftCoefficient(s.alpha, s.flaps));
-    force = add(force, flow, -qS * (dragCoefficient(s.alpha, s.flaps) + AIRCRAFT.cdIdle * (1 - s.thr)));
+    let force = [0, -craft.mass * G, 0];
+    force = add(force, s.fwd, s.thr * craft.thrust(Math.max(0, along)));
+    force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps));
+    force = add(force, flow, -qS * (dragCoefficient(craft, s.alpha, s.flaps) + craft.cdIdle * (1 - s.thr)));
     if (s.airborne) force = add(force, s.right, -qS * 0.6 * beta);
     if (s.airborne) flyAttitude(s, c, beta, authority, dt);
     else rollAttitude(s, c, authority, dt);
-    s.vel = add(s.vel, force, dt / AIRCRAFT.mass);
+    s.vel = add(s.vel, force, dt / craft.mass);
     if (!s.airborne) applyGear(s, c, force, dt);
     s.x += s.vel[0] * dt;
     s.y += s.vel[1] * dt;
@@ -153,12 +189,13 @@
     collide(s, world2);
   }
   function flyAttitude(s, c, beta, authority, dt) {
-    let rollTarget = c.roll * 1.6 * Math.min(1, authority);
+    let rollTarget = c.roll * FLEET[s.plane].rollRate * Math.min(1, authority);
     if (!c.roll && Math.abs(s.roll) < 45 * DEG) rollTarget = -0.35 * s.roll;
     s.rollRate += (rollTarget - s.rollRate) * Math.min(1, 5 * dt);
-    const wanted = s.trim + s.elevator * (s.elevator > 0 ? 11 : 9) * DEG;
-    const stallDrop = Math.max(0, s.alpha - stallAlpha(s.flaps)) * 8;
-    s.pitchRate += (authority * 9 * (wanted - s.alpha) - 3 * s.pitchRate - stallDrop) * dt;
+    const craft = FLEET[s.plane];
+    const wanted = s.trim + s.elevator * (s.elevator > 0 ? craft.elevatorUp : craft.elevatorDown) * DEG;
+    const stallDrop = Math.max(0, s.alpha - stallAlpha(craft, s.flaps)) * 8;
+    s.pitchRate += (authority * craft.pitchStiffness * (wanted - s.alpha) - craft.pitchDamping * s.pitchRate - stallDrop) * dt;
     const yawRate = (3 * beta + c.rudder * 0.25) * Math.min(1, authority);
     let { fwd, right, up } = s;
     const p = s.rollRate * dt, q = s.pitchRate * dt, r = yawRate * dt;
@@ -183,7 +220,7 @@
   function applyGear(s, c, force, dt) {
     const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw);
     const load = Math.max(0, -force[1]);
-    const drag = (c.brake ? 0.35 : 0.03) * load * dt / AIRCRAFT.mass;
+    const drag = (c.brake ? 0.35 : 0.03) * load * dt / FLEET[s.plane].mass;
     const rolling = Math.max(0, s.vel[0] * hx + s.vel[2] * hz - drag);
     s.vel = [hx * rolling, Math.max(0, s.vel[1]), hz * rolling];
   }
@@ -193,7 +230,7 @@
     if (sink > 3) crash(s, `Crashed: touched down at ${sink.toFixed(1)} m/s sink`);
     else if (Math.abs(s.roll) > 12 * DEG) crash(s, "Crashed: wing hit the ground");
     else if (s.pitch < -3 * DEG) crash(s, "Crashed: landed on the nose wheel");
-    else if (speed > 45) crash(s, "Crashed: far too fast to land");
+    else if (speed > FLEET[s.plane].maxTouchdown) crash(s, "Crashed: far too fast to land");
     else {
       const grade = sink < 1 ? "Smooth" : sink < 2 ? "Good" : "Hard";
       s.msg = world2.onRunway(s.x, s.z) ? `${grade} landing (${sink.toFixed(1)} m/s). Space brakes` : `${grade} landing, off the runway`;
@@ -257,7 +294,7 @@
     };
     const left = W / 2 - radius * 2.4, right = W / 2 + radius * 2.4;
     dial(left, "km/h");
-    needle(left, Math.min(s.airspeed * 3.6, 300) / 330, radius * 0.85);
+    needle(left, Math.min(s.airspeed * 3.6, 450) / 480, radius * 0.85);
     dial(W / 2, "");
     g2.save();
     g2.beginPath();
@@ -309,7 +346,7 @@
 
   // src/plane.ts
   var mirror = (c, p) => [{ c, p }, { c, p: p.map(([r, u, f]) => [-r, u, f]) }];
-  var PARTS = [
+  var TRAINER2 = [
     ...mirror("#d9dee3", [[0.6, 0.5, 1.6], [0.6, -0.6, 1.6], [0.6, -0.6, -0.8], [0.6, 0.6, -0.8]]),
     // cabin sides
     ...mirror("#d9dee3", [[0.6, 0.6, -0.8], [0.6, -0.6, -0.8], [0.12, -0.1, -4.6], [0.12, 0.35, -4.6]]),
@@ -338,13 +375,22 @@
     { c: "#1c1c1c", p: [[0, -1.3, 2.35], [0, -2, 2.35], [0, -2, 1.85], [0, -1.3, 1.85]] }
     // nose wheel
   ];
+  var PAINT = { "#d9dee3": "#d62d20", "#eef1f4": "#e0a800", "#e8ecef": "#f2c200", "#f4f6f8": "#f2c200", "#c0392b": "#8f1d14" };
+  var AEROBATIC2 = TRAINER2.filter((part) => part.c !== "#555c63").map((part) => {
+    const wing = part.p.every(([, u]) => u >= 0.95 && u <= 1.1);
+    return {
+      c: PAINT[part.c] ?? part.c,
+      p: part.p.map(([r, u, f]) => wing ? [r * 0.75, u - 1.35, f] : [r, u, f])
+    };
+  }).concat(mirror("#555c63", [[0.5, -0.5, 0.6], [1.2, -1.5, 0.5], [1.2, -1.5, 0.2], [0.5, -0.5, 0.2]]));
+  var SHAPES = [TRAINER2, AEROBATIC2];
   function planeFaces(s) {
     const world2 = ([r, u, f]) => [
       s.x + s.right[0] * r + s.up[0] * u + s.fwd[0] * f,
       s.y + s.right[1] * r + s.up[1] * u + s.fwd[1] * f,
       s.z + s.right[2] * r + s.up[2] * u + s.fwd[2] * f
     ];
-    return PARTS.map((part) => ({ c: part.c, p: part.p.map(world2) }));
+    return SHAPES[s.plane].map((part) => ({ c: part.c, p: part.p.map(world2) }));
   }
 
   // src/render.ts
@@ -435,13 +481,17 @@
     g2.fillText(`AIRSPEED ${Math.round(s.airspeed * 3.6)} km/h   ALT ${Math.round(s.y - GEAR_HEIGHT)} m   CLIMB ${climb} m/s   HDG ${hdg}   RINGS ${rings}/${s.passed.length}`, 14, H - 62);
     const wind = WINDS[s.wind];
     const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : "calm";
-    g2.fillText(`THROTTLE ${Math.round(s.thr * 100)}%   FLAPS ${AIRCRAFT.flapDegrees[s.flaps]}   TRIM ${(s.trim * 180 / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
+    g2.fillText(`THROTTLE ${Math.round(s.thr * 100)}%   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   TRIM ${(s.trim * 180 / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
     g2.font = "14px monospace";
-    g2.fillText("W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  C camera  Space brake  R restart", 14, H - 14);
+    g2.fillText("W/S throttle  Arrows pitch/bank  A/D rudder  E/Q trim up/down  F/V flaps down/up  N wind  C camera  Space brake  R restart  1/2 plane", 14, H - 14);
     g2.textAlign = "right";
     g2.fillText(`${W}x${H}  ${perf2.fps.toFixed(0)} FPS  ${perf2.ms.toFixed(1)} ms`, W - 10, 22);
     g2.textAlign = "center";
     g2.fillText(s.msg, W / 2, 22);
+    g2.textAlign = "left";
+    g2.font = "14px monospace";
+    g2.fillText(FLEET[s.plane].name, 14, 54);
+    g2.textAlign = "center";
     if (!s.crashed && stalled(s)) {
       g2.fillStyle = "#f33";
       g2.font = "bold 28px monospace";
@@ -509,9 +559,11 @@
   var state = createState(world);
   var view = 0;
   var controls = createInput(window, (key) => {
-    if (key === "KeyR") state = createState(world, state.wind);
+    if (key === "KeyR") state = createState(world, state.wind, state.plane);
     if (key === "KeyC") view = (view + 1) % VIEWS.length;
-    if (key === "KeyF") state.flaps = Math.min(3, state.flaps + 1);
+    const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
+    if (pick >= 0) state = createState(world, state.wind, pick);
+    if (key === "KeyF") state.flaps = Math.min(FLEET[state.plane].flapDegrees.length - 1, state.flaps + 1);
     if (key === "KeyV") state.flaps = Math.max(0, state.flaps - 1);
     if (key === "KeyN") state.wind = (state.wind + 1) % WINDS.length;
   });

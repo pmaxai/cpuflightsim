@@ -22,6 +22,7 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU.
 | C | Camera: front, cockpit, chase |
 | Space | Brake |
 | R | Restart |
+| 1 / 2 | Trainer / aerobatic plane (restarts on the runway) |
 
 ## Flying it
 
@@ -31,6 +32,10 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU.
 - **Stall:** if STALL appears, let go of Down and add throttle.
 
 The top right shows canvas size, frames per second and the time the sim's own code takes per frame.
+
+## Renderer test
+
+`dist/render-test.html` (Docker: <http://localhost:8080/render-test.html>) measures a new software renderer on your machine. It runs by itself for about a minute, then shows a table to copy. Keep the window in front.
 
 ## Develop
 

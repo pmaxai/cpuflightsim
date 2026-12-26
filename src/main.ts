@@ -1,3 +1,4 @@
+import { FLEET } from './aircraft';
 import { camera, VIEWS } from './camera';
 import { drawCockpit } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
@@ -19,9 +20,11 @@ const world = createWorld();
 let state = createState(world);
 let view = 0;
 const controls = createInput(window, key => {
-  if (key === 'KeyR') state = createState(world, state.wind);
+  if (key === 'KeyR') state = createState(world, state.wind, state.plane);
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
-  if (key === 'KeyF') state.flaps = Math.min(3, state.flaps + 1);
+  const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
+  if (pick >= 0) state = createState(world, state.wind, pick);
+  if (key === 'KeyF') state.flaps = Math.min(FLEET[state.plane].flapDegrees.length - 1, state.flaps + 1);
   if (key === 'KeyV') state.flaps = Math.max(0, state.flaps - 1);
   if (key === 'KeyN') state.wind = (state.wind + 1) % WINDS.length;
 });

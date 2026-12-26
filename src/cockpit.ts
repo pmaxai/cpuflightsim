@@ -42,7 +42,7 @@ export function drawCockpit(g: CanvasRenderingContext2D, W: number, H: number, s
   const left = W / 2 - radius * 2.4, right = W / 2 + radius * 2.4;
 
   dial(left, 'km/h');
-  needle(left, Math.min(s.airspeed * 3.6, 300) / 330, radius * 0.85);
+  needle(left, Math.min(s.airspeed * 3.6, 450) / 480, radius * 0.85);
 
   dial(W / 2, '');
   g.save();

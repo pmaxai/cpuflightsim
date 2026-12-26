@@ -44,6 +44,15 @@ Measured on the target machine (2026-12-26, iteration 1, user report): 1280x727,
 
 Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figures, and `test/flight.test.ts` checks them. Not modelled: altitude effects on density and power, gusts, ground effect, spins.
 
+### Agreed order (2026-12-26)
+
+1. Aerobatic plane (done).
+2. Renderer prototype and measurement on the user's machine (`src/bench/`, plain TypeScript, Blob-URL workers). WebAssembly only if the numbers call for it.
+3. Bigger low-poly world (hills, light and shadow, haze, trees) on the new renderer, using a heightmap that real elevation data can replace later.
+4. Jet fighter and a small Boeing-style airliner (needs a longer runway). The user also accepts a blocky look if easier; low-poly was chosen.
+
+The full cockpit instrument set comes after these.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.
