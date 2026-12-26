@@ -8,7 +8,7 @@ import { createWorld } from '../src/world';
 
 const world = createWorld();
 function fly(s: State, seconds: number, pilot: Partial<Controls> = {}, destination = 1) {
-  for (let i = 0; i < Math.round(seconds / STEP); i++) step(s, autopilot(s, { ...neutral(), ...pilot }, destination, STEP), world, STEP);
+  for (let i = 0; i < Math.round(seconds / STEP); i++) step(s, autopilot(s, { ...neutral(), ...pilot }, AIRPORTS[destination], STEP, world), world, STEP);
 }
 
 test('every runway is on solid ground at its own height', () => {
@@ -16,7 +16,7 @@ test('every runway is on solid ground at its own height', () => {
     for (const offset of a.runways)
       for (let along = 0; along <= a.length; along += 50) {
         const [x, z] = place(a, along, offset);
-        assert.ok(onRunway(x, z));
+        assert.ok(onRunway(AIRPORTS, x, z));
         assert.ok(Math.abs(world.heightAt(x, z) - runwayHeight(a, along)) < 1.5, `${a.code} at ${along}: ${world.heightAt(x, z)}`);
       }
 });

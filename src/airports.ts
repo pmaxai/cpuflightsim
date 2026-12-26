@@ -7,6 +7,7 @@ export interface Airport {
   runways: number[];         // sideways offsets
   glide: number;             // approach angle, degrees
   start: { along: number; reverse: boolean };
+  also?: Airport[];          // further runways in other directions
 }
 
 export const AIRPORTS: Airport[] = [
@@ -26,9 +27,17 @@ export function place(a: Airport, along: number, across: number): [number, numbe
   return [a.x + along * s + across * c, a.z + along * c - across * s];
 }
 export const runwayHeight = (a: Airport, along: number) => a.elevation + a.slope * Math.max(0, Math.min(a.length, along));
-export function onRunway(x: number, z: number): boolean {
-  return AIRPORTS.some(a => {
+const withAll = (a: Airport): Airport[] => [a, ...(a.also ?? [])];
+export function onRunway(airports: Airport[], x: number, z: number): boolean {
+  return airports.flatMap(withAll).some(a => {
     const p = local(a, x, z);
     return p.along >= -0.5 && p.along <= a.length + 0.5 && a.runways.some(o => Math.abs(p.across - o) <= a.width / 2);
+  });
+}
+/** Is this spot so close to a runway that nothing should grow or be built there? */
+export function nearRunway(airports: Airport[], x: number, z: number): boolean {
+  return airports.flatMap(withAll).some(a => {
+    const p = local(a, x, z);
+    return p.along > -900 && p.along < a.length + 900 && p.across > -350 && p.across < a.runways[a.runways.length - 1] + 350;
   });
 }

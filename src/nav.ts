@@ -1,4 +1,4 @@
-import { AIRPORTS, local, place, runwayHeight, type Airport } from './airports';
+import { local, place, runwayHeight, type Airport } from './airports';
 import { GEAR_HEIGHT, type State } from './flight';
 
 const DEG = Math.PI / 180;
@@ -26,8 +26,8 @@ export function guidance(s: State, airport: Airport): Guidance {
 }
 
 /** Where the autopilot steers: 12 km out on the approach, then down the runway line. */
-export function steerTo(s: State, index: number): { heading: number; onFinal: boolean } {
-  const a = AIRPORTS[index], p = local(a, s.x, s.z);
+export function steerTo(s: State, a: Airport): { heading: number; onFinal: boolean } {
+  const p = local(a, s.x, s.z);
   if (p.along < 0 && p.along > -15000 && Math.abs(p.across) < 2500)
     return { heading: a.heading - Math.max(-0.6, Math.min(0.6, p.across / 1500)), onFinal: true };
   const [fx, fz] = place(a, -12000, 0);

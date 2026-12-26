@@ -1,10 +1,10 @@
-import { AIRPORTS } from './airports';
+import type { Airport } from './airports';
 import type { State } from './flight';
 import { guidance } from './nav';
 
 /** Destination line, autopilot line and the two landing needles. */
-export function drawNavigation(g: CanvasRenderingContext2D, W: number, H: number, s: State, destination: number): void {
-  const airport = AIRPORTS[destination], n = guidance(s, airport);
+export function drawNavigation(g: CanvasRenderingContext2D, W: number, H: number, s: State, airport: Airport): void {
+  const n = guidance(s, airport);
   g.font = '14px monospace';
   g.textAlign = 'left';
   g.fillStyle = '#ffb0ee';

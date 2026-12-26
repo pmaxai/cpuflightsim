@@ -1,4 +1,4 @@
-import { AIRPORTS, place } from './airports';
+import { place } from './airports';
 import type { State } from './flight';
 import { HALF, type World } from './world';
 
@@ -12,8 +12,10 @@ export function createMap(world: World) {
   const image = g.createImageData(PIXELS, PIXELS);
   for (let j = 0; j < PIXELS; j++)
     for (let i = 0; i < PIXELS; i++) {
-      const h = world.heightAt(((i + 0.5) / PIXELS) * 2 * HALF - HALF, HALF - ((j + 0.5) / PIXELS) * 2 * HALF);
-      const c = h < -0.5 ? [52, 110, 168] : h > 1500 ? [235, 238, 242] : h > 700 ? [128, 116, 100] : [70 + h / 8, 122 + h / 20, 62];
+      const x = ((i + 0.5) / PIXELS) * 2 * HALF - HALF, z = HALF - ((j + 0.5) / PIXELS) * 2 * HALF;
+      const h = world.heightAt(x, z);
+      const c = world.isWater(x, z) ? [52, 110, 168] : world.cover(x, z) === 'house' ? [160, 145, 135] : h > world.peaks.snow ? [235, 238, 242] : h > world.peaks.rock ? [128, 116, 100]
+        : world.cover(x, z) === 'tree' ? [52, 96, 52] : [70 + h / 8, 122 + h / 20, 62];
       image.data.set([c[0], c[1], c[2], 255], (j * PIXELS + i) * 4);
     }
   g.putImageData(image, 0, 0);
@@ -32,13 +34,13 @@ export function createMap(world: World) {
     ctx.beginPath();
     ctx.rect(left, top, side, side);
     ctx.clip();
-    ctx.fillStyle = '#346ea8';
+    ctx.fillStyle = world.outside.kind ? '#555a52' : '#346ea8';
     ctx.fillRect(left, top, side, side);
     const [x0, y0] = at(-HALF, HALF);
     ctx.drawImage(canvas, x0, y0, 2 * HALF * k, 2 * HALF * k);
 
     const [px, py] = at(s.x, s.z);
-    const goal = AIRPORTS[destination];
+    const goal = world.airports[destination];
     ctx.strokeStyle = '#ff4fd8';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -49,7 +51,18 @@ export function createMap(world: World) {
 
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'center';
-    AIRPORTS.forEach((a, n) => {
+    ctx.font = '11px monospace';
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#ffd';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 3;
+    for (const p of world.places) {
+      const [x, y] = at(p.x, p.z);
+      ctx.strokeText(p.name, x, y);
+      ctx.fillText(p.name, x, y);
+    }
+    ctx.font = 'bold 13px monospace';
+    world.airports.forEach((a, n) => {
       ctx.strokeStyle = '#000';
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -77,5 +90,11 @@ export function createMap(world: World) {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
     ctx.strokeRect(left, top, side, side);
+    if (world.credit) { // the licence of the terrain data asks for it
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#000';
+      ctx.fillText(world.credit, left + side - 4, top + side - 4);
+    }
   };
 }

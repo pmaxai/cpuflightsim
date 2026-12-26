@@ -1,5 +1,7 @@
+import type { Airport } from './airports';
 import { neutral, type Controls, type State } from './flight';
 import { steerTo } from './nav';
+import type { World } from './world';
 
 export interface Autopilot {
   mode: 'hold' | 'nav';
@@ -19,13 +21,22 @@ export function cycleAutopilot(s: State): void {
 }
 
 /** Turns the autopilot's targets into control inputs. The pilot's keys change the targets. */
-export function autopilot(s: State, pilot: Controls, destination: number, dt: number): Controls {
+export function autopilot(s: State, pilot: Controls, destination: Airport, dt: number, world: World): Controls {
   const ap = s.autopilot;
   if (!ap) return pilot;
   ap.altitude = Math.max(50, ap.altitude + pilot.pitch * 40 * dt);
   ap.speed = Math.max(25, ap.speed + pilot.throttle * 15 * dt);
   if (ap.mode === 'hold') ap.heading = wrap(ap.heading + pilot.roll * 15 * DEG * dt);
-  else ap.heading = steerTo(s, destination).heading;
+  else {
+    const steer = steerTo(s, destination);
+    ap.heading = steer.heading;
+    // on the way there, climb over whatever lies ahead
+    if (!steer.onFinal)
+      for (let d = 0; d <= 8000; d += 500) {
+        const ground = world.heightAt(s.x + Math.sin(s.yaw) * d, s.z + Math.cos(s.yaw) * d);
+        ap.altitude = Math.max(ap.altitude, ground + 300);
+      }
+  }
   ap.climbAngle = clamp((ap.altitude - s.y) * 0.0012, -5 * DEG, 8 * DEG);
   const bank = clamp(wrap(ap.heading - s.yaw) * 1.5, -25 * DEG, 25 * DEG);
   return {

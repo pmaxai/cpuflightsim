@@ -1,4 +1,4 @@
-import { AIRPORTS, local, onRunway, place, runwayHeight, type Airport } from './airports';
+import { AIRPORTS, local, nearRunway, onRunway, place, runwayHeight, type Airport } from './airports';
 
 export type Vec3 = [number, number, number]; // metres: x east, y up, z north
 /** A flat, convex polygon. `bias` lifts decals (runway, river) above the ground in the depth test. */
@@ -6,14 +6,29 @@ export interface Face { c: string; p: Vec3[]; bias?: number; shadow?: boolean } 
 export interface Box { x: number; z: number; w: number; h: number }
 export interface Ring { x: number; y: number; z: number }
 export interface World {
-  /** Ground height; the airport plain is 0, water is below 0. */
+  name: string;
+  airports: Airport[];
+  places: { name: string; x: number; z: number }[]; // towns, for the map
+  /** Ground height above sea level. */
   heightAt(x: number, z: number): number;
   terrain: Terrain | null;
   faces: Face[];          // buildings, runway and other fixed things
   boxes: Box[];
   rings: Ring[];
   onRunway(x: number, z: number): boolean;
+  isWater(x: number, z: number): boolean;
+  /** Colour of a ground cell (index into GROUND), from its place, height and slope. */
+  groundKind(i: number, j: number, height: number, slope: number): number;
+  /** What stands on the ground here: nothing, a tree or a house. */
+  cover(x: number, z: number): 'tree' | 'house' | null;
+  outside: { height: number; kind: number }; // beyond the edge of the map
+  peaks: { rock: number; snow: number };     // heights where the map turns grey and white
+  credit?: string;                           // whose data the map shows
 }
+
+export const GROUND = {
+  water: 0, field: 1, field2: 2, field3: 3, rock: 4, snow: 5, sand: 6, forest: 7, town: 8, town2: 9,
+};
 
 export const CELL = 75;        // metres between height samples
 export const SIZE = 2049;      // samples per side: about 154 km
@@ -79,10 +94,10 @@ function createTerrain(): Terrain {
   return { height };
 }
 
-function sample({ height }: Terrain, x: number, z: number): number {
+export function sample({ height }: Terrain, x: number, z: number, beyond = WATER): number {
   const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
   const i = Math.floor(fx), j = Math.floor(fz);
-  if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return WATER; // open sea all round
+  if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return beyond;
   const u = fx - i, v = fz - j, n = j * SIZE + i;
   const a = height[n], d = height[n + SIZE + 1];
   // the same two triangles per cell that are drawn
@@ -91,20 +106,12 @@ function sample({ height }: Terrain, x: number, z: number): number {
     : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;
 }
 
-/** The fictional world. A real-terrain world only has to return the same shape. */
-export function createWorld(): World {
-  const terrain = createTerrain();
+/** Collects the fixed things of a world: flat decals, runways and buildings. */
+export function createBuilder() {
   const faces: Face[] = [], boxes: Box[] = [];
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const quad = (x0: number, z0: number, x1: number, z1: number, c: string, bias: number) => {
-    // cut long strips into pieces so that the depth test stays accurate
-    for (let z = z0; z < z1; z += 200)
-      faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });
-  };
   /** A rectangle in an airport's own coordinates, following the runway's slope. */
   const paint = (a: Airport, from: number, to: number, left: number, right: number, c: string, bias: number) => {
-    for (let s = from; s < to; s += 100) {
+    for (let s = from; s < to; s += 100) { // in pieces, so that the depth test stays accurate
       const e = Math.min(to, s + 100);
       const at = (along: number, across: number): Vec3 => {
         const [x, z] = place(a, along, across);
@@ -123,6 +130,31 @@ export function createWorld(): World {
     faces.push({ c: colors[2], p: base.map(up) });
     boxes.push({ x, z, w, h: base0 + h });
   }
+  function runways(airports: Airport[]) {
+    for (const a of airports.flatMap(a => [a, ...(a.also ?? [])])) {
+      const half = a.width / 2;
+      for (const o of a.runways) {
+        paint(a, 0, a.length, o - half, o + half, '#46484b', 0.004);
+        for (let s = 40; s < a.length - 40; s += 80) paint(a, s, s + 40, o - 1.5, o + 1.5, '#eeeeee', 0.006);
+        for (const end of [8, a.length - 38])
+          for (let k = -3; k <= 3; k += 2) paint(a, end, end + 30, o + (k * a.width) / 9 - 1.5, o + (k * a.width) / 9 + 1.5, '#eeeeee', 0.006);
+      }
+    }
+  }
+  return { faces, boxes, box, runways };
+}
+
+/** The fictional world. A real-terrain world only has to return the same shape. */
+export function createWorld(): World {
+  const terrain = createTerrain();
+  const { faces, boxes, box, runways } = createBuilder();
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const quad = (x0: number, z0: number, x1: number, z1: number, c: string, bias: number) => {
+    // cut long strips into pieces so that the depth test stays accurate
+    for (let z = z0; z < z1; z += 200)
+      faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });
+  };
   const WALLS = [['#a9b2bc', '#8b95a0', '#d0d7de'], ['#c2a58c', '#a68b74', '#dcc6b2'], ['#8fa8bd', '#718aa0', '#bcd0e0']];
   const town = (cx: number, cz: number, spread: number, count: number, tallest: number) => {
     for (let i = 0; i < count; i++)
@@ -137,15 +169,7 @@ export function createWorld(): World {
     }
   quad(1500, -3500, 1800, 4800, '#346ea8', 0.003);
 
-  for (const a of AIRPORTS) {
-    const half = a.width / 2;
-    for (const o of a.runways) {
-      paint(a, 0, a.length, o - half, o + half, '#46484b', 0.004);
-      for (let s = 40; s < a.length - 40; s += 80) paint(a, s, s + 40, o - 1.5, o + 1.5, '#eeeeee', 0.006);
-      for (const end of [8, a.length - 38])
-        for (let k = -3; k <= 3; k += 2) paint(a, end, end + 30, o + (k * a.width) / 9 - 1.5, o + (k * a.width) / 9 + 1.5, '#eeeeee', 0.006);
-    }
-  }
+  runways(AIRPORTS);
 
   town(-800, 2350, 1000, 90, 100);
   box(90, 200, 12, 35, ['#d8d0c0', '#b8b0a0', '#c0392b']);
@@ -163,5 +187,15 @@ export function createWorld(): World {
   const rings = ([[0, 130, 2400], [600, 220, 3900], [2600, 320, 2000], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]] as Vec3[])
     .map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));
 
-  return { heightAt, terrain, faces, boxes, rings, onRunway };
+  return {
+    name: 'Fictional world', airports: AIRPORTS, places: [], heightAt, terrain, faces, boxes, rings,
+    onRunway: (x, z) => onRunway(AIRPORTS, x, z),
+    isWater: (x, z) => heightAt(x, z) < -0.5,
+    groundKind: (i, j, h) => h < -1 ? GROUND.water : h > 1500 ? GROUND.snow : h > 700 ? GROUND.rock : h < -0.01 ? GROUND.sand : 1 + Math.floor(hash(i >> 2, j >> 2) * 3),
+    cover(x, z) {
+      const y = heightAt(x, z), valley = x > -1400 && x < 250 && z > -600 && z < 3000, river = x > 1480 && x < 1820 && z > -3500 && z < 4800;
+      return y >= 0 && y < 1100 && !valley && !river && !nearRunway(AIRPORTS, x, z) ? 'tree' : null;
+    },
+    outside: { height: WATER, kind: GROUND.water }, peaks: { rock: 700, snow: 1500 },
+  };
 }

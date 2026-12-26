@@ -1,4 +1,4 @@
-import { AIRPORTS, place, runwayHeight } from './airports';
+import { place, runwayHeight } from './airports';
 import type { Autopilot } from './autopilot';
 import { airDensity, dragCoefficient, engineThrust, FLEET, G, liftCoefficient, RHO, speedOfSound, stallAlpha, stallSpeed, waveDrag } from './aircraft';
 import type { Vec3, World } from './world';
@@ -71,7 +71,7 @@ export function createState(world: World, wind = 0, plane = 0, home = 0): State 
     passed: world.rings.map(() => false),
     home, autopilot: null,
   };
-  const airport = AIRPORTS[home];
+  const airport = world.airports[home];
   [s.x, s.z] = place(airport, airport.start.along, 0);
   s.y = Math.max(world.heightAt(s.x, s.z), 0) + GEAR_HEIGHT;
   setAttitude(s, airport.heading + (airport.start.reverse ? Math.PI : 0), 0, 0);
@@ -140,7 +140,7 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   s.z += s.vel[2] * dt;
 
   const ground = world.heightAt(s.x, s.z), rest = ground + GEAR_HEIGHT;
-  const rough = !world.onRunway(s.x, s.z) && (ground < -0.5 || steepness(world, s.x, s.z) > 0.08);
+  const rough = !world.onRunway(s.x, s.z) && (world.isWater(s.x, s.z) && ground > s.y - GEAR_HEIGHT - 1 || steepness(world, s.x, s.z) > 0.08);
   if (!s.airborne) {
     // the wheels follow the ground until lift raises them clear of it
     const clear = before - restBefore + s.vel[1] * dt;

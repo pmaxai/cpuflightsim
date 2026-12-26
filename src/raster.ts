@@ -1,5 +1,4 @@
-import { AIRPORTS, local } from './airports';
-import { CELL, hash, HALF, SIZE, WATER, type Face, type World } from './world';
+import { CELL, hash, HALF, SIZE, type Face, type World } from './world';
 
 export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number }
 
@@ -8,7 +7,9 @@ const NEAR = 1;
 const CHUNK = 16; // cells per side
 const CHUNKS = (SIZE - 1) / CHUNK;
 const SUN = [-0.5, 0.75, -0.43];
-const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128]];
+const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128], [46, 96, 50], [150, 138, 128], [128, 112, 108]];
+const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208]];
+const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
 interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean }
 interface Chunk { x: number; z: number; low: number; high: number; trees: number[] | null }
@@ -25,12 +26,6 @@ function lit(face: Face): Flat {
   const light = 0.62 + 0.45 * Math.abs((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l);
   return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow };
 }
-
-const nearAirport = (x: number, z: number) =>
-  AIRPORTS.some(a => {
-    const p = local(a, x, z);
-    return p.along > -900 && p.along < a.length + 900 && p.across > -350 && p.across < 700;
-  });
 
 /** Everything about the fixed world that only needs working out once. */
 export function createRenderer(world: World) {
@@ -56,21 +51,22 @@ export function createRenderer(world: World) {
       for (let t = 0; t < 2; t++) {
         const n = j * SIZE + i, a = height[n], b = height[n + 1], c = height[n + SIZE], d = height[n + SIZE + 1];
         const dx = t ? d - c : b - a, dz = t ? c - a : d - b, h = (a + d) / 2;
+        const slope = Math.hypot(dx, dz) / CELL;
         const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + CELL * SUN[1] - dz * SUN[2]) / Math.hypot(dx, CELL, dz));
-        const kind = h < -1 ? 0 : h > 1500 ? 5 : h > 700 ? 4 : h < -0.01 ? 6 : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);
+        const kind = world.groundKind(i, j, h, slope);
         const k = (j * (SIZE - 1) + i) * 6 + t * 3, speckle = 0.94 + hash(i * 2 + t, j) * 0.12;
         for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);
       }
 
-  function trees(chunk: Chunk): number[] {
+  /** Trees and houses of one chunk: x, y, z, height, and 0 for a tree or 1 for a house. */
+  function objects(chunk: Chunk): number[] {
     if (chunk.trees) return chunk.trees;
     const out: number[] = [];
-    for (let n = 0; n < 45; n++) {
+    for (let n = 0; n < 200; n++) {
       const x = chunk.x + hash(chunk.x + n, chunk.z) * CHUNK * CELL, z = chunk.z + hash(chunk.x, chunk.z + n) * CHUNK * CELL;
-      const y = world.heightAt(x, z);
-      const airport = (x > -1400 && x < 250 && z > -600 && z < 3000) || nearAirport(x, z), river = x > 1480 && x < 1820 && z > -3500 && z < 4800;
-      if (y >= 0 && y < 1100 && !airport && !river)
-        out.push(x, y, z, 9 + hash(n, chunk.x) * 9);
+      const what = world.cover(x, z);
+      if (what === 'house') out.push(x, world.heightAt(x, z), z, 6 + hash(n, chunk.x) * 10, 1);
+      else if (what === 'tree' && n < 45) out.push(x, world.heightAt(x, z), z, 9 + hash(n, chunk.x) * 9, 0);
     }
     return (chunk.trees = out);
   }
@@ -218,7 +214,7 @@ export function createRenderer(world: World) {
           draw(colors[k + 3], colors[k + 4], colors[k + 5], 0);
         }
       // skirts hide the cracks between levels of detail
-      if (chunk.high > WATER + 1 && chunk.high - chunk.low > 1)
+      if (chunk.high - chunk.low > 1)
         for (let n = 0; n < CHUNK; n += step)
           for (const [ai, aj, bi, bj] of [[n, 0, n + step, 0], [n, CHUNK, n + step, CHUNK], [0, n, 0, n + step], [CHUNK, n, CHUNK, n + step]]) {
             const k = ((j0 + Math.min(aj, CHUNK - 1)) * (SIZE - 1) + i0 + Math.min(ai, CHUNK - 1)) * 6, drop = step * 12;
@@ -227,10 +223,23 @@ export function createRenderer(world: World) {
             draw(colors[k], colors[k + 1], colors[k + 2], 0);
           }
       if (slant < 3500) {
-        const list = trees(chunk);
-        for (let n = 0; n < list.length; n += 4) {
+        const list = objects(chunk);
+        for (let n = 0; n < list.length; n += 5) {
           const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;
-          if (hidden(x, y + h / 2, z, h)) continue;
+          if (hidden(x, y + h / 2, z, h * 2)) continue;
+          if (list[n + 4]) { // a house: four walls and a flat roof
+            const w = 11 + (n % 9), d = 8 + (n % 7), wall = WALLS[n % 4], roof = ROOFS[n % 3];
+            const corners = [[-w, -d], [w, -d], [w, d], [-w, d]];
+            for (let e = 0; e < 4; e++) {
+              const [ax, az] = corners[e], [bx, bz] = corners[(e + 1) % 4], shade = [0.85, 0.72, 1, 1.08][e];
+              count = 0; vertex(x + ax, y - 2, z + az); vertex(x + bx, y - 2, z + bz); vertex(x + bx, y + h, z + bz); vertex(x + ax, y + h, z + az);
+              draw(wall[0] * shade, wall[1] * shade, wall[2] * shade, 0.0005);
+            }
+            count = 0;
+            for (const [ax, az] of corners) vertex(x + ax, y + h, z + az);
+            draw(roof[0], roof[1], roof[2], 0.0006);
+            continue;
+          }
           for (const [ax, az, bx, bz, shade] of [[-r, -r, r, -r, 0.8], [r, -r, r, r, 0.7], [r, r, -r, r, 0.95], [-r, r, -r, -r, 1.1]]) {
             count = 0; vertex(x + ax, y, z + az); vertex(x + bx, y, z + bz); vertex(x, y + h, z);
             draw(46 * shade, 102 * shade, 48 * shade, 0.0005);
@@ -239,16 +248,17 @@ export function createRenderer(world: World) {
       }
     }
 
-    // open sea beyond the edge of the map
+    // flat land or sea beyond the edge of the map
+    const edge = world.outside.height, beyond = LAND[world.outside.kind];
     const reach = Math.ceil(view.distance / span);
     for (let cj = Math.floor((pz + HALF) / span) - reach; cj <= Math.floor((pz + HALF) / span) + reach; cj++)
       for (let ci = Math.floor((px + HALF) / span) - reach; ci <= Math.floor((px + HALF) / span) + reach; ci++) {
         if (ci >= 0 && cj >= 0 && ci < CHUNKS && cj < CHUNKS) continue;
         const x = ci * span - HALF, z = cj * span - HALF;
-        if (hidden(x + span / 2, WATER, z + span / 2, span * 0.71)) continue;
+        if (hidden(x + span / 2, edge, z + span / 2, span * 0.71)) continue;
         count = 0;
-        vertex(x, WATER, z); vertex(x + span, WATER, z); vertex(x + span, WATER, z + span); vertex(x, WATER, z + span);
-        draw(LAND[0][0], LAND[0][1], LAND[0][2], 0);
+        vertex(x, edge, z); vertex(x + span, edge, z); vertex(x + span, edge, z + span); vertex(x, edge, z + span);
+        draw(beyond[0], beyond[1], beyond[2], 0);
       }
 
     for (const f of fixed) if (Math.hypot(f.p[0][0] - px, f.p[0][2] - pz) < view.distance) polygon(f);

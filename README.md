@@ -1,6 +1,8 @@
 # CPU Flight Sim
 
-A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A software renderer draws hills, water, trees, a city and an airport across several CPU threads.
+A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A software renderer draws the landscape across several CPU threads.
+
+You fly over **Vienna and the eastern Alps** (about 154 x 154 km, real terrain), or over a fictional world (key 0).
 
 ## Play
 
@@ -24,7 +26,8 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 | H | Flight assist for the two propeller planes (on by default) |
 | Space | Brakes; on the jets also airbrake and spoilers, in the air and on the ground |
 | R | Restart |
-| 7 / 8 / 9 | Start at Valley Field, Coast International, Mountain Strip |
+| 7 / 8 / 9 | Start at Vöslau (LOAV), Vienna Schwechat (LOWW), Mariazell (LOGM) |
+| 0 | Other world: Vienna or fictional (there 7 / 8 / 9 are Valley Field, Coast International, Mountain Strip) |
 | P | Next destination |
 | M | Map: corner, whole world, off |
 | Z | Autopilot (in the air): off, hold, navigate |
@@ -48,6 +51,15 @@ With assist on (and always in the jets), letting go of the arrows holds your fli
 - **Unassisted (H):** trim the nose down with Q or up with E to set your speed. If STALL appears, let go of Down and add throttle.
 
 The top right shows thread count, view distance, canvas size, frames per second and the time the sim's own code takes per frame.
+
+## Real terrain
+
+`data/vienna.bin` (75 m grid) is built by [`tools/make_terrain.py`](tools/make_terrain.py), which lists the inputs.
+
+- Heights: Sonny's LiDAR Digital Terrain Models of Europe, <https://sonny.4lima.de>, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: resampled to 75 m, water and airport areas levelled.
+- Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain.
+
+Buildings, woods and fields are generated, apart from a few Vienna and Bratislava landmarks drawn as simple blocks. Smaller rivers and lakes and all roads are missing. Not for real navigation.
 
 ## Develop
 

@@ -59,6 +59,8 @@ Handling and models (2026-12-26): assist (flight-path hold) is on by default for
 
 Airports and navigation (2026-12-26): three fictional airports in `src/airports.ts` on a 154 km map, moving map, destination, ILS-style needles and a hold/NAV autopilot. The user chose fictional first; real places later.
 
+Real places (2026-12-26): the default world is now Vienna and the eastern Alps (`src/vienna.ts`, `data/vienna.bin`, built by `tools/make_terrain.py`; heights from Sonny's LiDAR DTM, CC BY 4.0, rivers, lakes and towns from Natural Earth). Airports LOAV, LOWW, LOGM. The fictional world stays (key 0). Credit must stay visible in the game and the README.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.
