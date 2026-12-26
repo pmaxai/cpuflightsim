@@ -1,0 +1,7 @@
+services:
+  flightsim:
+    image: ghcr.io/pmaxai/cpuflightsim:latest
+    pull_policy: always
+    ports:
+      - "127.0.0.1:8080:80"
+    restart: unless-stopped

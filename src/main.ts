@@ -1,0 +1,43 @@
+import { createState, step, STEP } from './flight';
+import { createInput } from './input';
+import { render } from './render';
+import { drawHud, type Perf } from './ui';
+import { createWorld } from './world';
+
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const g = canvas.getContext('2d', { alpha: false })!;
+const resize = () => {
+  canvas.width = Math.min(innerWidth, 1280);
+  canvas.height = Math.round((canvas.width * innerHeight) / innerWidth);
+};
+addEventListener('resize', resize);
+resize();
+
+const world = createWorld();
+let state = createState(world);
+const controls = createInput(window, () => { state = createState(world); });
+
+const perf: Perf = { fps: 0, ms: 0 };
+let last = 0, pending = 0, frames = 0, busy = 0, since = 0;
+
+function frame(now: number) {
+  const start = performance.now();
+  if (!last) last = since = now;
+  pending += Math.min(0.1, (now - last) / 1000);
+  last = now;
+  const c = controls();
+  for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
+  render(g, canvas.width, canvas.height, world, state);
+  drawHud(g, canvas.width, canvas.height, state, perf);
+
+  frames++;
+  busy += performance.now() - start;
+  if (now - since >= 500) {
+    perf.fps = (frames * 1000) / (now - since);
+    perf.ms = busy / frames;
+    frames = busy = 0;
+    since = now;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

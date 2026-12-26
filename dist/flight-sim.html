@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CPU Flight Sim</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+(() => {
+  // src/flight.ts
+  var GEAR_HEIGHT = 2;
+  var STALL_SPEED = 32;
+  var STEP = 1 / 120;
+  var createState = (world2) => ({
+    x: 0,
+    y: GEAR_HEIGHT,
+    z: 0,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    v: 0,
+    thr: 0,
+    airborne: false,
+    crashed: false,
+    msg: "Hold W for throttle, then press Down arrow to lift off",
+    passed: world2.rings.map(() => false)
+  });
+  var onGround = (s) => !s.airborne;
+  var stalled = (s) => !onGround(s) && s.v < STALL_SPEED;
+  var clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  function crash(s, why) {
+    s.crashed = true;
+    s.msg = `${why}. Press R to restart`;
+  }
+  function step(s, c, world2, dt) {
+    if (s.crashed) return;
+    s.thr = clamp(s.thr + c.throttle * dt * 0.5, 0, 1);
+    const ground = onGround(s), authority = Math.min(1, s.v / 40);
+    s.pitch = clamp(s.pitch + c.pitch * 0.6 * authority * dt, -1.2, 1.2);
+    if (ground) {
+      s.roll = 0;
+      s.yaw += clamp(c.roll + c.rudder, -2, 2) * 0.4 * Math.min(1, s.v / 10) * dt;
+      s.pitch = clamp(s.pitch, 0, 0.25);
+    } else {
+      s.roll = clamp(s.roll + c.roll * 1.4 * authority * dt, -1.3, 1.3);
+      if (!c.roll) s.roll *= Math.exp(-0.6 * dt);
+      if (!c.pitch) s.pitch *= Math.exp(-0.25 * dt);
+      s.yaw += (9.81 * Math.tan(s.roll) / Math.max(s.v, 30) + c.rudder * 0.25) * dt;
+    }
+    const brake = ground && c.brake ? 8 : 0;
+    const friction = ground && s.v > 0 ? 0.4 : 0;
+    s.v = Math.max(0, s.v + (s.thr * 9 - 9e-4 * s.v * s.v - 9.81 * Math.sin(s.pitch) - friction - brake) * dt);
+    if (stalled(s)) s.pitch -= 0.7 * dt;
+    const vy = s.v * Math.sin(s.pitch) - (ground ? 0 : Math.max(0, 35 - s.v) * 0.8);
+    const forward = s.v * Math.cos(s.pitch);
+    s.x += Math.sin(s.yaw) * forward * dt;
+    s.z += Math.cos(s.yaw) * forward * dt;
+    s.y += vy * dt;
+    if (s.y <= GEAR_HEIGHT) {
+      if (s.airborne) {
+        if (vy < -6 || Math.abs(s.roll) > 0.25 || s.pitch < -0.12 || s.v > 75) crash(s, "Crashed: too hard, too fast or not level");
+        else s.msg = world2.onRunway(s.x, s.z) ? "Nice landing! Space brakes" : "Landed off the runway";
+        s.pitch = Math.max(0, s.pitch);
+        s.airborne = false;
+      }
+      s.y = GEAR_HEIGHT;
+    } else if (!s.airborne && s.y > GEAR_HEIGHT + 0.01) {
+      s.airborne = true;
+      s.msg = "Airborne. Fly through the orange rings";
+    }
+    collide(s, world2);
+  }
+  function collide(s, world2) {
+    for (const b of world2.boxes)
+      if (Math.abs(s.x - b.x) < b.w && Math.abs(s.z - b.z) < b.w && s.y < b.h) crash(s, "Crashed into a building");
+    for (const m of world2.peaks) {
+      const d = Math.abs(s.x - m.x) + Math.abs(s.z - m.z);
+      if (d < m.w && s.y < m.h * (1 - d / m.w)) crash(s, "Crashed into a mountain");
+    }
+    world2.rings.forEach((r, i) => {
+      if (s.passed[i] || Math.hypot(s.x - r.x, s.y - r.y, s.z - r.z) >= 45) return;
+      s.passed[i] = true;
+      const n = s.passed.filter(Boolean).length;
+      s.msg = n === world2.rings.length ? "All rings! Now land on the runway" : `Ring ${n} of ${world2.rings.length}`;
+    });
+  }
+
+  // src/input.ts
+  function createInput(target, onRestart) {
+    const down = /* @__PURE__ */ new Set();
+    target.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      down.add(e.code);
+      if (e.code === "KeyR") onRestart();
+      if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+    });
+    target.addEventListener("keyup", (e) => down.delete(e.code));
+    target.addEventListener("blur", () => down.clear());
+    const axis = (plus, minus) => Number(down.has(plus)) - Number(down.has(minus));
+    return () => ({
+      throttle: axis("KeyW", "KeyS"),
+      pitch: axis("ArrowDown", "ArrowUp"),
+      roll: axis("ArrowRight", "ArrowLeft"),
+      rudder: axis("KeyD", "KeyA"),
+      brake: down.has("Space")
+    });
+  }
+
+  // src/render.ts
+  var NEAR = 1;
+  function render(g2, W, H, world2, s) {
+    const F = W * 0.7;
+    const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), cr = Math.cos(s.roll), sr = Math.sin(s.roll);
+    const cam = (q) => {
+      const x = q[0] - s.x, y = q[1] - s.y, z = q[2] - s.z;
+      const a = x * cy - z * sy, b = x * sy + z * cy, c = y * cp - b * sp, d = y * sp + b * cp;
+      return [a * cr - c * sr, a * sr + c * cr, d];
+    };
+    const sx = (v) => W / 2 + v[0] / v[2] * F;
+    const syy = (v) => H / 2 - v[1] / v[2] * F;
+    const clip = (v) => {
+      const out = [];
+      for (let i = 0; i < v.length; i++) {
+        const a = v[i], b = v[(i + 1) % v.length], ia = a[2] > NEAR, ib = b[2] > NEAR;
+        if (ia) out.push(a);
+        if (ia !== ib) {
+          const t = (NEAR - a[2]) / (b[2] - a[2]);
+          out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]);
+        }
+      }
+      return out;
+    };
+    const trace = (v) => {
+      g2.beginPath();
+      v.forEach((q, i) => i ? g2.lineTo(sx(q), syy(q)) : g2.moveTo(sx(q), syy(q)));
+      g2.closePath();
+    };
+    const poly = (v, color) => {
+      v = clip(v);
+      if (v.length < 3) return;
+      g2.fillStyle = color;
+      trace(v);
+      g2.fill();
+    };
+    g2.fillStyle = "#8cc4ee";
+    g2.fillRect(0, 0, W, H);
+    const R = 6e4;
+    poly([[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, z]) => cam([x + s.x, 0, z + s.z])), world2.ground);
+    for (const f of world2.flat) poly(f.p.map(cam), f.c);
+    world2.solid.map((f) => {
+      const v = f.p.map(cam);
+      return { v, c: f.c, d: v.reduce((sum, q) => sum + Math.hypot(q[0], q[1], q[2]), 0) / v.length };
+    }).sort((a, b) => b.d - a.d).forEach((f) => poly(f.v, f.c));
+    g2.strokeStyle = "#ff8c00";
+    g2.lineWidth = 4;
+    world2.rings.forEach((r, n) => {
+      if (s.passed[n]) return;
+      const pts = [];
+      for (let i = 0; i < 24; i++) {
+        const a = i / 24 * 6.283;
+        pts.push(cam([r.x + Math.cos(a) * 40, r.y + Math.sin(a) * 40, r.z]));
+      }
+      if (pts.every((q) => q[2] > NEAR)) {
+        trace(pts);
+        g2.stroke();
+      }
+    });
+  }
+
+  // src/ui.ts
+  function drawHud(g2, W, H, s, perf2) {
+    g2.strokeStyle = "#fff";
+    g2.lineWidth = 2;
+    g2.beginPath();
+    g2.moveTo(W / 2 - 30, H / 2);
+    g2.lineTo(W / 2 - 10, H / 2);
+    g2.moveTo(W / 2 + 10, H / 2);
+    g2.lineTo(W / 2 + 30, H / 2);
+    g2.stroke();
+    g2.fillStyle = "rgba(0,0,0,.65)";
+    g2.fillRect(0, H - 64, W, 64);
+    g2.fillRect(0, 0, W, 34);
+    g2.fillStyle = "#fff";
+    g2.font = "18px monospace";
+    g2.textAlign = "left";
+    const hdg = Math.round((s.yaw * 180 / Math.PI % 360 + 360) % 360) % 360;
+    const rings = s.passed.filter(Boolean).length;
+    g2.fillText(`SPEED ${Math.round(s.v * 3.6)} km/h   ALT ${Math.round(s.y - GEAR_HEIGHT)} m   HDG ${hdg}   THROTTLE ${Math.round(s.thr * 100)}%   RINGS ${rings}/${s.passed.length}`, 14, H - 38);
+    g2.font = "14px monospace";
+    g2.fillText("W/S throttle  Down/Up nose up/down  Left/Right bank  A/D rudder  Space brake  R restart", 14, H - 14);
+    g2.textAlign = "right";
+    g2.fillText(`${W}x${H}  ${perf2.fps.toFixed(0)} FPS  ${perf2.ms.toFixed(1)} ms`, W - 10, 22);
+    g2.textAlign = "center";
+    g2.fillText(s.msg, W / 2, 22);
+    if (!s.crashed && stalled(s)) {
+      g2.fillStyle = "#f33";
+      g2.font = "bold 28px monospace";
+      g2.fillText("STALL", W / 2, H / 2 - 60);
+    }
+  }
+
+  // src/world.ts
+  function createWorld() {
+    const flat = [], solid = [], boxes = [], peaks = [];
+    let seed = 7;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const quad = (x0, z0, x1, z1, c) => flat.push({ c, p: [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]] });
+    for (let i = 0; i < 260; i++) {
+      const x = (rnd() - 0.5) * 16e3, z = (rnd() - 0.5) * 16e3, s = 100 + rnd() * 350;
+      quad(x, z, x + s, z + s, ["#4f8a3c", "#7a9a45", "#a3924f", "#3f7436"][i % 4]);
+    }
+    quad(1500, -6e3, 1900, 6e3, "#2f6fa8");
+    quad(-30, -100, 30, 1300, "#444");
+    for (let z = -60; z < 1280; z += 80) quad(-1.5, z, 1.5, z + 40, "#eee");
+    function box(x, z, w, h, colors) {
+      const base = [[x - w, 0, z - w], [x + w, 0, z - w], [x + w, 0, z + w], [x - w, 0, z + w]];
+      const up = (p) => [p[0], h, p[2]];
+      base.forEach((p, i) => {
+        const q = base[(i + 1) % 4];
+        solid.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });
+      });
+      solid.push({ c: colors[2], p: base.map(up) });
+      boxes.push({ x, z, w, h });
+    }
+    for (let i = 0; i < 50; i++) {
+      const x = -900 + rnd() * 600, z = 1800 + rnd() * 900, w = 15 + rnd() * 20, h = 20 + rnd() * 100;
+      box(x, z, w, h, ["#9aa3ad", "#7d8791", "#c3cad1"]);
+    }
+    box(90, 200, 12, 35, ["#d8d0c0", "#b8b0a0", "#c0392b"]);
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * 6.283, r = 5500 + rnd() * 2500;
+      const x = Math.sin(a) * r, z = Math.cos(a) * r, w = 600 + rnd() * 700, h = 300 + rnd() * 600;
+      peaks.push({ x, z, w, h });
+      const b = [[x - w, 0, z], [x, 0, z - w], [x + w, 0, z], [x, 0, z + w]];
+      b.forEach((p, j) => solid.push({ c: ["#6b6355", "#7d7565", "#8c8473", "#5d5649"][j], p: [p, b[(j + 1) % 4], [x, h, z]] }));
+    }
+    const rings = [[0, 120, 2e3], [700, 220, 3200], [2500, 300, 1500], [2e3, 350, -1500], [0, 200, -2500], [0, 60, -700]].map(([x, y, z]) => ({ x, y, z }));
+    return {
+      ground: "#5c8f42",
+      flat,
+      solid,
+      boxes,
+      peaks,
+      rings,
+      onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 1300
+    };
+  }
+
+  // src/main.ts
+  var canvas = document.getElementById("c");
+  var g = canvas.getContext("2d", { alpha: false });
+  var resize = () => {
+    canvas.width = Math.min(innerWidth, 1280);
+    canvas.height = Math.round(canvas.width * innerHeight / innerWidth);
+  };
+  addEventListener("resize", resize);
+  resize();
+  var world = createWorld();
+  var state = createState(world);
+  var controls = createInput(window, () => {
+    state = createState(world);
+  });
+  var perf = { fps: 0, ms: 0 };
+  var last = 0;
+  var pending = 0;
+  var frames = 0;
+  var busy = 0;
+  var since = 0;
+  function frame(now) {
+    const start = performance.now();
+    if (!last) last = since = now;
+    pending += Math.min(0.1, (now - last) / 1e3);
+    last = now;
+    const c = controls();
+    for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
+    render(g, canvas.width, canvas.height, world, state);
+    drawHud(g, canvas.width, canvas.height, state, perf);
+    frames++;
+    busy += performance.now() - start;
+    if (now - since >= 500) {
+      perf.fps = frames * 1e3 / (now - since);
+      perf.ms = busy / frames;
+      frames = busy = 0;
+      since = now;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</html>

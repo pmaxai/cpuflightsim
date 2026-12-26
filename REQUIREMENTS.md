@@ -22,7 +22,7 @@ Grow `flight-sim.html` into a more realistic and better-looking flight sim, in s
 - `file://` limits: no module workers or `fetch` of local files, and no `SharedArrayBuffer` (needs HTTP headers). If workers are used, create them from inline Blob URLs and transfer buffers.
 - No third-party code or assets without a compatible licence, recorded in the repo.
 
-## 4. Baseline (version 0)
+## 4. Baseline (version 0; split into `src/` in iteration 1, built to `dist/flight-sim.html`)
 
 A single HTML file, Canvas 2D, no dependencies.
 
