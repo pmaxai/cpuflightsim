@@ -1,3 +1,5 @@
+import { AIRPORTS, place, runwayHeight } from './airports';
+import type { Autopilot } from './autopilot';
 import { dragCoefficient, FLEET, G, liftCoefficient, RHO, stallAlpha, stallSpeed } from './aircraft';
 import type { Vec3, World } from './world';
 
@@ -39,6 +41,8 @@ export interface State {
   airborne: boolean; crashed: boolean;
   msg: string;
   passed: boolean[];
+  home: number;                       // airport the flight started from
+  autopilot: Autopilot | null;
 }
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -57,14 +61,20 @@ export function setAttitude(s: State, yaw: number, pitch: number, roll: number):
   Object.assign(s, { yaw, pitch, roll });
 }
 
-export function createState(world: World, wind = 0, plane = 0): State {
+export function createState(world: World, wind = 0, plane = 0, home = 0): State {
   const s: State = {
     x: 0, y: GEAR_HEIGHT, z: 0, vel: [0, 0, 0], fwd: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0],
     yaw: 0, pitch: 0, roll: 0, rollRate: 0, pitchRate: 0, elevator: 0, trim: FLEET[plane].trim * DEG, plane, afterburner: false, assist: false, aileron: 0, rudder: 0, gear: 1,
     flaps: FLEET[plane].startFlaps, thr: 0, wind, airspeed: 0, alpha: 0, airborne: false, crashed: false,
     msg: `Hold W for full throttle. ${FLEET[plane].takeoffHint}`,
     passed: world.rings.map(() => false),
+    home, autopilot: null,
   };
+  const airport = AIRPORTS[home];
+  [s.x, s.z] = place(airport, airport.start.along, 0);
+  s.y = Math.max(world.heightAt(s.x, s.z), 0) + GEAR_HEIGHT;
+  setAttitude(s, airport.heading + (airport.start.reverse ? Math.PI : 0), 0, 0);
+  if (airport.length < 1000 && plane > 1) s.msg = `${airport.name} is far too short for this plane. Press 7 or 8 for a longer runway`;
   return s;
 }
 
@@ -117,25 +127,30 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   else rollAttitude(s, c, authority, dt);
 
   s.vel = add(s.vel, force, dt / craft.mass);
-  if (!s.airborne) applyGear(s, c, force, dt);
+  if (!s.airborne) applyGear(s, c, force, dt, world);
 
+  const before = s.y, restBefore = world.heightAt(s.x, s.z) + GEAR_HEIGHT;
   s.x += s.vel[0] * dt;
   s.y += s.vel[1] * dt;
   s.z += s.vel[2] * dt;
 
   const ground = world.heightAt(s.x, s.z), rest = ground + GEAR_HEIGHT;
-  if (!s.airborne && (ground < -0.5 || ground > 3)) {
-    crash(s, ground < 0 ? 'Rolled into the water' : 'Rolled into rough ground');
-  } else if (s.y <= rest) {
-    if (s.airborne) {
-      if (ground < -0.5) crash(s, 'Ditched in the water');
-      else if (ground > 3) crash(s, 'Crashed into a hillside');
-      else touchDown(s, world);
+  const rough = !world.onRunway(s.x, s.z) && (ground < -0.5 || steepness(world, s.x, s.z) > 0.08);
+  if (!s.airborne) {
+    // the wheels follow the ground until lift raises them clear of it
+    const clear = before - restBefore + s.vel[1] * dt;
+    s.y = rest + Math.max(0, clear);
+    if (rough) crash(s, ground < -0.5 ? 'Rolled into the water' : 'Rolled into rough ground');
+    else if (clear > 0.03) {
+      s.airborne = true;
+      s.vel[1] += (rest - restBefore) / dt;
+      s.msg = 'Airborne';
     }
+  } else if (s.y <= rest) {
+    if (ground < -0.5) crash(s, 'Ditched in the water');
+    else if (rough) crash(s, 'Crashed into a hillside');
+    else touchDown(s, world, (rest - restBefore) / dt);
     s.y = rest;
-  } else if (!s.airborne && s.y > rest + 0.05) {
-    s.airborne = true;
-    s.msg = 'Airborne. Fly through the orange rings';
   }
   collide(s, world);
 }
@@ -165,6 +180,7 @@ function flyAttitude(s: State, c: Controls, beta: number, authority: number, dt:
     if (!craft.fbw && bank > 0.5 && e <= 0) g -= Math.max(0, Math.asin(clamp(air[1] / V, -1, 1)) - craft.assist!.maxClimb * DEG) * 3;
     // climb-out: with power on near the ground, hands off means a gentle climb, not skimming the runway
     if (s.thr > 0.7 && clear < 80 && e === 0 && bank > 0.5) g += Math.max(0, 6 * DEG - Math.asin(clamp(air[1] / V, -1, 1))) * 2.5;
+    if (s.autopilot) g = level + clamp(((s.autopilot.climbAngle - Math.asin(clamp(air[1] / V, -1, 1))) * V) / (2 * G), -0.4, 0.6);
     const limit = stallAlpha(craft, s.flaps) - 3 * DEG;
     const base = craft.cl0 + craft.flapCl[s.flaps];
     wanted = clamp(((g * craft.mass * G) / Math.max(qS, 1) - base) / craft.clAlpha, -limit, limit);
@@ -209,16 +225,20 @@ function rollAttitude(s: State, c: Controls, authority: number, dt: number) {
   s.rollRate = s.pitchRate = 0;
 }
 
-function applyGear(s: State, c: Controls, force: Vec3, dt: number) {
+function applyGear(s: State, c: Controls, force: Vec3, dt: number, world: World) {
   const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw);
   const load = Math.max(0, -force[1]); // weight left on the wheels
   const drag = ((c.brake ? 0.35 : 0.03) * load * dt) / FLEET[s.plane].mass;
-  const rolling = Math.max(0, s.vel[0] * hx + s.vel[2] * hz - drag); // tyres do not slide sideways
+  // gravity pulls along a sloping runway
+  const slope = (world.heightAt(s.x + hx * 5, s.z + hz * 5) - world.heightAt(s.x - hx * 5, s.z - hz * 5)) / 10;
+  let rolling = Math.max(0, s.vel[0] * hx + s.vel[2] * hz - drag - G * slope * dt); // tyres do not slide sideways
+  if (s.thr < 0.05 && rolling < 0.5) rolling = 0; // parking brake
   s.vel = [hx * rolling, Math.max(0, s.vel[1]), hz * rolling];
 }
 
-function touchDown(s: State, world: World) {
-  const sink = -s.vel[1];
+function touchDown(s: State, world: World, groundRate: number) {
+  const sink = groundRate - s.vel[1];
+  s.autopilot = null;
   const speed = Math.hypot(s.vel[0], s.vel[2]);
   if (sink > 3) crash(s, `Crashed: touched down at ${sink.toFixed(1)} m/s sink`);
   else if (Math.abs(s.roll) > 12 * DEG) crash(s, 'Crashed: wing hit the ground');
@@ -232,6 +252,10 @@ function touchDown(s: State, world: World) {
   s.vel[1] = 0;
   setAttitude(s, s.yaw, Math.max(0, s.pitch), 0);
 }
+
+/** Rise of the ground per metre. */
+const steepness = (world: World, x: number, z: number) =>
+  Math.hypot(world.heightAt(x + 8, z) - world.heightAt(x - 8, z), world.heightAt(x, z + 8) - world.heightAt(x, z - 8)) / 16;
 
 function collide(s: State, world: World) {
   for (const b of world.boxes)

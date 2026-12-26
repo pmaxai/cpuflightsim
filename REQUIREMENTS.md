@@ -57,6 +57,8 @@ The full cockpit instrument set comes after these: it is the next open item. Fly
 
 Handling and models (2026-12-26): assist (flight-path hold) is on by default for the propeller planes and can be switched off for realistic flying; turns are auto-coordinated; the chase camera is smoothed and can orbit. Aircraft models are built in code in `src/plane.ts`; gear retraction is visual only.
 
+Airports and navigation (2026-12-26): three fictional airports in `src/airports.ts` on a 154 km map, moving map, destination, ILS-style needles and a hold/NAV autopilot. The user chose fictional first; real places later.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.

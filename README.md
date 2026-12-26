@@ -24,10 +24,20 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 | H | Flight assist for the two propeller planes (on by default) |
 | Space | Wheel brakes; airbrake in flight (jets) |
 | R | Restart |
+| 7 / 8 / 9 | Start at Valley Field, Coast International, Mountain Strip |
+| P | Next destination |
+| M | Map: corner, whole world, off |
+| Z | Autopilot (in the air): off, hold, navigate |
 | G | View distance: 12, 18, 7 km |
 | T | Rendering threads (4 is the default) |
 | 1 / 2 / 3 / 4 | Trainer, aerobatic, jet fighter, airliner (restarts on the runway) |
 | B | Afterburner (jet fighter) |
+
+## Navigating
+
+The top left shows the destination's distance, bearing (compare with HDG) and time to go. Within 30 km on the approach side, two needles appear: fly towards the pink diamonds to get onto the runway line (bottom) and the glide path (right).
+
+The autopilot holds height, heading and speed. While it is on, Up/Down, Left/Right and W/S change those targets (Down raises the height). In NAV mode it flies to a point 12 km out and lines up with the runway; you lower the height and land.
 
 ## Flying it
 

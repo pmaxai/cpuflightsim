@@ -213,9 +213,10 @@ test('aerobatic plane takes off quickly', () => {
 });
 
 test('hills and water are solid', () => {
-  for (const [ground, why] of [[200, /hillside/], [-4, /water/]] as const) {
-    const s = inAir(50, ground + 3, -0.2);
-    fly(s, 3, {}, { ...open, heightAt: () => ground });
+  for (const [heightAt, why] of [[(x: number) => 200 + x * 0.3, /hillside/], [() => -4, /water/]] as const) {
+    const s = inAir(50, 0, -0.2);
+    Object.assign(s, { x: 500, y: heightAt(500) + 3 });
+    fly(s, 3, {}, { ...open, heightAt, onRunway: () => false });
     assert.equal(s.crashed, true);
     assert.match(s.msg, why);
   }

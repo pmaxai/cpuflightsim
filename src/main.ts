@@ -1,4 +1,8 @@
 import { FLEET } from './aircraft';
+import { AIRPORTS } from './airports';
+import { autopilot, cycleAutopilot } from './autopilot';
+import { createMap } from './map';
+import { drawNavigation } from './navhud';
 import { createChase, eyeCamera, VIEWS } from './camera';
 import { drawCockpit } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
@@ -27,9 +31,24 @@ const DISTANCES = [12000, 18000, 7000];
 let threads = 0, distance = 0, assist = true;
 const chase = createChase();
 state.assist = assist;
+let home = 0, destination = 1, mapSize = 1;
+const drawMap = createMap(world);
+const restart = (plane: number) => ({ ...createState(world, state.wind, plane, home), assist });
 let pool = createPool(THREADS[0]);
 const controls = createInput(window, key => {
-  if (key === 'KeyR') state = { ...createState(world, state.wind, state.plane), assist };
+  if (key === 'KeyR') state = restart(state.plane);
+  const field = ['Digit7', 'Digit8', 'Digit9'].indexOf(key);
+  if (field >= 0) {
+    home = field;
+    if (destination === home) destination = (home + 1) % AIRPORTS.length;
+    state = restart(state.plane);
+  }
+  if (key === 'KeyP') destination = (destination + 1) % AIRPORTS.length;
+  if (key === 'KeyM') mapSize = (mapSize + 1) % 3;
+  if (key === 'KeyZ') {
+    cycleAutopilot(state);
+    if (state.autopilot) state.assist = assist = true; // the autopilot flies through the flight assist
+  }
   if (key === 'KeyG') distance = (distance + 1) % DISTANCES.length;
   if (key === 'KeyT') {
     threads = (threads + 1) % THREADS.length;
@@ -39,7 +58,7 @@ const controls = createInput(window, key => {
   if (key === 'KeyO') chase.orbit = chase.tilt = 0;
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
   const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
-  if (pick >= 0) state = { ...createState(world, state.wind, pick), assist };
+  if (pick >= 0) state = restart(pick);
   if (key === 'KeyB' && FLEET[state.plane].afterburner) state.afterburner = !state.afterburner;
   if (key === 'KeyF') state.flaps = Math.min(FLEET[state.plane].flapDegrees.length - 1, state.flaps + 1);
   if (key === 'KeyV') state.flaps = Math.max(0, state.flaps - 1);
@@ -57,7 +76,7 @@ async function frame(now: number) {
   const c = controls();
   chase.orbit += c.orbit! * 1.8 * dt;
   chase.tilt = Math.max(-0.5, Math.min(1.2, chase.tilt + c.tilt! * 1.2 * dt));
-  for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
+  for (; pending >= STEP; pending -= STEP) step(state, autopilot(state, c, destination, STEP), world, STEP);
 
   if (stale) { // the number of threads was changed
     pool.close();
@@ -73,9 +92,12 @@ async function frame(now: number) {
   if (mode === 'chase') moving.push(...craft);
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
   await pool.draw(g, W, H, { ...eye, distance: DISTANCES[distance] }, moving);
+  document.getElementById('loading')?.remove();
   if (mode === 'cockpit') drawCockpit(g, W, H, shown);
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km`;
   drawHud(g, W, H, shown, perf, mode);
+  drawNavigation(g, W, H, shown, destination);
+  drawMap(g, W, H, shown, destination, mapSize);
 
   frames++;
   busy += performance.now() - start;

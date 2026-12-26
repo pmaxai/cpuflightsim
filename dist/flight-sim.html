@@ -4,7 +4,9 @@
 <title>CPU Flight Sim</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}</style>
 <canvas id="c"></canvas>
+<div id="loading" style="position:fixed;left:0;right:0;top:45%;text-align:center;color:#fff;font:20px monospace">Building the world...</div>
 <script>
+requestAnimationFrame(() => setTimeout(() => {
 "use strict";
 (() => {
   // src/aircraft.ts
@@ -164,51 +166,28 @@
     return a.cd0 + a.flapCd[flaps] + induced + separated;
   }
 
-  // src/camera.ts
-  var VIEWS = ["front", "cockpit", "chase"];
-  var add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-  var dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  var unit = (a) => {
-    const l = Math.hypot(...a) || 1;
-    return [a[0] / l, a[1] / l, a[2] / l];
-  };
-  var cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  var square = (up, fwd) => unit(add(up, fwd, -dot(up, fwd)));
-  function createChase() {
-    let fwd = [0, 0, 1], up = [0, 1, 0], plane = -1, last2 = null;
-    return {
-      orbit: 0,
-      tilt: 0,
-      // radians, set by the player
-      camera(s, world2, dt) {
-        if (s !== last2 || s.plane !== plane) {
-          fwd = s.fwd;
-          up = [0, 1, 0];
-          plane = s.plane;
-          last2 = s;
-        }
-        fwd = unit(add(fwd, add(s.fwd, fwd, -1), Math.min(1, 7 * dt)));
-        up = square(up, fwd);
-        const level = square([0, 1, 0], fwd);
-        const upright = dot(up, level) > 0;
-        if (Math.abs(fwd[1]) < (upright ? 0.9 : 0.35)) {
-          const to = upright ? level : unit(add(level, cross(fwd, up), 1.5));
-          up = square(add(up, add(to, up, -1), Math.min(1, (upright ? 2 : 1) * dt)), fwd);
-        }
-        const distance2 = FLEET[s.plane].chase;
-        const side = cross(up, fwd);
-        let dir = add([fwd[0] * Math.cos(this.orbit), fwd[1] * Math.cos(this.orbit), fwd[2] * Math.cos(this.orbit)], side, Math.sin(this.orbit));
-        dir = unit(add([dir[0] * Math.cos(this.tilt), dir[1] * Math.cos(this.tilt), dir[2] * Math.cos(this.tilt)], up, -Math.sin(this.tilt)));
-        const centre = [s.x, s.y, s.z];
-        const pos = add(add(centre, dir, -distance2), up, distance2 * 0.22);
-        pos[1] = Math.max(pos[1], Math.max(0, world2.heightAt(pos[0], pos[2])) + 1.5);
-        const look = unit(add(add(centre, up, distance2 * 0.06), pos, -1));
-        const top = square(up, look), right = cross(top, look);
-        return { pos, yaw: Math.atan2(look[0], look[2]), pitch: Math.asin(Math.max(-1, Math.min(1, look[1]))), roll: Math.atan2(-right[1], top[1]) };
-      }
-    };
+  // src/airports.ts
+  var AIRPORTS = [
+    { code: "VAL", name: "Valley Field", x: 0, z: -100, heading: 0, length: 2300, width: 60, elevation: 0, slope: 0, runways: [0], glide: 3, start: { along: 100, reverse: false } },
+    { code: "INT", name: "Coast International", x: 38e3, z: -2e4, heading: Math.PI / 2, length: 3600, width: 60, elevation: 0, slope: 0, runways: [0, 500], glide: 3, start: { along: 60, reverse: false } },
+    // short and sloping: land uphill, take off downhill
+    { code: "MTN", name: "Mountain Strip", x: -32e3, z: 28e3, heading: 0, length: 700, width: 30, elevation: 900, slope: 0.04, runways: [0], glide: 3.5, start: { along: 680, reverse: true } }
+  ];
+  function local(a, x, z) {
+    const dx = x - a.x, dz = z - a.z, s = Math.sin(a.heading), c = Math.cos(a.heading);
+    return { along: dx * s + dz * c, across: dx * c - dz * s };
   }
-  var eyeCamera = (s) => ({ pos: [s.x, s.y, s.z], yaw: s.yaw, pitch: s.pitch, roll: s.roll });
+  function place(a, along, across) {
+    const s = Math.sin(a.heading), c = Math.cos(a.heading);
+    return [a.x + along * s + across * c, a.z + along * c - across * s];
+  }
+  var runwayHeight = (a, along) => a.elevation + a.slope * Math.max(0, Math.min(a.length, along));
+  function onRunway(x, z) {
+    return AIRPORTS.some((a) => {
+      const p = local(a, x, z);
+      return p.along >= -0.5 && p.along <= a.length + 0.5 && a.runways.some((o) => Math.abs(p.across - o) <= a.width / 2);
+    });
+  }
 
   // src/flight.ts
   var GEAR_HEIGHT = 2;
@@ -218,9 +197,10 @@
     { name: "light", from: 330, speed: 3 },
     { name: "moderate", from: 300, speed: 7 }
   ];
-  var dot2 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  var add2 = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-  var unit2 = (a) => {
+  var neutral = () => ({ throttle: 0, pitch: 0, roll: 0, rudder: 0, trim: 0, brake: false });
+  var dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  var unit = (a) => {
     const l = Math.hypot(...a) || 1;
     return [a[0] / l, a[1] / l, a[2] / l];
   };
@@ -231,11 +211,11 @@
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
     const right0 = [cy, 0, -sy], up0 = [-sy * sp, cp, -cy * sp];
     s.fwd = [sy * cp, sp, cy * cp];
-    s.right = add2([right0[0] * cr, right0[1] * cr, right0[2] * cr], up0, -sr);
-    s.up = add2([up0[0] * cr, up0[1] * cr, up0[2] * cr], right0, sr);
+    s.right = add([right0[0] * cr, right0[1] * cr, right0[2] * cr], up0, -sr);
+    s.up = add([up0[0] * cr, up0[1] * cr, up0[2] * cr], right0, sr);
     Object.assign(s, { yaw, pitch, roll });
   }
-  function createState(world2, wind = 0, plane = 0) {
+  function createState(world2, wind = 0, plane = 0, home2 = 0) {
     const s = {
       x: 0,
       y: GEAR_HEIGHT,
@@ -265,8 +245,15 @@
       airborne: false,
       crashed: false,
       msg: `Hold W for full throttle. ${FLEET[plane].takeoffHint}`,
-      passed: world2.rings.map(() => false)
+      passed: world2.rings.map(() => false),
+      home: home2,
+      autopilot: null
     };
+    const airport = AIRPORTS[home2];
+    [s.x, s.z] = place(airport, airport.start.along, 0);
+    s.y = Math.max(world2.heightAt(s.x, s.z), 0) + GEAR_HEIGHT;
+    setAttitude(s, airport.heading + (airport.start.reverse ? Math.PI : 0), 0, 0);
+    if (airport.length < 1e3 && plane > 1) s.msg = `${airport.name} is far too short for this plane. Press 7 or 8 for a longer runway`;
     return s;
   }
   var stalled = (s) => s.airborne && s.alpha > stallAlpha(FLEET[s.plane], s.flaps) - 2 * DEG;
@@ -289,41 +276,45 @@
     const clear = s.y - Math.max(0, world2.heightAt(s.x, s.z));
     const down = !s.airborne || clear < 25 || clear < 250 && s.vel[1] < -0.5 && s.airspeed < craft.refSpeed * 1.6;
     s.gear = toward(s.gear, down ? 1 : 0, dt / 2);
-    const air = add2(s.vel, windVector(s.wind), -1);
+    const air = add(s.vel, windVector(s.wind), -1);
     const V = Math.hypot(...air);
-    const along = dot2(air, s.fwd), side = dot2(air, s.right), normal = dot2(air, s.up);
+    const along = dot(air, s.fwd), side = dot(air, s.right), normal = dot(air, s.up);
     s.airspeed = V;
     s.alpha = V > 1 ? Math.atan2(-normal, along) : 0;
     const beta = V > 1 ? Math.atan2(side, Math.abs(along)) : 0;
     const authority = Math.min(1.5, (V / craft.refSpeed) ** 2);
     const qS = 0.5 * RHO * V * V * craft.wingArea;
-    const flow = unit2(air);
-    const liftDir = unit2(add2(s.up, flow, -dot2(s.up, flow)));
+    const flow = unit(air);
+    const liftDir = unit(add(s.up, flow, -dot(s.up, flow)));
     let force = [0, -craft.mass * G, 0];
-    force = add2(force, s.fwd, s.thr * craft.thrust(Math.max(0, along)) * (s.afterburner ? craft.afterburner ?? 1 : 1));
-    force = add2(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps));
-    force = add2(force, flow, -qS * (dragCoefficient(craft, s.alpha, s.flaps) + craft.cdIdle * (1 - s.thr) + (craft.dragRise ? craft.dragRise.amount * clamp((V - craft.dragRise.from) / 60, 0, 2) : 0) + (c.brake && s.airborne ? craft.airbrake ?? 0 : 0)));
-    if (s.airborne) force = add2(force, s.right, -qS * 0.6 * beta);
+    force = add(force, s.fwd, s.thr * craft.thrust(Math.max(0, along)) * (s.afterburner ? craft.afterburner ?? 1 : 1));
+    force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps));
+    force = add(force, flow, -qS * (dragCoefficient(craft, s.alpha, s.flaps) + craft.cdIdle * (1 - s.thr) + (craft.dragRise ? craft.dragRise.amount * clamp((V - craft.dragRise.from) / 60, 0, 2) : 0) + (c.brake && s.airborne ? craft.airbrake ?? 0 : 0)));
+    if (s.airborne) force = add(force, s.right, -qS * 0.6 * beta);
     if (s.airborne) flyAttitude(s, c, beta, authority, dt, air, qS, s.y - Math.max(0, world2.heightAt(s.x, s.z)));
     else rollAttitude(s, c, authority, dt);
-    s.vel = add2(s.vel, force, dt / craft.mass);
-    if (!s.airborne) applyGear(s, c, force, dt);
+    s.vel = add(s.vel, force, dt / craft.mass);
+    if (!s.airborne) applyGear(s, c, force, dt, world2);
+    const before = s.y, restBefore = world2.heightAt(s.x, s.z) + GEAR_HEIGHT;
     s.x += s.vel[0] * dt;
     s.y += s.vel[1] * dt;
     s.z += s.vel[2] * dt;
     const ground = world2.heightAt(s.x, s.z), rest = ground + GEAR_HEIGHT;
-    if (!s.airborne && (ground < -0.5 || ground > 3)) {
-      crash(s, ground < 0 ? "Rolled into the water" : "Rolled into rough ground");
-    } else if (s.y <= rest) {
-      if (s.airborne) {
-        if (ground < -0.5) crash(s, "Ditched in the water");
-        else if (ground > 3) crash(s, "Crashed into a hillside");
-        else touchDown(s, world2);
+    const rough = !world2.onRunway(s.x, s.z) && (ground < -0.5 || steepness(world2, s.x, s.z) > 0.08);
+    if (!s.airborne) {
+      const clear2 = before - restBefore + s.vel[1] * dt;
+      s.y = rest + Math.max(0, clear2);
+      if (rough) crash(s, ground < -0.5 ? "Rolled into the water" : "Rolled into rough ground");
+      else if (clear2 > 0.03) {
+        s.airborne = true;
+        s.vel[1] += (rest - restBefore) / dt;
+        s.msg = "Airborne";
       }
+    } else if (s.y <= rest) {
+      if (ground < -0.5) crash(s, "Ditched in the water");
+      else if (rough) crash(s, "Crashed into a hillside");
+      else touchDown(s, world2, (rest - restBefore) / dt);
       s.y = rest;
-    } else if (!s.airborne && s.y > rest + 0.05) {
-      s.airborne = true;
-      s.msg = "Airborne. Fly through the orange rings";
     }
     collide(s, world2);
   }
@@ -345,6 +336,7 @@
       if (bank > 0.5 && V < slow) g2 -= (slow - V) / slow * 4 * (1 - Math.max(0, e));
       if (!craft.fbw && bank > 0.5 && e <= 0) g2 -= Math.max(0, Math.asin(clamp(air[1] / V, -1, 1)) - craft.assist.maxClimb * DEG) * 3;
       if (s.thr > 0.7 && clear < 80 && e === 0 && bank > 0.5) g2 += Math.max(0, 6 * DEG - Math.asin(clamp(air[1] / V, -1, 1))) * 2.5;
+      if (s.autopilot) g2 = level + clamp((s.autopilot.climbAngle - Math.asin(clamp(air[1] / V, -1, 1))) * V / (2 * G), -0.4, 0.6);
       const limit = stallAlpha(craft, s.flaps) - 3 * DEG;
       const base = craft.cl0 + craft.flapCl[s.flaps];
       wanted = clamp((g2 * craft.mass * G / Math.max(qS, 1) - base) / craft.clAlpha, -limit, limit);
@@ -361,11 +353,11 @@
     const yawRate = turn + (3 * beta + s.rudder * 0.25) * Math.min(1, authority);
     let { fwd, right, up } = s;
     const p = s.rollRate * dt, q = s.pitchRate * dt, r = yawRate * dt;
-    [right, up] = [add2(right, up, -p), add2(up, right, p)];
-    [fwd, up] = [add2(fwd, up, q), add2(up, fwd, -q)];
-    [fwd, right] = [add2(fwd, right, r), add2(right, fwd, -r)];
-    s.fwd = unit2(fwd);
-    s.up = unit2(add2(up, s.fwd, -dot2(up, s.fwd)));
+    [right, up] = [add(right, up, -p), add(up, right, p)];
+    [fwd, up] = [add(fwd, up, q), add(up, fwd, -q)];
+    [fwd, right] = [add(fwd, right, r), add(right, fwd, -r)];
+    s.fwd = unit(fwd);
+    s.up = unit(add(up, s.fwd, -dot(up, s.fwd)));
     const [fx, fy, fz] = s.fwd, [ux, uy, uz] = s.up;
     s.right = [uy * fz - uz * fy, uz * fx - ux * fz, ux * fy - uy * fx];
     s.pitch = Math.asin(clamp(fy, -1, 1));
@@ -379,15 +371,18 @@
     setAttitude(s, yaw, pitch, 0);
     s.rollRate = s.pitchRate = 0;
   }
-  function applyGear(s, c, force, dt) {
+  function applyGear(s, c, force, dt, world2) {
     const hx = Math.sin(s.yaw), hz = Math.cos(s.yaw);
     const load = Math.max(0, -force[1]);
     const drag = (c.brake ? 0.35 : 0.03) * load * dt / FLEET[s.plane].mass;
-    const rolling = Math.max(0, s.vel[0] * hx + s.vel[2] * hz - drag);
+    const slope = (world2.heightAt(s.x + hx * 5, s.z + hz * 5) - world2.heightAt(s.x - hx * 5, s.z - hz * 5)) / 10;
+    let rolling = Math.max(0, s.vel[0] * hx + s.vel[2] * hz - drag - G * slope * dt);
+    if (s.thr < 0.05 && rolling < 0.5) rolling = 0;
     s.vel = [hx * rolling, Math.max(0, s.vel[1]), hz * rolling];
   }
-  function touchDown(s, world2) {
-    const sink = -s.vel[1];
+  function touchDown(s, world2, groundRate) {
+    const sink = groundRate - s.vel[1];
+    s.autopilot = null;
     const speed = Math.hypot(s.vel[0], s.vel[2]);
     if (sink > 3) crash(s, `Crashed: touched down at ${sink.toFixed(1)} m/s sink`);
     else if (Math.abs(s.roll) > 12 * DEG) crash(s, "Crashed: wing hit the ground");
@@ -401,6 +396,7 @@
     s.vel[1] = 0;
     setAttitude(s, s.yaw, Math.max(0, s.pitch), 0);
   }
+  var steepness = (world2, x, z) => Math.hypot(world2.heightAt(x + 8, z) - world2.heightAt(x - 8, z), world2.heightAt(x, z + 8) - world2.heightAt(x, z - 8)) / 16;
   function collide(s, world2) {
     for (const b of world2.boxes)
       if (Math.abs(s.x - b.x) < b.w && Math.abs(s.z - b.z) < b.w && s.y < b.h) crash(s, "Crashed into a building");
@@ -411,6 +407,337 @@
       s.msg = n === world2.rings.length ? "All rings! Now land on the runway" : `Ring ${n} of ${world2.rings.length}`;
     });
   }
+
+  // src/nav.ts
+  var DEG2 = Math.PI / 180;
+  var bearing = (dx, dz) => (Math.atan2(dx, dz) / DEG2 + 360) % 360;
+  function guidance(s, airport) {
+    const dx = airport.x - s.x, dz = airport.z - s.z, distance2 = Math.hypot(dx, dz);
+    const speed = Math.hypot(s.vel[0], s.vel[2]);
+    const p = local(airport, s.x, s.z);
+    const localizer = Math.atan2(-p.across, airport.length + 300 - p.along) / DEG2;
+    const out = 300 - p.along;
+    const above = s.y - GEAR_HEIGHT - runwayHeight(airport, 300);
+    const glideslope = airport.glide - Math.atan2(above, Math.max(out, 1)) / DEG2;
+    const inRange = p.along < 250 && out < 3e4 && Math.abs(localizer) < 20;
+    return { distance: distance2, bearing: bearing(dx, dz), seconds: speed > 10 ? distance2 / speed : null, ils: inRange ? { localizer, glideslope } : null };
+  }
+  function steerTo(s, index) {
+    const a = AIRPORTS[index], p = local(a, s.x, s.z);
+    if (p.along < 0 && p.along > -15e3 && Math.abs(p.across) < 2500)
+      return { heading: a.heading - Math.max(-0.6, Math.min(0.6, p.across / 1500)), onFinal: true };
+    const [fx, fz] = place(a, -12e3, 0);
+    return { heading: Math.atan2(fx - s.x, fz - s.z), onFinal: false };
+  }
+
+  // src/autopilot.ts
+  var DEG3 = Math.PI / 180;
+  var clamp2 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  var wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function cycleAutopilot(s) {
+    if (!s.autopilot) {
+      if (s.airborne && !s.crashed) s.autopilot = { mode: "hold", altitude: s.y, heading: s.yaw, speed: s.airspeed, climbAngle: 0 };
+    } else if (s.autopilot.mode === "hold") s.autopilot.mode = "nav";
+    else s.autopilot = null;
+  }
+  function autopilot(s, pilot, destination2, dt) {
+    const ap = s.autopilot;
+    if (!ap) return pilot;
+    ap.altitude = Math.max(50, ap.altitude + pilot.pitch * 40 * dt);
+    ap.speed = Math.max(25, ap.speed + pilot.throttle * 15 * dt);
+    if (ap.mode === "hold") ap.heading = wrap(ap.heading + pilot.roll * 15 * DEG3 * dt);
+    else ap.heading = steerTo(s, destination2).heading;
+    ap.climbAngle = clamp2((ap.altitude - s.y) * 12e-4, -5 * DEG3, 8 * DEG3);
+    const bank = clamp2(wrap(ap.heading - s.yaw) * 1.5, -25 * DEG3, 25 * DEG3);
+    return {
+      ...neutral(),
+      roll: clamp2((bank - s.roll) * 3, -1, 1),
+      throttle: clamp2((ap.speed - s.airspeed) * 0.15, -1, 1),
+      brake: pilot.brake
+    };
+  }
+
+  // src/world.ts
+  var CELL = 75;
+  var SIZE = 2049;
+  var HALF = (SIZE - 1) * CELL / 2;
+  var WATER = -4;
+  var hash = (x, z) => {
+    let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0;
+    h = Math.imul(h ^ h >>> 13, 1274126177);
+    return ((h ^ h >>> 16) >>> 0) / 4294967296;
+  };
+  var smooth = (t) => t * t * (3 - 2 * t);
+  function noise(x, z) {
+    const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);
+    const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;
+    const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;
+    return a + (b - a) * tz;
+  }
+  var ramp = (d, over) => smooth(Math.max(0, Math.min(1, d / over)));
+  function outside(a, x, z, from, to, halfWidth) {
+    const p = local(a, x, z);
+    return Math.hypot(Math.max(0, from - p.along, p.along - to), Math.max(0, Math.abs(p.across - a.runways[a.runways.length - 1] / 2) - halfWidth));
+  }
+  function groundHeight(x, z) {
+    const n = noise(x / 3600, z / 3600) * 0.65 + noise(x / 1140, z / 1140) * 0.25 + noise(x / 360, z / 360) * 0.1;
+    let h = n < 0.36 ? WATER : Math.max(0, n - 0.42) * 2100;
+    const [valley, coast, mountain] = AIRPORTS;
+    const massif = smooth(Math.max(0, 1 - Math.hypot(x - mountain.x, z - mountain.z) / 17e3));
+    if (massif > 0) h = Math.max(0, h) + massif * (500 + noise(x / 2300, z / 2300) * 1900);
+    for (const [a, from, to, half, blend] of [[valley, -3800, 6500, 2600, 3500], [coast, -18e3, 22e3, 1800, 4e3]]) {
+      const w = ramp(outside(a, x, z, from, to, half), blend);
+      if (h < 0) h = w > 0.5 ? h : 0;
+      else h *= w;
+    }
+    if (z < -27e3 + (noise(x / 6e3, 3) - 0.5) * 5e3) return WATER;
+    const p = local(mountain, x, z);
+    if (p.along < 0 && p.along > -16e3) {
+      const cap = mountain.elevation + Math.max(0, -p.along - 300) * 0.028;
+      const w = ramp(Math.abs(p.across) - 500, 1800);
+      h = Math.min(h, cap) * (1 - w) + h * w;
+    }
+    const pad = ramp(outside(mountain, x, z, -200, mountain.length + 150, 170), 900);
+    if (pad < 1) h = runwayHeight(mountain, p.along) * (1 - pad) + h * pad;
+    return h;
+  }
+  function createTerrain() {
+    const height = new Float32Array(SIZE * SIZE);
+    for (let j = 0; j < SIZE; j++)
+      for (let i = 0; i < SIZE; i++) height[j * SIZE + i] = groundHeight(i * CELL - HALF, j * CELL - HALF);
+    return { height };
+  }
+  function sample({ height }, x, z) {
+    const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
+    const i = Math.floor(fx), j = Math.floor(fz);
+    if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return WATER;
+    const u = fx - i, v = fz - j, n = j * SIZE + i;
+    const a = height[n], d = height[n + SIZE + 1];
+    return u > v ? a + (height[n + 1] - a) * u + (d - height[n + 1]) * v : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;
+  }
+  function createWorld() {
+    const terrain = createTerrain();
+    const faces = [], boxes = [];
+    let seed = 7;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const quad = (x0, z0, x1, z1, c, bias) => {
+      for (let z = z0; z < z1; z += 200)
+        faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });
+    };
+    const paint = (a, from, to, left, right, c, bias) => {
+      for (let s = from; s < to; s += 100) {
+        const e = Math.min(to, s + 100);
+        const at = (along, across) => {
+          const [x, z] = place(a, along, across);
+          return [x, runwayHeight(a, along), z];
+        };
+        faces.push({ c, bias, p: [at(s, left), at(s, right), at(e, right), at(e, left)] });
+      }
+    };
+    function box(x, z, w, h, colors, base0 = 0) {
+      const base = [[x - w, base0, z - w], [x + w, base0, z - w], [x + w, base0, z + w], [x - w, base0, z + w]];
+      const up = (p) => [p[0], base0 + h, p[2]];
+      base.forEach((p, i) => {
+        const q = base[(i + 1) % 4];
+        faces.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });
+      });
+      faces.push({ c: colors[2], p: base.map(up) });
+      boxes.push({ x, z, w, h: base0 + h });
+    }
+    const WALLS = [["#a9b2bc", "#8b95a0", "#d0d7de"], ["#c2a58c", "#a68b74", "#dcc6b2"], ["#8fa8bd", "#718aa0", "#bcd0e0"]];
+    const town = (cx, cz, spread, count, tallest) => {
+      for (let i = 0; i < count; i++)
+        box(cx + (rnd() - 0.5) * spread, cz + (rnd() - 0.5) * spread, 15 + rnd() * 20, 20 + rnd() * tallest, WALLS[i % 3]);
+    };
+    for (const [cx, cz] of [[400, 500], [4e4, -19e3]])
+      for (let i = 0; i < 260; i++) {
+        const x = cx + (rnd() - 0.5) * 6e3, z = cz + (rnd() - 0.5) * 8e3, s = 100 + rnd() * 300;
+        quad(x, z, x + s, z + s, ["#4f8a3c", "#8aa04a", "#b3a055", "#3f7436"][i % 4], 1e-3 + i % 40 * 2e-5);
+      }
+    quad(1500, -3500, 1800, 4800, "#346ea8", 3e-3);
+    for (const a of AIRPORTS) {
+      const half = a.width / 2;
+      for (const o of a.runways) {
+        paint(a, 0, a.length, o - half, o + half, "#46484b", 4e-3);
+        for (let s = 40; s < a.length - 40; s += 80) paint(a, s, s + 40, o - 1.5, o + 1.5, "#eeeeee", 6e-3);
+        for (const end of [8, a.length - 38])
+          for (let k = -3; k <= 3; k += 2) paint(a, end, end + 30, o + k * a.width / 9 - 1.5, o + k * a.width / 9 + 1.5, "#eeeeee", 6e-3);
+      }
+    }
+    town(-800, 2350, 1e3, 90, 100);
+    box(90, 200, 12, 35, ["#d8d0c0", "#b8b0a0", "#c0392b"]);
+    for (let i = 0; i < 4; i++) box(110, 420 + i * 90, 30, 14, ["#b7bcc2", "#959aa0", "#5d6d7e"]);
+    for (let i = 0; i < 6; i++) box(39e3 + i * 170, -19780, 70, 22, ["#c9d1d9", "#a9b2bc", "#56687a"]);
+    box(40200, -19700, 14, 80, ["#e0ddd2", "#c4c0b4", "#c0392b"]);
+    town(42e3, -15500, 2600, 160, 160);
+    const mountain = AIRPORTS[2];
+    box(mountain.x + 60, mountain.z + 640, 9, 8, ["#8d5a3b", "#6f452d", "#4a2f20"], runwayHeight(mountain, 640));
+    const heightAt = (x, z) => sample(terrain, x, z);
+    const rings = [[0, 130, 2400], [600, 220, 3900], [2600, 320, 2e3], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]].map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));
+    return { heightAt, terrain, faces, boxes, rings, onRunway };
+  }
+
+  // src/map.ts
+  var PIXELS = 512;
+  function createMap(world2) {
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = canvas2.height = PIXELS;
+    const g2 = canvas2.getContext("2d");
+    const image = g2.createImageData(PIXELS, PIXELS);
+    for (let j = 0; j < PIXELS; j++)
+      for (let i = 0; i < PIXELS; i++) {
+        const h = world2.heightAt((i + 0.5) / PIXELS * 2 * HALF - HALF, HALF - (j + 0.5) / PIXELS * 2 * HALF);
+        const c = h < -0.5 ? [52, 110, 168] : h > 1500 ? [235, 238, 242] : h > 700 ? [128, 116, 100] : [70 + h / 8, 122 + h / 20, 62];
+        image.data.set([c[0], c[1], c[2], 255], (j * PIXELS + i) * 4);
+      }
+    g2.putImageData(image, 0, 0);
+    return function drawMap2(ctx, W, H, s, destination2, size) {
+      if (!size) return;
+      const side = size === 1 ? Math.min(230, H * 0.4) : Math.min(W, H) - 140;
+      const left = size === 1 ? W - side - 10 : (W - side) / 2, top = size === 1 ? 84 : 46;
+      const range = size === 1 ? 3e4 : 2 * HALF;
+      const cx = size === 1 ? s.x : 0, cz = size === 1 ? s.z : 0;
+      const k = side / range;
+      const at = (x, z) => [left + side / 2 + (x - cx) * k, top + side / 2 - (z - cz) * k];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, side, side);
+      ctx.clip();
+      ctx.fillStyle = "#346ea8";
+      ctx.fillRect(left, top, side, side);
+      const [x0, y0] = at(-HALF, HALF);
+      ctx.drawImage(canvas2, x0, y0, 2 * HALF * k, 2 * HALF * k);
+      const [px, py] = at(s.x, s.z);
+      const goal = AIRPORTS[destination2];
+      ctx.strokeStyle = "#ff4fd8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(...at(...place(goal, -12e3, 0)));
+      ctx.lineTo(...at(goal.x, goal.z));
+      ctx.stroke();
+      ctx.font = "bold 13px monospace";
+      ctx.textAlign = "center";
+      AIRPORTS.forEach((a, n) => {
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(...at(a.x, a.z));
+        ctx.lineTo(...at(...place(a, a.length, 0)));
+        ctx.stroke();
+        const [ax, ay] = at(...place(a, a.length / 2, 0));
+        ctx.fillStyle = n === destination2 ? "#ff4fd8" : "#fff";
+        ctx.strokeText(a.code, ax, ay - 8);
+        ctx.fillText(a.code, ax, ay - 8);
+      });
+      ctx.translate(px, py);
+      ctx.rotate(s.yaw);
+      ctx.fillStyle = "#ffe600";
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(7, 8);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-7, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(left, top, side, side);
+    };
+  }
+
+  // src/navhud.ts
+  function drawNavigation(g2, W, H, s, destination2) {
+    const airport = AIRPORTS[destination2], n = guidance(s, airport);
+    g2.font = "14px monospace";
+    g2.textAlign = "left";
+    g2.fillStyle = "#ffb0ee";
+    const eta = n.seconds && n.seconds < 36e3 ? `  ${Math.floor(n.seconds / 60)}:${String(Math.floor(n.seconds % 60)).padStart(2, "0")}` : "";
+    g2.fillText(`TO ${airport.code} ${airport.name}  ${(n.distance / 1e3).toFixed(1)} km  bearing ${String(Math.round(n.bearing) % 360).padStart(3, "0")}${eta}`, 14, 72);
+    const ap = s.autopilot;
+    if (ap) {
+      g2.fillStyle = "#7dff9b";
+      const heading = Math.round((ap.heading * 180 / Math.PI + 360) % 360) % 360;
+      g2.fillText(`AUTOPILOT ${ap.mode === "nav" ? "NAV" : "HOLD"}  ALT ${Math.round(ap.altitude - 2)} m  HDG ${heading}  SPEED ${Math.round(ap.speed * 3.6)} km/h`, 14, 90);
+    }
+    if (!n.ils) return;
+    const dots = (v, full) => Math.max(-1, Math.min(1, v / full));
+    const span = 90, y = H * 0.5 + 130, x = W * 0.5 + 190;
+    g2.strokeStyle = "#fff";
+    g2.lineWidth = 2;
+    g2.beginPath();
+    g2.moveTo(W / 2 - span, y);
+    g2.lineTo(W / 2 + span, y);
+    g2.moveTo(W / 2, y - 8);
+    g2.lineTo(W / 2, y + 8);
+    g2.moveTo(x, H / 2 - span);
+    g2.lineTo(x, H / 2 + span);
+    g2.moveTo(x - 8, H / 2);
+    g2.lineTo(x + 8, H / 2);
+    g2.stroke();
+    g2.fillStyle = "#ff4fd8";
+    const diamond = (px, py) => {
+      g2.beginPath();
+      g2.moveTo(px, py - 8);
+      g2.lineTo(px + 8, py);
+      g2.lineTo(px, py + 8);
+      g2.lineTo(px - 8, py);
+      g2.closePath();
+      g2.fill();
+    };
+    diamond(W / 2 + dots(n.ils.localizer, 5) * span, y);
+    diamond(x, H / 2 - dots(n.ils.glideslope, 1.4) * span);
+  }
+
+  // src/camera.ts
+  var VIEWS = ["front", "cockpit", "chase"];
+  var add2 = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  var dot2 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var unit2 = (a) => {
+    const l = Math.hypot(...a) || 1;
+    return [a[0] / l, a[1] / l, a[2] / l];
+  };
+  var cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  var square = (up, fwd) => unit2(add2(up, fwd, -dot2(up, fwd)));
+  function createChase() {
+    let fwd = [0, 0, 1], up = [0, 1, 0], plane = -1, last2 = null;
+    return {
+      orbit: 0,
+      tilt: 0,
+      // radians, set by the player
+      camera(s, world2, dt) {
+        if (s !== last2 || s.plane !== plane) {
+          fwd = s.fwd;
+          up = [0, 1, 0];
+          plane = s.plane;
+          last2 = s;
+        }
+        fwd = unit2(add2(fwd, add2(s.fwd, fwd, -1), Math.min(1, 7 * dt)));
+        up = square(up, fwd);
+        const level = square([0, 1, 0], fwd);
+        const upright = dot2(up, level) > 0;
+        if (Math.abs(fwd[1]) < (upright ? 0.9 : 0.35)) {
+          const to = upright ? level : unit2(add2(level, cross(fwd, up), 1.5));
+          up = square(add2(up, add2(to, up, -1), Math.min(1, (upright ? 2 : 1) * dt)), fwd);
+        }
+        const distance2 = FLEET[s.plane].chase;
+        const side = cross(up, fwd);
+        let dir = add2([fwd[0] * Math.cos(this.orbit), fwd[1] * Math.cos(this.orbit), fwd[2] * Math.cos(this.orbit)], side, Math.sin(this.orbit));
+        dir = unit2(add2([dir[0] * Math.cos(this.tilt), dir[1] * Math.cos(this.tilt), dir[2] * Math.cos(this.tilt)], up, -Math.sin(this.tilt)));
+        const centre = [s.x, s.y, s.z];
+        const pos = add2(add2(centre, dir, -distance2), up, distance2 * 0.22);
+        pos[1] = Math.max(pos[1], Math.max(0, world2.heightAt(pos[0], pos[2])) + 1.5);
+        const look = unit2(add2(add2(centre, up, distance2 * 0.06), pos, -1));
+        const top = square(up, look), right = cross(top, look);
+        return { pos, yaw: Math.atan2(look[0], look[2]), pitch: Math.asin(Math.max(-1, Math.min(1, look[1]))), roll: Math.atan2(-right[1], top[1]) };
+      }
+    };
+  }
+  var eyeCamera = (s) => ({ pos: [s.x, s.y, s.z], yaw: s.yaw, pitch: s.pitch, roll: s.roll });
 
   // src/cockpit.ts
   function drawCockpit(g2, W, H, s) {
@@ -506,7 +833,7 @@
 
   // src/renderer.ts
   function createPool(threads2) {
-    const url = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  // src/world.ts\n  var CELL = 60;\n  var SIZE = 1025;\n  var HALF = (SIZE - 1) * CELL / 2;\n  var WATER = -4;\n  var hash = (x, z) => {\n    let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0;\n    h = Math.imul(h ^ h >>> 13, 1274126177);\n    return ((h ^ h >>> 16) >>> 0) / 4294967296;\n  };\n  var smooth = (t) => t * t * (3 - 2 * t);\n  function noise(x, z) {\n    const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);\n    const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;\n    const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;\n    return a + (b - a) * tz;\n  }\n  function wildness(x, z) {\n    const d = Math.hypot(Math.max(0, Math.abs(x - 400) - 2600), Math.max(0, Math.abs(z - 500) - 3800));\n    return smooth(Math.min(1, d / 3500));\n  }\n  function createTerrain() {\n    const height = new Float32Array(SIZE * SIZE);\n    for (let j = 0; j < SIZE; j++)\n      for (let i = 0; i < SIZE; i++) {\n        const x = i * CELL - HALF, z = j * CELL - HALF;\n        const n = noise(i / 60, j / 60) * 0.65 + noise(i / 19, j / 19) * 0.25 + noise(i / 6, j / 6) * 0.1;\n        const hills = n < 0.36 ? WATER : Math.max(0, n - 0.42) * 2100;\n        const w = wildness(x, z);\n        height[j * SIZE + i] = hills < 0 ? w > 0.5 ? WATER : 0 : hills * w;\n      }\n    return { height };\n  }\n  function sample({ height }, x, z) {\n    const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;\n    const i = Math.floor(fx), j = Math.floor(fz);\n    if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return WATER;\n    const u = fx - i, v = fz - j, n = j * SIZE + i;\n    const a = height[n], d = height[n + SIZE + 1];\n    return u > v ? a + (height[n + 1] - a) * u + (d - height[n + 1]) * v : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;\n  }\n  function createWorld() {\n    const terrain = createTerrain();\n    const faces = [], boxes = [];\n    let seed = 7;\n    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;\n    const quad = (x0, z0, x1, z1, c, bias) => {\n      for (let z = z0; z < z1; z += 200)\n        faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });\n    };\n    for (let i = 0; i < 260; i++) {\n      const x = (rnd() - 0.5) * 6e3 + 400, z = (rnd() - 0.5) * 8e3 + 500, s = 100 + rnd() * 300;\n      quad(x, z, x + s, z + s, ["#4f8a3c", "#8aa04a", "#b3a055", "#3f7436"][i % 4], 1e-3 + i % 40 * 2e-5);\n    }\n    quad(1500, -3500, 1800, 4800, "#346ea8", 3e-3);\n    quad(-30, -100, 30, 3e3, "#46484b", 4e-3);\n    for (let z = -60; z < 2960; z += 80) quad(-1.5, z, 1.5, z + 40, "#eeeeee", 6e-3);\n    function box(x, z, w, h, colors) {\n      const base = [[x - w, 0, z - w], [x + w, 0, z - w], [x + w, 0, z + w], [x - w, 0, z + w]];\n      const up = (p) => [p[0], h, p[2]];\n      base.forEach((p, i) => {\n        const q = base[(i + 1) % 4];\n        faces.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });\n      });\n      faces.push({ c: colors[2], p: base.map(up) });\n      boxes.push({ x, z, w, h });\n    }\n    for (let i = 0; i < 90; i++) {\n      const x = -1300 + rnd() * 1e3, z = 1800 + rnd() * 1100, w = 15 + rnd() * 20, h = 20 + rnd() * 100;\n      box(x, z, w, h, [["#a9b2bc", "#8b95a0", "#d0d7de"], ["#c2a58c", "#a68b74", "#dcc6b2"], ["#8fa8bd", "#718aa0", "#bcd0e0"]][i % 3]);\n    }\n    box(90, 200, 12, 35, ["#d8d0c0", "#b8b0a0", "#c0392b"]);\n    for (let i = 0; i < 4; i++) box(110, 420 + i * 90, 30, 14, ["#b7bcc2", "#959aa0", "#5d6d7e"]);\n    const heightAt = (x, z) => sample(terrain, x, z);\n    const rings = [[0, 130, 2400], [600, 220, 3900], [2600, 320, 2e3], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]].map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));\n    return { heightAt, terrain, faces, boxes, rings, onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 3e3 };\n  }\n\n  // src/raster.ts\n  var SKY_TOP = [96, 156, 224];\n  var HAZE = [186, 214, 236];\n  var NEAR = 1;\n  var CHUNK = 16;\n  var CHUNKS = (SIZE - 1) / CHUNK;\n  var SUN = [-0.5, 0.75, -0.43];\n  var LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128]];\n  var parse = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));\n  function lit(face) {\n    const [a, b, c] = face.p;\n    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];\n    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;\n    if (ny < 0) {\n      nx = -nx;\n      ny = -ny;\n      nz = -nz;\n    }\n    const l = Math.hypot(nx, ny, nz) || 1;\n    const light = 0.62 + 0.45 * Math.abs((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l);\n    return { p: face.p, rgb: parse(face.c).map((v) => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow };\n  }\n  function createRenderer(world) {\n    const fixed = world.faces.map(lit);\n    const height = world.terrain.height;\n    const chunks = [];\n    for (let cj = 0; cj < CHUNKS; cj++)\n      for (let ci = 0; ci < CHUNKS; ci++) {\n        let low = Infinity, high = -Infinity;\n        for (let j = cj * CHUNK; j <= (cj + 1) * CHUNK; j++)\n          for (let i = ci * CHUNK; i <= (ci + 1) * CHUNK; i++) {\n            const h = height[j * SIZE + i];\n            low = Math.min(low, h);\n            high = Math.max(high, h);\n          }\n        chunks.push({ x: ci * CHUNK * CELL - HALF, z: cj * CHUNK * CELL - HALF, low, high, trees: null });\n      }\n    const colors = new Uint8Array((SIZE - 1) * (SIZE - 1) * 6);\n    for (let j = 0; j < SIZE - 1; j++)\n      for (let i = 0; i < SIZE - 1; i++)\n        for (let t = 0; t < 2; t++) {\n          const n = j * SIZE + i, a = height[n], b = height[n + 1], c = height[n + SIZE], d = height[n + SIZE + 1];\n          const dx = t ? d - c : b - a, dz = t ? c - a : d - b, h = (a + d) / 2;\n          const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + CELL * SUN[1] - dz * SUN[2]) / Math.hypot(dx, CELL, dz));\n          const kind = h < -1 ? 0 : h > 620 ? 5 : h > 380 ? 4 : h < -0.01 ? 6 : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);\n          const k = (j * (SIZE - 1) + i) * 6 + t * 3, speckle = 0.94 + hash(i * 2 + t, j) * 0.12;\n          for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);\n        }\n    function trees(chunk) {\n      if (chunk.trees) return chunk.trees;\n      const out = [];\n      for (let n = 0; n < 45; n++) {\n        const x = chunk.x + hash(chunk.x + n, chunk.z) * CHUNK * CELL, z = chunk.z + hash(chunk.x, chunk.z + n) * CHUNK * CELL;\n        const y = world.heightAt(x, z);\n        const airport = x > -1400 && x < 250 && z > -600 && z < 3e3, river = x > 1480 && x < 1820 && z > -3500 && z < 4800;\n        if (y >= 0 && y < 360 && !airport && !river && !(Math.abs(x) < 250 && z > -2e3 && z < 3500))\n          out.push(x, y, z, 9 + hash(n, chunk.x) * 9);\n      }\n      return chunk.trees = out;\n    }\n    return function renderBand(view, moving, W, H, y0, y1, pixels, depth2) {\n      if (y1 <= y0) return;\n      const F = W * 0.7;\n      const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cr = Math.cos(view.roll), sr = Math.sin(view.roll);\n      const [px, py, pz] = view.pos;\n      depth2.fill(0);\n      for (let y = y0; y < y1; y++) {\n        const v = (H / 2 - y) / F;\n        for (let x0 = 0; x0 < W; x0 += 32) {\n          const h = (x0 + 16 - W / 2) / F;\n          const up = (-h * sr + v * cr) * cp + sp;\n          const t = Math.max(0, Math.min(1, up / Math.hypot(1, h, v) * 2.2));\n          const r = HAZE[0] + (SKY_TOP[0] - HAZE[0]) * t, g = HAZE[1] + (SKY_TOP[1] - HAZE[1]) * t, b = HAZE[2] + (SKY_TOP[2] - HAZE[2]) * t;\n          const row = (y - y0) * W;\n          pixels.fill((4278190080 | b << 16 | g << 8 | r) >>> 0, row + x0, row + Math.min(W, x0 + 32));\n        }\n      }\n      const cx = new Float64Array(16), cyy = new Float64Array(16), cz = new Float64Array(16);\n      const sx = new Float64Array(20), syy = new Float64Array(20), sw = new Float64Array(20);\n      let count = 0;\n      const vertex = (x, y, z) => {\n        const dx = x - px, dy = y - py, dz = z - pz;\n        const a = dx * cy - dz * sy, b = dx * sy + dz * cy, c = dy * cp - b * sp, d = dy * sp + b * cp;\n        cx[count] = a * cr - c * sr;\n        cyy[count] = a * sr + c * cr;\n        cz[count] = d;\n        count++;\n      };\n      const fill = (i, j, k, rgba, shadow) => {\n        let ax = sx[i], ay = syy[i], aw = sw[i], bx = sx[j], by = syy[j], bw = sw[j], qx = sx[k], qy = syy[k], qw = sw[k];\n        let area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);\n        if (area === 0) return;\n        if (area < 0) {\n          let t = bx;\n          bx = qx;\n          qx = t;\n          t = by;\n          by = qy;\n          qy = t;\n          t = bw;\n          bw = qw;\n          qw = t;\n          area = -area;\n        }\n        const top = Math.max(y0, Math.ceil(Math.min(ay, by, qy) - 0.5)), bottom = Math.min(y1 - 1, Math.floor(Math.max(ay, by, qy) - 0.5));\n        if (top > bottom) return;\n        const left = Math.max(0, Math.ceil(Math.min(ax, bx, qx) - 0.5)), right = Math.min(W - 1, Math.floor(Math.max(ax, bx, qx) - 0.5));\n        if (left > right) return;\n        const dwx = ((bw - aw) * (qy - ay) - (qw - aw) * (by - ay)) / area;\n        const dwy = ((qw - aw) * (bx - ax) - (bw - aw) * (qx - ax)) / area;\n        for (let y = top; y <= bottom; y++) {\n          const row = y + 0.5;\n          let from = left, to = right;\n          let ex = bx - ax, ey = by - ay;\n          if (ey > 0) to = Math.min(to, Math.floor(ax + ex * (row - ay) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(ax + ex * (row - ay) / ey - 0.5));\n          else if (ex * (row - ay) < 0) continue;\n          ex = qx - bx;\n          ey = qy - by;\n          if (ey > 0) to = Math.min(to, Math.floor(bx + ex * (row - by) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(bx + ex * (row - by) / ey - 0.5));\n          else if (ex * (row - by) < 0) continue;\n          ex = ax - qx;\n          ey = ay - qy;\n          if (ey > 0) to = Math.min(to, Math.floor(qx + ex * (row - qy) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(qx + ex * (row - qy) / ey - 0.5));\n          else if (ex * (row - qy) < 0) continue;\n          let index = (y - y0) * W + from;\n          let w = aw + dwx * (from + 0.5 - ax) + dwy * (row - ay);\n          if (shadow) {\n            for (let x = from; x <= to; x++, index++, w += dwx)\n              if (w > depth2[index]) {\n                depth2[index] = w * 1.002;\n                pixels[index] = (4278190080 | (pixels[index] >>> 1 & 8355711) + (pixels[index] >>> 3 & 2039583)) >>> 0;\n              }\n            continue;\n          }\n          for (let x = from; x <= to; x++, index++, w += dwx)\n            if (w > depth2[index]) {\n              depth2[index] = w;\n              pixels[index] = rgba;\n            }\n        }\n      };\n      const draw = (r, g, b, bias, shadow = false) => {\n        let n = 0;\n        for (let e = 0; e < count; e++) {\n          const f = e + 1 === count ? 0 : e + 1, za = cz[e], zb = cz[f];\n          if (za > NEAR) {\n            const w = 1 / za;\n            sx[n] = W / 2 + cx[e] * F * w;\n            syy[n] = H / 2 - cyy[e] * F * w;\n            sw[n] = w * (1 + bias);\n            n++;\n          }\n          if (za > NEAR !== zb > NEAR) {\n            const t = (NEAR - za) / (zb - za), w = 1 / NEAR;\n            sx[n] = W / 2 + (cx[e] + (cx[f] - cx[e]) * t) * F * w;\n            syy[n] = H / 2 - (cyy[e] + (cyy[f] - cyy[e]) * t) * F * w;\n            sw[n] = w * (1 + bias);\n            n++;\n          }\n        }\n        if (n < 3) return;\n        const distance = Math.hypot(cx[0], cyy[0], cz[0]);\n        let haze = Math.min(1, distance / view.distance);\n        haze *= haze;\n        const rgba = (4278190080 | b + (HAZE[2] - b) * haze << 16 | g + (HAZE[1] - g) * haze << 8 | r + (HAZE[0] - r) * haze) >>> 0;\n        for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);\n      };\n      const polygon = (f) => {\n        count = 0;\n        for (const p of f.p) vertex(p[0], p[1], p[2]);\n        draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow);\n      };\n      const hidden = (x, y, z, radius) => {\n        count = 0;\n        vertex(x, y, z);\n        const a = cx[0], b = cyy[0], d = cz[0];\n        if (d < -radius) return true;\n        const side = W / 2 / F, above = (H / 2 - y0) / F, below = (H / 2 - y1) / F;\n        return (Math.abs(a) - side * d) / Math.hypot(1, side) > radius || (b - above * d) / Math.hypot(1, above) > radius || (below * d - b) / Math.hypot(1, below) > radius;\n      };\n      const grid = (i, j) => height[j * SIZE + i];\n      const span = CHUNK * CELL;\n      for (let c = 0; c < chunks.length; c++) {\n        const chunk = chunks[c];\n        const mx = chunk.x + span / 2, mz = chunk.z + span / 2;\n        const away = Math.hypot(mx - px, mz - pz);\n        if (away > view.distance + span) continue;\n        if (hidden(mx, (chunk.low + chunk.high) / 2, mz, Math.hypot(span / 2, span / 2, (chunk.high - chunk.low) / 2 + 60))) continue;\n        const step = away < 2500 ? 1 : away < 5e3 ? 2 : away < 9e3 ? 4 : 8;\n        const i0 = c % CHUNKS * CHUNK, j0 = Math.floor(c / CHUNKS) * CHUNK;\n        const corner = (i, j, drop = 0) => vertex(i * CELL - HALF, grid(i, j) - drop, j * CELL - HALF);\n        for (let j = j0; j < j0 + CHUNK; j += step)\n          for (let i = i0; i < i0 + CHUNK; i += step) {\n            const k = ((j + (step >> 1)) * (SIZE - 1) + i + (step >> 1)) * 6;\n            count = 0;\n            corner(i, j);\n            corner(i + step, j);\n            corner(i + step, j + step);\n            draw(colors[k], colors[k + 1], colors[k + 2], 0);\n            count = 0;\n            corner(i, j);\n            corner(i + step, j + step);\n            corner(i, j + step);\n            draw(colors[k + 3], colors[k + 4], colors[k + 5], 0);\n          }\n        if (chunk.high > WATER + 1 && chunk.high - chunk.low > 1)\n          for (let n = 0; n < CHUNK; n += step)\n            for (const [ai, aj, bi, bj] of [[n, 0, n + step, 0], [n, CHUNK, n + step, CHUNK], [0, n, 0, n + step], [CHUNK, n, CHUNK, n + step]]) {\n              const k = ((j0 + Math.min(aj, CHUNK - 1)) * (SIZE - 1) + i0 + Math.min(ai, CHUNK - 1)) * 6, drop = step * 12;\n              count = 0;\n              corner(i0 + ai, j0 + aj);\n              corner(i0 + bi, j0 + bj);\n              corner(i0 + bi, j0 + bj, drop);\n              corner(i0 + ai, j0 + aj, drop);\n              draw(colors[k], colors[k + 1], colors[k + 2], 0);\n            }\n        if (away < 3200) {\n          const list = trees(chunk);\n          for (let n = 0; n < list.length; n += 4) {\n            const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;\n            if (hidden(x, y + h / 2, z, h)) continue;\n            for (const [ax, az, bx, bz, shade] of [[-r, -r, r, -r, 0.8], [r, -r, r, r, 0.7], [r, r, -r, r, 0.95], [-r, r, -r, -r, 1.1]]) {\n              count = 0;\n              vertex(x + ax, y, z + az);\n              vertex(x + bx, y, z + bz);\n              vertex(x, y + h, z);\n              draw(46 * shade, 102 * shade, 48 * shade, 5e-4);\n            }\n          }\n        }\n      }\n      const reach = Math.ceil(view.distance / span);\n      for (let cj = Math.floor((pz + HALF) / span) - reach; cj <= Math.floor((pz + HALF) / span) + reach; cj++)\n        for (let ci = Math.floor((px + HALF) / span) - reach; ci <= Math.floor((px + HALF) / span) + reach; ci++) {\n          if (ci >= 0 && cj >= 0 && ci < CHUNKS && cj < CHUNKS) continue;\n          const x = ci * span - HALF, z = cj * span - HALF;\n          if (hidden(x + span / 2, WATER, z + span / 2, span * 0.71)) continue;\n          count = 0;\n          vertex(x, WATER, z);\n          vertex(x + span, WATER, z);\n          vertex(x + span, WATER, z + span);\n          vertex(x, WATER, z + span);\n          draw(LAND[0][0], LAND[0][1], LAND[0][2], 0);\n        }\n      for (const f of fixed) if (Math.hypot(f.p[0][0] - px, f.p[0][2] - pz) < view.distance) polygon(f);\n      for (const f of moving) polygon(lit(f));\n    };\n  }\n\n  // src/worker.ts\n  var render = createRenderer(createWorld());\n  var depth = new Float32Array(0);\n  var scope = self;\n  scope.onmessage = ({ data: { view, moving, W, H, y0, y1, buffer } }) => {\n    const start = performance.now();\n    if (depth.length < W * (y1 - y0)) depth = new Float32Array(W * H);\n    render(view, moving, W, H, y0, y1, new Uint32Array(buffer), depth);\n    scope.postMessage({ y0, ms: performance.now() - start, buffer }, [buffer]);\n  };\n})();\n'], { type: "text/javascript" }));
+    const url = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  // src/airports.ts\n  var AIRPORTS = [\n    { code: "VAL", name: "Valley Field", x: 0, z: -100, heading: 0, length: 2300, width: 60, elevation: 0, slope: 0, runways: [0], glide: 3, start: { along: 100, reverse: false } },\n    { code: "INT", name: "Coast International", x: 38e3, z: -2e4, heading: Math.PI / 2, length: 3600, width: 60, elevation: 0, slope: 0, runways: [0, 500], glide: 3, start: { along: 60, reverse: false } },\n    // short and sloping: land uphill, take off downhill\n    { code: "MTN", name: "Mountain Strip", x: -32e3, z: 28e3, heading: 0, length: 700, width: 30, elevation: 900, slope: 0.04, runways: [0], glide: 3.5, start: { along: 680, reverse: true } }\n  ];\n  function local(a, x, z) {\n    const dx = x - a.x, dz = z - a.z, s = Math.sin(a.heading), c = Math.cos(a.heading);\n    return { along: dx * s + dz * c, across: dx * c - dz * s };\n  }\n  function place(a, along, across) {\n    const s = Math.sin(a.heading), c = Math.cos(a.heading);\n    return [a.x + along * s + across * c, a.z + along * c - across * s];\n  }\n  var runwayHeight = (a, along) => a.elevation + a.slope * Math.max(0, Math.min(a.length, along));\n  function onRunway(x, z) {\n    return AIRPORTS.some((a) => {\n      const p = local(a, x, z);\n      return p.along >= -0.5 && p.along <= a.length + 0.5 && a.runways.some((o) => Math.abs(p.across - o) <= a.width / 2);\n    });\n  }\n\n  // src/world.ts\n  var CELL = 75;\n  var SIZE = 2049;\n  var HALF = (SIZE - 1) * CELL / 2;\n  var WATER = -4;\n  var hash = (x, z) => {\n    let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0;\n    h = Math.imul(h ^ h >>> 13, 1274126177);\n    return ((h ^ h >>> 16) >>> 0) / 4294967296;\n  };\n  var smooth = (t) => t * t * (3 - 2 * t);\n  function noise(x, z) {\n    const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);\n    const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;\n    const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;\n    return a + (b - a) * tz;\n  }\n  var ramp = (d, over) => smooth(Math.max(0, Math.min(1, d / over)));\n  function outside(a, x, z, from, to, halfWidth) {\n    const p = local(a, x, z);\n    return Math.hypot(Math.max(0, from - p.along, p.along - to), Math.max(0, Math.abs(p.across - a.runways[a.runways.length - 1] / 2) - halfWidth));\n  }\n  function groundHeight(x, z) {\n    const n = noise(x / 3600, z / 3600) * 0.65 + noise(x / 1140, z / 1140) * 0.25 + noise(x / 360, z / 360) * 0.1;\n    let h = n < 0.36 ? WATER : Math.max(0, n - 0.42) * 2100;\n    const [valley, coast, mountain] = AIRPORTS;\n    const massif = smooth(Math.max(0, 1 - Math.hypot(x - mountain.x, z - mountain.z) / 17e3));\n    if (massif > 0) h = Math.max(0, h) + massif * (500 + noise(x / 2300, z / 2300) * 1900);\n    for (const [a, from, to, half, blend] of [[valley, -3800, 6500, 2600, 3500], [coast, -18e3, 22e3, 1800, 4e3]]) {\n      const w = ramp(outside(a, x, z, from, to, half), blend);\n      if (h < 0) h = w > 0.5 ? h : 0;\n      else h *= w;\n    }\n    if (z < -27e3 + (noise(x / 6e3, 3) - 0.5) * 5e3) return WATER;\n    const p = local(mountain, x, z);\n    if (p.along < 0 && p.along > -16e3) {\n      const cap = mountain.elevation + Math.max(0, -p.along - 300) * 0.028;\n      const w = ramp(Math.abs(p.across) - 500, 1800);\n      h = Math.min(h, cap) * (1 - w) + h * w;\n    }\n    const pad = ramp(outside(mountain, x, z, -200, mountain.length + 150, 170), 900);\n    if (pad < 1) h = runwayHeight(mountain, p.along) * (1 - pad) + h * pad;\n    return h;\n  }\n  function createTerrain() {\n    const height = new Float32Array(SIZE * SIZE);\n    for (let j = 0; j < SIZE; j++)\n      for (let i = 0; i < SIZE; i++) height[j * SIZE + i] = groundHeight(i * CELL - HALF, j * CELL - HALF);\n    return { height };\n  }\n  function sample({ height }, x, z) {\n    const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;\n    const i = Math.floor(fx), j = Math.floor(fz);\n    if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return WATER;\n    const u = fx - i, v = fz - j, n = j * SIZE + i;\n    const a = height[n], d = height[n + SIZE + 1];\n    return u > v ? a + (height[n + 1] - a) * u + (d - height[n + 1]) * v : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;\n  }\n  function createWorld() {\n    const terrain = createTerrain();\n    const faces = [], boxes = [];\n    let seed = 7;\n    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;\n    const quad = (x0, z0, x1, z1, c, bias) => {\n      for (let z = z0; z < z1; z += 200)\n        faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });\n    };\n    const paint = (a, from, to, left, right, c, bias) => {\n      for (let s = from; s < to; s += 100) {\n        const e = Math.min(to, s + 100);\n        const at = (along, across) => {\n          const [x, z] = place(a, along, across);\n          return [x, runwayHeight(a, along), z];\n        };\n        faces.push({ c, bias, p: [at(s, left), at(s, right), at(e, right), at(e, left)] });\n      }\n    };\n    function box(x, z, w, h, colors, base0 = 0) {\n      const base = [[x - w, base0, z - w], [x + w, base0, z - w], [x + w, base0, z + w], [x - w, base0, z + w]];\n      const up = (p) => [p[0], base0 + h, p[2]];\n      base.forEach((p, i) => {\n        const q = base[(i + 1) % 4];\n        faces.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });\n      });\n      faces.push({ c: colors[2], p: base.map(up) });\n      boxes.push({ x, z, w, h: base0 + h });\n    }\n    const WALLS = [["#a9b2bc", "#8b95a0", "#d0d7de"], ["#c2a58c", "#a68b74", "#dcc6b2"], ["#8fa8bd", "#718aa0", "#bcd0e0"]];\n    const town = (cx, cz, spread, count, tallest) => {\n      for (let i = 0; i < count; i++)\n        box(cx + (rnd() - 0.5) * spread, cz + (rnd() - 0.5) * spread, 15 + rnd() * 20, 20 + rnd() * tallest, WALLS[i % 3]);\n    };\n    for (const [cx, cz] of [[400, 500], [4e4, -19e3]])\n      for (let i = 0; i < 260; i++) {\n        const x = cx + (rnd() - 0.5) * 6e3, z = cz + (rnd() - 0.5) * 8e3, s = 100 + rnd() * 300;\n        quad(x, z, x + s, z + s, ["#4f8a3c", "#8aa04a", "#b3a055", "#3f7436"][i % 4], 1e-3 + i % 40 * 2e-5);\n      }\n    quad(1500, -3500, 1800, 4800, "#346ea8", 3e-3);\n    for (const a of AIRPORTS) {\n      const half = a.width / 2;\n      for (const o of a.runways) {\n        paint(a, 0, a.length, o - half, o + half, "#46484b", 4e-3);\n        for (let s = 40; s < a.length - 40; s += 80) paint(a, s, s + 40, o - 1.5, o + 1.5, "#eeeeee", 6e-3);\n        for (const end of [8, a.length - 38])\n          for (let k = -3; k <= 3; k += 2) paint(a, end, end + 30, o + k * a.width / 9 - 1.5, o + k * a.width / 9 + 1.5, "#eeeeee", 6e-3);\n      }\n    }\n    town(-800, 2350, 1e3, 90, 100);\n    box(90, 200, 12, 35, ["#d8d0c0", "#b8b0a0", "#c0392b"]);\n    for (let i = 0; i < 4; i++) box(110, 420 + i * 90, 30, 14, ["#b7bcc2", "#959aa0", "#5d6d7e"]);\n    for (let i = 0; i < 6; i++) box(39e3 + i * 170, -19780, 70, 22, ["#c9d1d9", "#a9b2bc", "#56687a"]);\n    box(40200, -19700, 14, 80, ["#e0ddd2", "#c4c0b4", "#c0392b"]);\n    town(42e3, -15500, 2600, 160, 160);\n    const mountain = AIRPORTS[2];\n    box(mountain.x + 60, mountain.z + 640, 9, 8, ["#8d5a3b", "#6f452d", "#4a2f20"], runwayHeight(mountain, 640));\n    const heightAt = (x, z) => sample(terrain, x, z);\n    const rings = [[0, 130, 2400], [600, 220, 3900], [2600, 320, 2e3], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]].map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));\n    return { heightAt, terrain, faces, boxes, rings, onRunway };\n  }\n\n  // src/raster.ts\n  var SKY_TOP = [96, 156, 224];\n  var HAZE = [186, 214, 236];\n  var NEAR = 1;\n  var CHUNK = 16;\n  var CHUNKS = (SIZE - 1) / CHUNK;\n  var SUN = [-0.5, 0.75, -0.43];\n  var LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128]];\n  var parse = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));\n  function lit(face) {\n    const [a, b, c] = face.p;\n    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];\n    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;\n    if (ny < 0) {\n      nx = -nx;\n      ny = -ny;\n      nz = -nz;\n    }\n    const l = Math.hypot(nx, ny, nz) || 1;\n    const light = 0.62 + 0.45 * Math.abs((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l);\n    return { p: face.p, rgb: parse(face.c).map((v) => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow };\n  }\n  var nearAirport = (x, z) => AIRPORTS.some((a) => {\n    const p = local(a, x, z);\n    return p.along > -900 && p.along < a.length + 900 && p.across > -350 && p.across < 700;\n  });\n  function createRenderer(world) {\n    const fixed = world.faces.map(lit);\n    const height = world.terrain.height;\n    const chunks = [];\n    for (let cj = 0; cj < CHUNKS; cj++)\n      for (let ci = 0; ci < CHUNKS; ci++) {\n        let low = Infinity, high = -Infinity;\n        for (let j = cj * CHUNK; j <= (cj + 1) * CHUNK; j++)\n          for (let i = ci * CHUNK; i <= (ci + 1) * CHUNK; i++) {\n            const h = height[j * SIZE + i];\n            low = Math.min(low, h);\n            high = Math.max(high, h);\n          }\n        chunks.push({ x: ci * CHUNK * CELL - HALF, z: cj * CHUNK * CELL - HALF, low, high, trees: null });\n      }\n    const colors = new Uint8Array((SIZE - 1) * (SIZE - 1) * 6);\n    for (let j = 0; j < SIZE - 1; j++)\n      for (let i = 0; i < SIZE - 1; i++)\n        for (let t = 0; t < 2; t++) {\n          const n = j * SIZE + i, a = height[n], b = height[n + 1], c = height[n + SIZE], d = height[n + SIZE + 1];\n          const dx = t ? d - c : b - a, dz = t ? c - a : d - b, h = (a + d) / 2;\n          const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + CELL * SUN[1] - dz * SUN[2]) / Math.hypot(dx, CELL, dz));\n          const kind = h < -1 ? 0 : h > 1500 ? 5 : h > 700 ? 4 : h < -0.01 ? 6 : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);\n          const k = (j * (SIZE - 1) + i) * 6 + t * 3, speckle = 0.94 + hash(i * 2 + t, j) * 0.12;\n          for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);\n        }\n    function trees(chunk) {\n      if (chunk.trees) return chunk.trees;\n      const out = [];\n      for (let n = 0; n < 45; n++) {\n        const x = chunk.x + hash(chunk.x + n, chunk.z) * CHUNK * CELL, z = chunk.z + hash(chunk.x, chunk.z + n) * CHUNK * CELL;\n        const y = world.heightAt(x, z);\n        const airport = x > -1400 && x < 250 && z > -600 && z < 3e3 || nearAirport(x, z), river = x > 1480 && x < 1820 && z > -3500 && z < 4800;\n        if (y >= 0 && y < 1100 && !airport && !river)\n          out.push(x, y, z, 9 + hash(n, chunk.x) * 9);\n      }\n      return chunk.trees = out;\n    }\n    return function renderBand(view, moving, W, H, y0, y1, pixels, depth2) {\n      if (y1 <= y0) return;\n      const F = W * 0.7;\n      const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cr = Math.cos(view.roll), sr = Math.sin(view.roll);\n      const [px, py, pz] = view.pos;\n      depth2.fill(0);\n      for (let y = y0; y < y1; y++) {\n        const v = (H / 2 - y) / F;\n        for (let x0 = 0; x0 < W; x0 += 32) {\n          const h = (x0 + 16 - W / 2) / F;\n          const up = (-h * sr + v * cr) * cp + sp;\n          const t = Math.max(0, Math.min(1, up / Math.hypot(1, h, v) * 2.2));\n          const r = HAZE[0] + (SKY_TOP[0] - HAZE[0]) * t, g = HAZE[1] + (SKY_TOP[1] - HAZE[1]) * t, b = HAZE[2] + (SKY_TOP[2] - HAZE[2]) * t;\n          const row = (y - y0) * W;\n          pixels.fill((4278190080 | b << 16 | g << 8 | r) >>> 0, row + x0, row + Math.min(W, x0 + 32));\n        }\n      }\n      const cx = new Float64Array(16), cyy = new Float64Array(16), cz = new Float64Array(16);\n      const sx = new Float64Array(20), syy = new Float64Array(20), sw = new Float64Array(20);\n      let count = 0;\n      const vertex = (x, y, z) => {\n        const dx = x - px, dy = y - py, dz = z - pz;\n        const a = dx * cy - dz * sy, b = dx * sy + dz * cy, c = dy * cp - b * sp, d = dy * sp + b * cp;\n        cx[count] = a * cr - c * sr;\n        cyy[count] = a * sr + c * cr;\n        cz[count] = d;\n        count++;\n      };\n      const fill = (i, j, k, rgba, shadow) => {\n        let ax = sx[i], ay = syy[i], aw = sw[i], bx = sx[j], by = syy[j], bw = sw[j], qx = sx[k], qy = syy[k], qw = sw[k];\n        let area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);\n        if (area === 0) return;\n        if (area < 0) {\n          let t = bx;\n          bx = qx;\n          qx = t;\n          t = by;\n          by = qy;\n          qy = t;\n          t = bw;\n          bw = qw;\n          qw = t;\n          area = -area;\n        }\n        const top = Math.max(y0, Math.ceil(Math.min(ay, by, qy) - 0.5)), bottom = Math.min(y1 - 1, Math.floor(Math.max(ay, by, qy) - 0.5));\n        if (top > bottom) return;\n        const left = Math.max(0, Math.ceil(Math.min(ax, bx, qx) - 0.5)), right = Math.min(W - 1, Math.floor(Math.max(ax, bx, qx) - 0.5));\n        if (left > right) return;\n        const dwx = ((bw - aw) * (qy - ay) - (qw - aw) * (by - ay)) / area;\n        const dwy = ((qw - aw) * (bx - ax) - (bw - aw) * (qx - ax)) / area;\n        for (let y = top; y <= bottom; y++) {\n          const row = y + 0.5;\n          let from = left, to = right;\n          let ex = bx - ax, ey = by - ay;\n          if (ey > 0) to = Math.min(to, Math.floor(ax + ex * (row - ay) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(ax + ex * (row - ay) / ey - 0.5));\n          else if (ex * (row - ay) < 0) continue;\n          ex = qx - bx;\n          ey = qy - by;\n          if (ey > 0) to = Math.min(to, Math.floor(bx + ex * (row - by) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(bx + ex * (row - by) / ey - 0.5));\n          else if (ex * (row - by) < 0) continue;\n          ex = ax - qx;\n          ey = ay - qy;\n          if (ey > 0) to = Math.min(to, Math.floor(qx + ex * (row - qy) / ey - 0.5));\n          else if (ey < 0) from = Math.max(from, Math.ceil(qx + ex * (row - qy) / ey - 0.5));\n          else if (ex * (row - qy) < 0) continue;\n          let index = (y - y0) * W + from;\n          let w = aw + dwx * (from + 0.5 - ax) + dwy * (row - ay);\n          if (shadow) {\n            for (let x = from; x <= to; x++, index++, w += dwx)\n              if (w > depth2[index]) {\n                depth2[index] = w * 1.002;\n                pixels[index] = (4278190080 | (pixels[index] >>> 1 & 8355711) + (pixels[index] >>> 3 & 2039583)) >>> 0;\n              }\n            continue;\n          }\n          for (let x = from; x <= to; x++, index++, w += dwx)\n            if (w > depth2[index]) {\n              depth2[index] = w;\n              pixels[index] = rgba;\n            }\n        }\n      };\n      const draw = (r, g, b, bias, shadow = false) => {\n        let n = 0;\n        for (let e = 0; e < count; e++) {\n          const f = e + 1 === count ? 0 : e + 1, za = cz[e], zb = cz[f];\n          if (za > NEAR) {\n            const w = 1 / za;\n            sx[n] = W / 2 + cx[e] * F * w;\n            syy[n] = H / 2 - cyy[e] * F * w;\n            sw[n] = w * (1 + bias);\n            n++;\n          }\n          if (za > NEAR !== zb > NEAR) {\n            const t = (NEAR - za) / (zb - za), w = 1 / NEAR;\n            sx[n] = W / 2 + (cx[e] + (cx[f] - cx[e]) * t) * F * w;\n            syy[n] = H / 2 - (cyy[e] + (cyy[f] - cyy[e]) * t) * F * w;\n            sw[n] = w * (1 + bias);\n            n++;\n          }\n        }\n        if (n < 3) return;\n        const distance = Math.hypot(cx[0], cyy[0], cz[0]);\n        let haze = Math.min(1, distance / view.distance);\n        haze *= haze;\n        const rgba = (4278190080 | b + (HAZE[2] - b) * haze << 16 | g + (HAZE[1] - g) * haze << 8 | r + (HAZE[0] - r) * haze) >>> 0;\n        for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);\n      };\n      const polygon = (f) => {\n        count = 0;\n        for (const p of f.p) vertex(p[0], p[1], p[2]);\n        draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow);\n      };\n      const hidden = (x, y, z, radius) => {\n        count = 0;\n        vertex(x, y, z);\n        const a = cx[0], b = cyy[0], d = cz[0];\n        if (d < -radius) return true;\n        const side = W / 2 / F, above = (H / 2 - y0) / F, below = (H / 2 - y1) / F;\n        return (Math.abs(a) - side * d) / Math.hypot(1, side) > radius || (b - above * d) / Math.hypot(1, above) > radius || (below * d - b) / Math.hypot(1, below) > radius;\n      };\n      const grid = (i, j) => height[j * SIZE + i];\n      const span = CHUNK * CELL;\n      const around = Math.ceil(view.distance / span) + 1;\n      const hereI = Math.floor((px + HALF) / span), hereJ = Math.floor((pz + HALF) / span);\n      const nearby = [];\n      for (let cj = Math.max(0, hereJ - around); cj <= Math.min(CHUNKS - 1, hereJ + around); cj++)\n        for (let ci = Math.max(0, hereI - around); ci <= Math.min(CHUNKS - 1, hereI + around); ci++) nearby.push(cj * CHUNKS + ci);\n      for (const c of nearby) {\n        const chunk = chunks[c];\n        const mx = chunk.x + span / 2, mz = chunk.z + span / 2;\n        const away = Math.hypot(mx - px, mz - pz);\n        if (away > view.distance + span) continue;\n        if (hidden(mx, (chunk.low + chunk.high) / 2, mz, Math.hypot(span / 2, span / 2, (chunk.high - chunk.low) / 2 + 60))) continue;\n        const step = away < 2500 ? 1 : away < 5e3 ? 2 : away < 9e3 ? 4 : 8;\n        const i0 = c % CHUNKS * CHUNK, j0 = Math.floor(c / CHUNKS) * CHUNK;\n        const corner = (i, j, drop = 0) => vertex(i * CELL - HALF, grid(i, j) - drop, j * CELL - HALF);\n        for (let j = j0; j < j0 + CHUNK; j += step)\n          for (let i = i0; i < i0 + CHUNK; i += step) {\n            const k = ((j + (step >> 1)) * (SIZE - 1) + i + (step >> 1)) * 6;\n            count = 0;\n            corner(i, j);\n            corner(i + step, j);\n            corner(i + step, j + step);\n            draw(colors[k], colors[k + 1], colors[k + 2], 0);\n            count = 0;\n            corner(i, j);\n            corner(i + step, j + step);\n            corner(i, j + step);\n            draw(colors[k + 3], colors[k + 4], colors[k + 5], 0);\n          }\n        if (chunk.high > WATER + 1 && chunk.high - chunk.low > 1)\n          for (let n = 0; n < CHUNK; n += step)\n            for (const [ai, aj, bi, bj] of [[n, 0, n + step, 0], [n, CHUNK, n + step, CHUNK], [0, n, 0, n + step], [CHUNK, n, CHUNK, n + step]]) {\n              const k = ((j0 + Math.min(aj, CHUNK - 1)) * (SIZE - 1) + i0 + Math.min(ai, CHUNK - 1)) * 6, drop = step * 12;\n              count = 0;\n              corner(i0 + ai, j0 + aj);\n              corner(i0 + bi, j0 + bj);\n              corner(i0 + bi, j0 + bj, drop);\n              corner(i0 + ai, j0 + aj, drop);\n              draw(colors[k], colors[k + 1], colors[k + 2], 0);\n            }\n        if (away < 3200) {\n          const list = trees(chunk);\n          for (let n = 0; n < list.length; n += 4) {\n            const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;\n            if (hidden(x, y + h / 2, z, h)) continue;\n            for (const [ax, az, bx, bz, shade] of [[-r, -r, r, -r, 0.8], [r, -r, r, r, 0.7], [r, r, -r, r, 0.95], [-r, r, -r, -r, 1.1]]) {\n              count = 0;\n              vertex(x + ax, y, z + az);\n              vertex(x + bx, y, z + bz);\n              vertex(x, y + h, z);\n              draw(46 * shade, 102 * shade, 48 * shade, 5e-4);\n            }\n          }\n        }\n      }\n      const reach = Math.ceil(view.distance / span);\n      for (let cj = Math.floor((pz + HALF) / span) - reach; cj <= Math.floor((pz + HALF) / span) + reach; cj++)\n        for (let ci = Math.floor((px + HALF) / span) - reach; ci <= Math.floor((px + HALF) / span) + reach; ci++) {\n          if (ci >= 0 && cj >= 0 && ci < CHUNKS && cj < CHUNKS) continue;\n          const x = ci * span - HALF, z = cj * span - HALF;\n          if (hidden(x + span / 2, WATER, z + span / 2, span * 0.71)) continue;\n          count = 0;\n          vertex(x, WATER, z);\n          vertex(x + span, WATER, z);\n          vertex(x + span, WATER, z + span);\n          vertex(x, WATER, z + span);\n          draw(LAND[0][0], LAND[0][1], LAND[0][2], 0);\n        }\n      for (const f of fixed) if (Math.hypot(f.p[0][0] - px, f.p[0][2] - pz) < view.distance) polygon(f);\n      for (const f of moving) polygon(lit(f));\n    };\n  }\n\n  // src/worker.ts\n  var render = createRenderer(createWorld());\n  var depth = new Float32Array(0);\n  var scope = self;\n  scope.onmessage = ({ data: { view, moving, W, H, y0, y1, buffer } }) => {\n    const start = performance.now();\n    if (depth.length < W * (y1 - y0)) depth = new Float32Array(W * H);\n    render(view, moving, W, H, y0, y1, new Uint32Array(buffer), depth);\n    scope.postMessage({ y0, ms: performance.now() - start, buffer }, [buffer]);\n  };\n})();\n'], { type: "text/javascript" }));
     const workers = Array.from({ length: threads2 }, () => new Worker(url));
     URL.revokeObjectURL(url);
     let share = workers.map(() => 1 / threads2);
@@ -801,7 +1128,7 @@
     const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : "calm";
     g2.fillText(`THROTTLE ${Math.round(s.thr * 100)}%${s.afterburner ? " + AFTERBURNER" : ""}   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   ASSIST ${FLEET[s.plane].fbw ? "fly-by-wire" : s.assist ? "on" : "off"}   TRIM ${FLEET[s.plane].fbw || s.assist ? "auto" : (s.trim * 180 / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
     g2.font = "13px monospace";
-    g2.fillText("W/S throttle  Arrows fly  A/D rudder  F/V flaps  Space brake  H assist  C camera  J/L/I/K/O look  1-4 plane  R restart  (Q/E trim, B burner, N wind, T/G gfx)", 14, H - 14);
+    g2.fillText("W/S throttle  Arrows fly  F/V flaps  Space brake  1-4 plane  7-9 airport  P destination  Z autopilot  M map  C camera  R restart", 14, H - 14);
     g2.textAlign = "right";
     g2.fillText(`${W}x${H}  ${perf2.fps.toFixed(0)} FPS  ${perf2.ms.toFixed(1)} ms`, W - 10, 54);
     g2.fillText(perf2.info, W - 10, 72);
@@ -816,84 +1143,6 @@
       g2.font = "bold 28px monospace";
       g2.fillText("STALL", W / 2, H / 2 - 60);
     }
-  }
-
-  // src/world.ts
-  var CELL = 60;
-  var SIZE = 1025;
-  var HALF = (SIZE - 1) * CELL / 2;
-  var WATER = -4;
-  var hash = (x, z) => {
-    let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0;
-    h = Math.imul(h ^ h >>> 13, 1274126177);
-    return ((h ^ h >>> 16) >>> 0) / 4294967296;
-  };
-  var smooth = (t) => t * t * (3 - 2 * t);
-  function noise(x, z) {
-    const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);
-    const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;
-    const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;
-    return a + (b - a) * tz;
-  }
-  function wildness(x, z) {
-    const d = Math.hypot(Math.max(0, Math.abs(x - 400) - 2600), Math.max(0, Math.abs(z - 500) - 3800));
-    return smooth(Math.min(1, d / 3500));
-  }
-  function createTerrain() {
-    const height = new Float32Array(SIZE * SIZE);
-    for (let j = 0; j < SIZE; j++)
-      for (let i = 0; i < SIZE; i++) {
-        const x = i * CELL - HALF, z = j * CELL - HALF;
-        const n = noise(i / 60, j / 60) * 0.65 + noise(i / 19, j / 19) * 0.25 + noise(i / 6, j / 6) * 0.1;
-        const hills = n < 0.36 ? WATER : Math.max(0, n - 0.42) * 2100;
-        const w = wildness(x, z);
-        height[j * SIZE + i] = hills < 0 ? w > 0.5 ? WATER : 0 : hills * w;
-      }
-    return { height };
-  }
-  function sample({ height }, x, z) {
-    const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
-    const i = Math.floor(fx), j = Math.floor(fz);
-    if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return WATER;
-    const u = fx - i, v = fz - j, n = j * SIZE + i;
-    const a = height[n], d = height[n + SIZE + 1];
-    return u > v ? a + (height[n + 1] - a) * u + (d - height[n + 1]) * v : a + (d - height[n + SIZE]) * u + (height[n + SIZE] - a) * v;
-  }
-  function createWorld() {
-    const terrain = createTerrain();
-    const faces = [], boxes = [];
-    let seed = 7;
-    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const quad = (x0, z0, x1, z1, c, bias) => {
-      for (let z = z0; z < z1; z += 200)
-        faces.push({ c, bias, p: [[x0, 0, z], [x1, 0, z], [x1, 0, Math.min(z + 200, z1)], [x0, 0, Math.min(z + 200, z1)]] });
-    };
-    for (let i = 0; i < 260; i++) {
-      const x = (rnd() - 0.5) * 6e3 + 400, z = (rnd() - 0.5) * 8e3 + 500, s = 100 + rnd() * 300;
-      quad(x, z, x + s, z + s, ["#4f8a3c", "#8aa04a", "#b3a055", "#3f7436"][i % 4], 1e-3 + i % 40 * 2e-5);
-    }
-    quad(1500, -3500, 1800, 4800, "#346ea8", 3e-3);
-    quad(-30, -100, 30, 3e3, "#46484b", 4e-3);
-    for (let z = -60; z < 2960; z += 80) quad(-1.5, z, 1.5, z + 40, "#eeeeee", 6e-3);
-    function box(x, z, w, h, colors) {
-      const base = [[x - w, 0, z - w], [x + w, 0, z - w], [x + w, 0, z + w], [x - w, 0, z + w]];
-      const up = (p) => [p[0], h, p[2]];
-      base.forEach((p, i) => {
-        const q = base[(i + 1) % 4];
-        faces.push({ c: colors[p[0] === q[0] ? 1 : 0], p: [p, q, up(q), up(p)] });
-      });
-      faces.push({ c: colors[2], p: base.map(up) });
-      boxes.push({ x, z, w, h });
-    }
-    for (let i = 0; i < 90; i++) {
-      const x = -1300 + rnd() * 1e3, z = 1800 + rnd() * 1100, w = 15 + rnd() * 20, h = 20 + rnd() * 100;
-      box(x, z, w, h, [["#a9b2bc", "#8b95a0", "#d0d7de"], ["#c2a58c", "#a68b74", "#dcc6b2"], ["#8fa8bd", "#718aa0", "#bcd0e0"]][i % 3]);
-    }
-    box(90, 200, 12, 35, ["#d8d0c0", "#b8b0a0", "#c0392b"]);
-    for (let i = 0; i < 4; i++) box(110, 420 + i * 90, 30, 14, ["#b7bcc2", "#959aa0", "#5d6d7e"]);
-    const heightAt = (x, z) => sample(terrain, x, z);
-    const rings = [[0, 130, 2400], [600, 220, 3900], [2600, 320, 2e3], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]].map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));
-    return { heightAt, terrain, faces, boxes, rings, onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 3e3 };
   }
 
   // src/main.ts
@@ -917,9 +1166,26 @@
   var assist = true;
   var chase = createChase();
   state.assist = assist;
+  var home = 0;
+  var destination = 1;
+  var mapSize = 1;
+  var drawMap = createMap(world);
+  var restart = (plane) => ({ ...createState(world, state.wind, plane, home), assist });
   var pool = createPool(THREADS[0]);
   var controls = createInput(window, (key) => {
-    if (key === "KeyR") state = { ...createState(world, state.wind, state.plane), assist };
+    if (key === "KeyR") state = restart(state.plane);
+    const field = ["Digit7", "Digit8", "Digit9"].indexOf(key);
+    if (field >= 0) {
+      home = field;
+      if (destination === home) destination = (home + 1) % AIRPORTS.length;
+      state = restart(state.plane);
+    }
+    if (key === "KeyP") destination = (destination + 1) % AIRPORTS.length;
+    if (key === "KeyM") mapSize = (mapSize + 1) % 3;
+    if (key === "KeyZ") {
+      cycleAutopilot(state);
+      if (state.autopilot) state.assist = assist = true;
+    }
     if (key === "KeyG") distance = (distance + 1) % DISTANCES.length;
     if (key === "KeyT") {
       threads = (threads + 1) % THREADS.length;
@@ -929,7 +1195,7 @@
     if (key === "KeyO") chase.orbit = chase.tilt = 0;
     if (key === "KeyC") view = (view + 1) % VIEWS.length;
     const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
-    if (pick >= 0) state = { ...createState(world, state.wind, pick), assist };
+    if (pick >= 0) state = restart(pick);
     if (key === "KeyB" && FLEET[state.plane].afterburner) state.afterburner = !state.afterburner;
     if (key === "KeyF") state.flaps = Math.min(FLEET[state.plane].flapDegrees.length - 1, state.flaps + 1);
     if (key === "KeyV") state.flaps = Math.max(0, state.flaps - 1);
@@ -949,7 +1215,7 @@
     const c = controls();
     chase.orbit += c.orbit * 1.8 * dt;
     chase.tilt = Math.max(-0.5, Math.min(1.2, chase.tilt + c.tilt * 1.2 * dt));
-    for (; pending >= STEP; pending -= STEP) step(state, c, world, STEP);
+    for (; pending >= STEP; pending -= STEP) step(state, autopilot(state, c, destination, STEP), world, STEP);
     if (stale) {
       pool.close();
       pool = createPool(THREADS[threads]);
@@ -964,9 +1230,12 @@
     if (mode === "chase") moving.push(...craft);
     const eye = mode === "chase" ? chase.camera(shown, world, dt) : eyeCamera(shown);
     await pool.draw(g, W, H, { ...eye, distance: DISTANCES[distance] }, moving);
+    document.getElementById("loading")?.remove();
     if (mode === "cockpit") drawCockpit(g, W, H, shown);
     perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1e3} km`;
     drawHud(g, W, H, shown, perf, mode);
+    drawNavigation(g, W, H, shown, destination);
+    drawMap(g, W, H, shown, destination, mapSize);
     frames++;
     busy += performance.now() - start;
     if (now - since >= 500) {
@@ -979,5 +1248,6 @@
   }
   requestAnimationFrame(frame);
 })();
+}));
 </script>
 </html>

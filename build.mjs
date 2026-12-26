@@ -12,4 +12,6 @@ function page(template, js, name) {
 
 mkdirSync('dist', { recursive: true });
 const worker = await bundle('src/worker.ts');
-page('src/index.html', await bundle('src/main.ts', { WORKER_SOURCE: JSON.stringify(worker) }), 'flight-sim.html');
+const main = await bundle('src/main.ts', { WORKER_SOURCE: JSON.stringify(worker) });
+// let the loading message appear before the world is built
+page('src/index.html', `requestAnimationFrame(() => setTimeout(() => {\n${main}}));\n`, 'flight-sim.html');

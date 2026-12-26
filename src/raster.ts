@@ -1,3 +1,4 @@
+import { AIRPORTS, local } from './airports';
 import { CELL, hash, HALF, SIZE, WATER, type Face, type World } from './world';
 
 export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number }
@@ -25,6 +26,12 @@ function lit(face: Face): Flat {
   return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow };
 }
 
+const nearAirport = (x: number, z: number) =>
+  AIRPORTS.some(a => {
+    const p = local(a, x, z);
+    return p.along > -900 && p.along < a.length + 900 && p.across > -350 && p.across < 700;
+  });
+
 /** Everything about the fixed world that only needs working out once. */
 export function createRenderer(world: World) {
   const fixed = world.faces.map(lit);
@@ -50,7 +57,7 @@ export function createRenderer(world: World) {
         const n = j * SIZE + i, a = height[n], b = height[n + 1], c = height[n + SIZE], d = height[n + SIZE + 1];
         const dx = t ? d - c : b - a, dz = t ? c - a : d - b, h = (a + d) / 2;
         const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + CELL * SUN[1] - dz * SUN[2]) / Math.hypot(dx, CELL, dz));
-        const kind = h < -1 ? 0 : h > 620 ? 5 : h > 380 ? 4 : h < -0.01 ? 6 : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);
+        const kind = h < -1 ? 0 : h > 1500 ? 5 : h > 700 ? 4 : h < -0.01 ? 6 : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);
         const k = (j * (SIZE - 1) + i) * 6 + t * 3, speckle = 0.94 + hash(i * 2 + t, j) * 0.12;
         for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);
       }
@@ -61,8 +68,8 @@ export function createRenderer(world: World) {
     for (let n = 0; n < 45; n++) {
       const x = chunk.x + hash(chunk.x + n, chunk.z) * CHUNK * CELL, z = chunk.z + hash(chunk.x, chunk.z + n) * CHUNK * CELL;
       const y = world.heightAt(x, z);
-      const airport = x > -1400 && x < 250 && z > -600 && z < 3000, river = x > 1480 && x < 1820 && z > -3500 && z < 4800;
-      if (y >= 0 && y < 360 && !airport && !river && !(Math.abs(x) < 250 && z > -2000 && z < 3500))
+      const airport = (x > -1400 && x < 250 && z > -600 && z < 3000) || nearAirport(x, z), river = x > 1480 && x < 1820 && z > -3500 && z < 4800;
+      if (y >= 0 && y < 1100 && !airport && !river)
         out.push(x, y, z, 9 + hash(n, chunk.x) * 9);
     }
     return (chunk.trees = out);
@@ -185,7 +192,12 @@ export function createRenderer(world: World) {
     // terrain: fine near the aircraft, coarse far away
     const grid = (i: number, j: number) => height[j * SIZE + i];
     const span = CHUNK * CELL;
-    for (let c = 0; c < chunks.length; c++) {
+    const around = Math.ceil(view.distance / span) + 1;
+    const hereI = Math.floor((px + HALF) / span), hereJ = Math.floor((pz + HALF) / span);
+    const nearby: number[] = [];
+    for (let cj = Math.max(0, hereJ - around); cj <= Math.min(CHUNKS - 1, hereJ + around); cj++)
+      for (let ci = Math.max(0, hereI - around); ci <= Math.min(CHUNKS - 1, hereI + around); ci++) nearby.push(cj * CHUNKS + ci);
+    for (const c of nearby) {
       const chunk = chunks[c];
       const mx = chunk.x + span / 2, mz = chunk.z + span / 2;
       const away = Math.hypot(mx - px, mz - pz);
