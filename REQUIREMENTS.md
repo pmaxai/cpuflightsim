@@ -61,6 +61,8 @@ Airports and navigation (2026-12-26): three fictional airports in `src/airports.
 
 Real places (2026-12-26): the default world is now Vienna and the eastern Alps (`src/vienna.ts`, `data/vienna.bin`, built by `tools/make_terrain.py`; heights from Sonny's LiDAR DTM, CC BY 4.0, rivers, lakes and towns from Natural Earth). Airports LOAV, LOWW, LOGM. The fictional world stays (key 0). Credit must stay visible in the game and the README.
 
+Menu (2026-12-26): the user will extend this to many places. Menu in `src/menu.ts` (keyboard first, Esc pauses), places listed in `src/places.ts`, each real one described by `places/<id>.json` plus `data/<id>.bin`. Every place adds about 3.5 MB to the single file; if that gets too big, decide with the user whether the Docker image should serve places separately.
+
 ## 6. Iterations
 
 Each one ends playable. Order can change with user feedback.

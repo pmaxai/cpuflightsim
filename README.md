@@ -2,13 +2,17 @@
 
 A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A software renderer draws the landscape across several CPU threads.
 
-You fly over **Vienna and the eastern Alps** (about 154 x 154 km, real terrain), or over a fictional world (key 0).
+You fly over **Vienna and the eastern Alps** (about 154 x 154 km, real terrain), or over a fictional world. Choose in the menu.
 
 ## Play
 
 **Single file:** download [`dist/flight-sim.html`](dist/flight-sim.html) and open it in a browser.
 
 **Docker:** download [`docker-compose.yml`](docker-compose.yml), then in its folder run `docker compose up -d` and open <http://localhost:8080>. Stop with `docker compose down`.
+
+## Menu
+
+The game starts in a menu: place, start and destination airport, aircraft and wind. Arrows choose, Enter confirms. **Esc** pauses a flight and opens it again. It remembers your last choice.
 
 ## Controls
 
@@ -26,8 +30,8 @@ You fly over **Vienna and the eastern Alps** (about 154 x 154 km, real terrain),
 | H | Flight assist for the two propeller planes (on by default) |
 | Space | Brakes; on the jets also airbrake and spoilers, in the air and on the ground |
 | R | Restart |
-| 7 / 8 / 9 | Start at Vöslau (LOAV), Vienna Schwechat (LOWW), Mariazell (LOGM) |
-| 0 | Other world: Vienna or fictional (there 7 / 8 / 9 are Valley Field, Coast International, Mountain Strip) |
+| 7 / 8 / 9 | Restart at the place's first, second or third airport |
+| Esc | Pause and open the menu |
 | P | Next destination |
 | M | Map: corner, whole world, off |
 | Z | Autopilot (in the air): off, hold, navigate |
@@ -60,6 +64,14 @@ The top right shows thread count, view distance, canvas size, frames per second 
 - Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain.
 
 Buildings, woods and fields are generated, apart from a few Vienna and Bratislava landmarks drawn as simple blocks. Smaller rivers and lakes and all roads are missing. Not for real navigation.
+
+## Adding a place
+
+1. Write `places/<id>.json` (see [`places/vienna.json`](places/vienna.json)): centre, airports, landmarks, town names, rings.
+2. Run `tools/make_terrain.py` to make `data/<id>.bin`.
+3. Add it to the list in [`src/places.ts`](src/places.ts).
+
+Each place adds about 3.5 MB to the single file. The tool and the map size are set up for 154 x 154 km in Europe.
 
 ## Develop
 

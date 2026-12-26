@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Builds data/vienna.bin, the real-terrain map, from open data.
 
-  make_terrain.py HGT_DIR NATURAL_EARTH_DIR
+  make_terrain.py places/ID.json HGT_DIR NATURAL_EARTH_DIR
 
-HGT_DIR:  1 arc second tiles N47E015 .. N48E017 from Sonny's LiDAR terrain model of
+writes data/ID.bin, centred on the place file's "center".
+
+HGT_DIR:  the 1 arc second tiles (N47E015.hgt ...) covering the map, from Sonny's LiDAR terrain model of
           Europe (https://sonny.4lima.de, CC BY 4.0).
 NATURAL_EARTH_DIR: {rivers_lake_centerlines,rivers_europe,lakes,lakes_europe,
           urban_areas}.geojson, the ne_10m files of Natural Earth without that prefix (public domain).
@@ -19,20 +21,23 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 SIZE, CELL = 2049, 75.0
-LAT0, LON0 = 47.95, 16.25   # centre of the map; the same numbers are in src/vienna.ts
+place = json.loads(Path(sys.argv[1]).read_text())
+LAT0, LON0 = place['center']
 M_LAT = 111200.0
 M_LON = 111320.0 * math.cos(math.radians(LAT0))
 HALF = (SIZE - 1) * CELL / 2
-hgt_dir, ne_dir = Path(sys.argv[1]), Path(sys.argv[2])
+hgt_dir, ne_dir = Path(sys.argv[2]), Path(sys.argv[3])
 
 # heights: average of 3 x 3 bilinear samples per cell
 xs = np.arange(SIZE) * CELL - HALF
 offsets = (-CELL / 3, 0, CELL / 3)
 total = np.zeros((SIZE, SIZE))
 tiles = {}
-for la in (47, 48):
-    for lo in (15, 16, 17):
-        t = np.fromfile(hgt_dir / f'N{la}E0{lo}.hgt', '>i2').reshape(3601, 3601).astype(np.float32)
+corner = lambda x, y: (math.floor(LAT0 + y / M_LAT), math.floor(LON0 + x / M_LON))
+(south, west), (north, east) = corner(-HALF - CELL, -HALF - CELL), corner(HALF + CELL, HALF + CELL)
+for la in range(south, north + 1):
+    for lo in range(west, east + 1):
+        t = np.fromfile(hgt_dir / f'{"N" if la >= 0 else "S"}{abs(la):02}{"E" if lo >= 0 else "W"}{abs(lo):03}.hgt', '>i2').reshape(3601, 3601).astype(np.float32)
         t[t < -100] = np.nan
         tiles[la, lo] = t
 for dz in offsets:
@@ -166,7 +171,7 @@ h = np.round(level).astype(np.int32)
 d = np.diff(np.diff(h, axis=0, prepend=0), axis=1, prepend=0).astype('<i2')
 raw = d.view(np.uint8).reshape(-1, 2)
 blob = gzip.compress(raw[:, 0].tobytes() + raw[:, 1].tobytes() + cover.tobytes(), 9, mtime=0)
-Path('data/vienna.bin').write_bytes(blob)
+Path(f"data/{place['id']}.bin").write_bytes(blob)
 print(f'heights {h.min()}..{h.max()} m, water {np.mean(cover == 1):.1%}, town {np.mean(cover == 2):.1%}, {len(blob) / 1e6:.2f} MB')
 
 # a preview picture, north up
@@ -176,4 +181,4 @@ for limit, colour in ((-1e9, (110, 150, 80)), (500, (70, 115, 60)), (1600, (135,
     rgb[level > limit] = colour
 rgb[cover == 2] = (170, 150, 140)
 rgb[cover == 1] = (50, 110, 170)
-Image.fromarray(np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)[::-1]).resize((1024, 1024)).save('/tmp/vienna.png')
+Image.fromarray(np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)[::-1]).resize((1024, 1024)).save(f"/tmp/{place['id']}.png")

@@ -6,14 +6,15 @@ import { createChase, eyeCamera, VIEWS } from './camera';
 import { drawCockpit } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
+import { checked, menuKey, showMenu, type Choice, type Menu } from './menu';
+import { placeById } from './places';
+import { decodeTerrain, type RealData } from './realworld';
 import { createPool } from './renderer';
 import { planeFaces, shadowFaces } from './plane';
 import { ringFaces } from './scenery';
 import { drawHud, type Perf } from './ui';
-import { createRealWorld, decodeTerrain, type RealData } from './vienna';
-import { createWorld } from './world';
 
-declare const TERRAIN: string; // data/vienna.bin in base64, filled in by build.mjs
+declare const TERRAIN: Record<string, string>; // data/<id>.bin in base64, filled in by build.mjs
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const g = canvas.getContext('2d', { alpha: false })!;
@@ -21,32 +22,94 @@ const resize = () => {
   canvas.width = Math.min(innerWidth, 1280);
   canvas.height = Math.round((canvas.width * innerHeight) / innerWidth);
 };
-addEventListener('resize', resize);
+addEventListener('resize', () => { resize(); redraw = true; });
 resize();
 
-async function loadTerrain(): Promise<RealData> {
-  const packed = Uint8Array.from(atob(TERRAIN), c => c.charCodeAt(0));
-  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return decodeTerrain(new Uint8Array(await new Response(stream).arrayBuffer()));
+const loaded = new Map<string, RealData>();
+/** A place's data, unpacked the first time it is flown. */
+async function load(id: string): Promise<RealData | null> {
+  if (!placeById(id).real) return null;
+  if (!loaded.has(id)) {
+    const packed = Uint8Array.from(atob(TERRAIN[id]), c => c.charCodeAt(0));
+    const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+    loaded.set(id, decodeTerrain(new Uint8Array(await new Response(stream).arrayBuffer())));
+  }
+  return loaded.get(id)!;
 }
-const vienna = await loadTerrain();
 // each world changes its data (levelling the airports), so it gets a copy
-const copy = (): RealData => ({ height: vienna.height.slice(), cover: vienna.cover.slice() });
-let real = true;
-let world = createRealWorld(copy());
-let state = createState(world);
-let view = 0, stale = false;
+const build = (id: string, data: RealData | null) => placeById(id).create(data && { height: data.height.slice(), cover: data.cover.slice() });
+
+const STORE = 'cpuflightsim.choice';
+function remembered(): Choice {
+  try { return checked(JSON.parse(localStorage.getItem(STORE) ?? 'null')); } catch { return checked(null); }
+}
+
+const first = remembered();
+let placeId = first.place;
+let data = await load(placeId);
+let world = build(placeId, data);
+let home = first.airport, destination = first.destination, mapSize = 1;
+let view = 0, stale = false, redraw = true;
 const cores = navigator.hardwareConcurrency || 4;
 const THREADS = [...new Set([4, 6, 8, 1, 2].filter(n => n <= Math.max(2, cores)))]; // first is the default
 const DISTANCES = [12000, 18000, 7000];
 let threads = 0, distance = 0, assist = true;
 const chase = createChase();
-state.assist = assist;
-let home = 0, destination = 1, mapSize = 1;
+let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
 const restart = (plane: number) => ({ ...createState(world, state.wind, plane, home), assist });
-let pool = createPool(THREADS[0], real ? vienna : null);
+let pool = createPool(THREADS[0], placeId, data);
+
+const root = document.getElementById('menu')!;
+let menu: Menu | null = { choice: first, row: 'start', flying: false };
+let loading = false;
+const show = (note = '') => showMenu(root, menu, (row, code) => {
+  if (!menu || loading) return;
+  menu = { ...menu, row };
+  pressMenu(code);
+}, note);
+
+async function start(choice: Choice) {
+  try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
+  if (choice.place !== placeId) {
+    loading = true;
+    show('Building the world...');
+    await new Promise(done => setTimeout(done, 30)); // let that appear first
+    data = await load(choice.place);
+    world = build(choice.place, data);
+    placeId = choice.place;
+    drawMap = createMap(world);
+    stale = true;
+    loading = false;
+  }
+  home = choice.airport;
+  destination = choice.destination;
+  state = { ...createState(world, choice.wind, choice.plane, home), assist };
+  menu = null;
+  redraw = true;
+  show();
+}
+
+function pressMenu(code: string) {
+  const result = menuKey(menu!, code);
+  menu = result.menu;
+  if (result.action === 'start') void start(menu.choice);
+  else {
+    if (result.action === 'continue') menu = null;
+    show();
+  }
+}
+
 const controls = createInput(window, key => {
+  if (menu) {
+    if (!loading) pressMenu(key);
+    return;
+  }
+  if (key === 'Escape') { // pause and choose
+    menu = { choice: { place: placeId, airport: home, destination, plane: state.plane, wind: state.wind }, row: 'continue', flying: true };
+    show();
+    return;
+  }
   if (key === 'KeyR') state = restart(state.plane);
   const field = ['Digit7', 'Digit8', 'Digit9'].indexOf(key);
   if (field >= 0) {
@@ -55,15 +118,6 @@ const controls = createInput(window, key => {
     state = restart(state.plane);
   }
   if (key === 'KeyP') destination = (destination + 1) % world.airports.length;
-  if (key === 'Digit0') { // the other world
-    real = !real;
-    world = real ? createRealWorld(copy()) : createWorld();
-    drawMap = createMap(world);
-    home = 0;
-    destination = 1;
-    state = restart(state.plane);
-    stale = true;
-  }
   if (key === 'KeyM') mapSize = (mapSize + 1) % 3;
   if (key === 'KeyZ') {
     cycleAutopilot(state);
@@ -91,8 +145,14 @@ let last = 0, pending = 0, frames = 0, busy = 0, since = 0;
 async function frame(now: number) {
   if (!last) last = since = now;
   const dt = Math.min(0.1, (now - last) / 1000);
-  pending += dt;
   last = now;
+  if (menu && !redraw && !stale) { // paused: the last picture stays behind the menu
+    pending = 0;
+    requestAnimationFrame(frame);
+    return;
+  }
+  redraw = false;
+  if (!menu) pending += dt;
   const c = controls();
   chase.orbit += c.orbit! * 1.8 * dt;
   chase.tilt = Math.max(-0.5, Math.min(1.2, chase.tilt + c.tilt! * 1.2 * dt));
@@ -100,7 +160,7 @@ async function frame(now: number) {
 
   if (stale) { // the number of threads or the world was changed
     pool.close();
-    pool = createPool(THREADS[threads], real ? vienna : null);
+    pool = createPool(THREADS[threads], placeId, data);
     stale = false;
   }
   const start = performance.now();
@@ -114,7 +174,10 @@ async function frame(now: number) {
   // the higher the aircraft, the farther one can see
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4);
   await pool.draw(g, W, H, { ...eye, distance: reach }, moving);
-  document.getElementById('loading')?.remove();
+  if (document.getElementById('loading')) {
+    document.getElementById('loading')!.remove();
+    show();
+  }
   if (mode === 'cockpit') drawCockpit(g, W, H, shown);
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km`;
   drawHud(g, W, H, shown, perf, mode);

@@ -6,9 +6,11 @@ import { local, place, runwayHeight } from '../src/airports';
 import { autopilot } from '../src/autopilot';
 import { createState, neutral, step, STEP } from '../src/flight';
 import { createRenderer } from '../src/raster';
-import { at, createRealWorld, decodeTerrain } from '../src/vienna';
+import { PLACES } from '../src/places';
+import { decodeTerrain, projection } from '../src/realworld';
 
-const world = createRealWorld(decodeTerrain(gunzipSync(readFileSync('data/vienna.bin'))));
+const world = PLACES[0].create(decodeTerrain(gunzipSync(readFileSync('data/vienna.bin'))));
+const at = projection([47.95, 16.25]);
 const height = (lat: number, lon: number) => world.heightAt(...at(lat, lon));
 
 test('the land is where it should be', () => {
