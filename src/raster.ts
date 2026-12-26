@@ -1,3 +1,4 @@
+import { exposure, FULL, groundColor, SUN, type Look } from './look';
 import { CELL, COARSE, hash, TILE, type Face, type Tile, type World } from './world';
 
 export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number }
@@ -5,7 +6,7 @@ export interface View { pos: [number, number, number]; yaw: number; pitch: numbe
 const SKY_TOP = [96, 156, 224], HAZE = [186, 214, 236];
 const NEAR = 1;
 const CHUNK = 16; // cells per side
-const SUN = [-0.5, 0.75, -0.43];
+const OLD_SUN = [-0.5, 0.75, -0.43];
 const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128], [46, 96, 50], [150, 138, 128], [128, 112, 108]];
 const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
@@ -17,19 +18,20 @@ interface Chunk { x: number; z: number; res: number; h: Float32Array; colors: Ui
 const parse = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 
 /** Colour with sunlight applied, from the face's normal. */
-function lit(face: Face): Flat {
+function lit(face: Face, sun = SUN): Flat {
   const [a, b, c] = face.p;
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
-  const light = 0.62 + 0.45 * Math.abs((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l);
+  const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
   return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity };
 }
 
 /** Everything about the fixed world that only needs working out once. */
-export function createRenderer(world: World) {
-  const fixed = world.faces.map(lit);
+export function createRenderer(world: World, look: Look = FULL) {
+  const sun = look.relief ? SUN : OLD_SUN;
+  const fixed = world.faces.map(f => lit(f, sun));
   const terrain = world.terrain, { coarse } = terrain;
   const i0 = terrain.i0 / CHUNK, j0 = terrain.j0 / CHUNK, i1 = i0 + terrain.cols / CHUNK, j1 = j0 + terrain.rows / CHUNK;
   const chunks = new Map<number, Chunk>();
@@ -50,17 +52,34 @@ export function createRenderer(world: World) {
         high = Math.max(high, v);
       }
     const colors = new Uint8Array(n * n * 6), wide = CELL * res;
+    // sun and sky at each corner, so that shadows are soft
+    const sunAt = new Float32Array((n + 1) * (n + 1)).fill(1), skyAt = sunAt.slice();
+    if (look.relief)
+      for (let j = 0; j <= n; j++)
+        for (let i = 0; i <= n; i++) {
+          const m = j * (n + 1) + i, e = exposure(world, (ci * CHUNK + i * res) * CELL, (cj * CHUNK + j * res) * CELL, h[m]);
+          sunAt[m] = e.sun;
+          skyAt[m] = e.sky;
+        }
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++)
         for (let t = 0; t < 2; t++) {
           const m = j * (n + 1) + i, a = h[m], b = h[m + 1], c = h[m + n + 1], d = h[m + n + 2];
           const dx = t ? d - c : b - a, dz = t ? c - a : d - b, mean = (a + d) / 2;
           const slope = Math.hypot(dx, dz) / wide;
-          const light = 0.45 + 0.68 * Math.max(0, (-dx * SUN[0] + wide * SUN[1] - dz * SUN[2]) / Math.hypot(dx, wide, dz));
+          const facing = Math.max(0, (-dx * sun[0] + wide * sun[1] - dz * sun[2]) / Math.hypot(dx, wide, dz));
           const gi = ci * CHUNK + i * res, gj = cj * CHUNK + j * res;
           const kind = world.groundKind(gi, gj, mean, slope);
-          const k = (j * n + i) * 6 + t * 3, speckle = 0.94 + hash(gi * 2 + t, gj) * 0.12;
-          for (let q = 0; q < 3; q++) colors[k + q] = Math.min(255, LAND[kind][q] * light * speckle);
+          const base = look.colors ? groundColor(world, kind, LAND[kind], gi, gj, mean, slope) : LAND[kind];
+          const k = (j * n + i) * 6 + t * 3, speckle = look.colors ? 0.975 + hash(gi * 2 + t, gj) * 0.05 : 0.94 + hash(i * 2 + t, j) * 0.12;
+          const corner = t ? m + n + 1 : m + 1;
+          const direct = facing * (sunAt[m] + sunAt[corner] + sunAt[m + n + 2]) / 3;
+          const open = (skyAt[m] + skyAt[corner] + skyAt[m + n + 2]) / 3;
+          for (let q = 0; q < 3; q++) {
+            // warm sunlight, bluish light from the sky in the shade
+            const light = look.relief ? [0.90, 0.84, 0.72][q] * direct + [0.50, 0.56, 0.68][q] * open : 0.45 + 0.68 * facing;
+            colors[k + q] = Math.min(255, base[q] * light * speckle);
+          }
         }
     return { x: ci * CHUNK * CELL, z: cj * CHUNK * CELL, res, h, colors, low, high, trees: null };
   }
@@ -103,6 +122,7 @@ export function createRenderer(world: World) {
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch),
       cr = Math.cos(view.roll), sr = Math.sin(view.roll);
     const [px, py, pz] = view.pos;
+    const clarity = look.air ? 2 + 2 * Math.max(0, Math.min(1, (py - 1500) / 6000)) : 2;
     depth.fill(0);
 
     // sky: bluer the higher the ray points
@@ -189,7 +209,7 @@ export function createRenderer(world: World) {
       if (n < 3) return;
       const distance = Math.hypot(cx[0], cyy[0], cz[0]);
       let haze = Math.min(1, distance / view.distance);
-      haze *= haze;
+      haze = Math.pow(haze, clarity);
       const rgba = (0xff000000 | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze)) >>> 0;
       for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);
     };
@@ -241,7 +261,16 @@ export function createRenderer(world: World) {
       const corner = (i: number, j: number, drop = 0) => vertex(chunk.x + i * res * CELL, h[j * (n + 1) + i] - drop, chunk.z + j * res * CELL);
       for (let j = 0; j < n; j += step)
         for (let i = 0; i < n; i += step) {
-          const k = ((j + (step >> 1)) * n + i + (step >> 1)) * 6;
+          let k = ((j + (step >> 1)) * n + i + (step >> 1)) * 6;
+          if (step * res > 1) { // water does not climb: take the colour of a corner that is on land
+            const m = j * (n + 1) + i, up = step * (n + 1);
+            const a = h[m], b = h[m + step], c = h[m + up], d = h[m + up + step];
+            const top = Math.max(a, b, c, d);
+            if (top - Math.min(a, b, c, d) > 3 && colors[k + 2] > colors[k + 1]) {
+              const ci2 = top === a || top === c ? i : i + step - 1, cj2 = top === a || top === b ? j : j + step - 1;
+              k = (cj2 * n + ci2) * 6;
+            }
+          }
           count = 0; corner(i, j); corner(i + step, j); corner(i + step, j + step);
           draw(colors[k], colors[k + 1], colors[k + 2], 0);
           count = 0; corner(i, j); corner(i + step, j + step); corner(i, j + step);
@@ -286,6 +315,6 @@ export function createRenderer(world: World) {
       const d = Math.hypot(f.p[0][0] - px, f.p[0][2] - pz);
       if (d < view.distance && d < f.near) polygon(f);
     }
-    for (const f of moving) polygon(lit(f));
+    for (const f of moving) polygon(lit(f, sun));
   }
 }
