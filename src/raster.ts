@@ -123,7 +123,7 @@ export function createRenderer(world: World, look: Look = FULL) {
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch),
       cr = Math.cos(view.roll), sr = Math.sin(view.roll);
     const [px, py, pz] = view.pos;
-    const clarity = look.air ? 2 + 2 * Math.max(0, Math.min(1, (py - 1500) / 6000)) : 2;
+    const clear = look.air ? Math.max(0, Math.min(1, (py - 1500) / 6000)) : 0;
     depth.fill(0);
 
     // sky: bluer the higher the ray points
@@ -210,7 +210,8 @@ export function createRenderer(world: World, look: Look = FULL) {
       if (n < 3) return;
       const distance = Math.hypot(cx[0], cyy[0], cz[0]);
       let haze = Math.min(1, distance / view.distance);
-      haze = Math.pow(haze, clarity);
+      haze *= haze;
+      haze += (haze * haze - haze) * clear; // no pow(): this runs for every polygon
       const rgba = (0xff000000 | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze)) >>> 0;
       for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);
     };

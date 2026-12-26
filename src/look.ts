@@ -21,7 +21,7 @@ function noise(x: number, z: number): number {
 /** How much sun reaches a point (cast shadows) and how open it lies (valleys get less sky). */
 export function exposure(world: World, x: number, z: number, h: number): { sun: number; sky: number } {
   let blocked = 0;
-  for (const d of [110, 230, 400, 650, 1000, 1500]) {
+  for (const d of [130, 320, 650, 1300]) {
     const over = world.heightAt(x + SX * d, z + SZ * d) - h - d * TAN;
     if (over > 0) blocked = Math.max(blocked, Math.min(1, over / (d * 0.08)));
   }
