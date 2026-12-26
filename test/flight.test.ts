@@ -228,17 +228,81 @@ test('the airport is flat and there are hills further out', () => {
   assert.ok(highest > 500, `highest ${highest}`);
 });
 
-test('letting go of Down after liftoff does not drop either plane back hard', () => {
-  for (const plane of [0, 1])
+test('letting go of Down after liftoff does not drop any plane back hard', () => {
+  for (const plane of [0, 1, 2, 3])
     for (const hold of [0.5, 1, 2, 3])
-      for (const from of [28, 34, 40]) {
+      for (const from of [[28, 34, 40], [28, 34, 40], [80, 90, 100], [68, 75, 85]][plane]) {
         const s = createState(open, 0, plane);
         let pulled = 0;
-        fly(s, 40, c => {
+        fly(s, 60, c => {
           const pitch = c.airspeed > from && pulled < hold ? 1 : 0;
           if (pitch) pulled += STEP;
           return { throttle: 1, pitch };
         });
         assert.equal(s.crashed, false, `plane ${plane}, held ${hold}s from ${from} m/s: ${s.msg}`);
       }
+});
+
+const jet = (plane: number, speed: number, height = 1500) => {
+  const s = createState(open, 0, plane);
+  Object.assign(s, { y: height, airborne: true, vel: [0, 0, speed], airspeed: speed, thr: 1, flaps: 0 });
+  setAttitude(s, 0, 0, 0);
+  return s;
+};
+const load = (s: State, seconds: number) => {
+  const before = [...s.vel];
+  fly(s, seconds, { pitch: 1 });
+  const a = s.vel.map((v, i) => (v - before[i]) / seconds + (i === 1 ? 9.81 : 0));
+  return Math.abs(a[0] * s.up[0] + a[1] * s.up[1] + a[2] * s.up[2]) / 9.81;
+};
+
+test('jets hold level flight hands off', () => {
+  for (const [plane, speed] of [[2, 250], [3, 180]]) {
+    const s = jet(plane, speed);
+    fly(s, 30);
+    near(s.y, 1500, 120, `plane ${plane} height`);
+  }
+});
+
+test('fighter: supersonic only with afterburner', () => {
+  const dry = jet(2, 280), wet = jet(2, 280);
+  wet.afterburner = true;
+  fly(dry, 120);
+  fly(wet, 120);
+  near(dry.airspeed * 3.6, 1140, 90, 'dry km/h');
+  near(wet.airspeed * 3.6, 1310, 90, 'afterburner km/h');
+});
+
+test('fly-by-wire limits the g: about 9 for the fighter, 2.2 for the airliner', () => {
+  const f = jet(2, 280);
+  fly(f, 0.8, { pitch: 1 });
+  near(load(f, 0.3), 8.5, 1.5, 'fighter g');
+  const a = jet(3, 160);
+  fly(a, 2, { pitch: 1 });
+  near(load(a, 0.5), 2, 0.6, 'airliner g');
+});
+
+test('airliner: bank stops near 40 degrees and cruise is about 830 km/h', () => {
+  const s = jet(3, 180);
+  fly(s, 8, { roll: 1 });
+  near(s.roll / DEG, 40, 6, 'bank');
+  const c = jet(3, 200);
+  fly(c, 180);
+  near(c.airspeed * 3.6, 830, 80, 'speed');
+});
+
+test('airliner takes off and can land again', () => {
+  const t = createState(open, 0, 3);
+  while (!t.airborne && t.z < 3000) fly(t, 0.1, { throttle: 1, pitch: t.airspeed > 70 ? 1 : 0 });
+  assert.ok(t.airborne && t.z < 1600, `ground roll ${t.z}`);
+
+  const s = jet(3, 75, 40);
+  Object.assign(s, { z: -500, flaps: 3, thr: 0.4 });
+  // hold speed with the throttle, sink rate with the stick
+  for (let i = 0; i < 900 && s.airborne && !s.crashed; i++) {
+    const want = s.y > 14 ? -3 : -1;
+    fly(s, 0.1, { pitch: Math.max(-1, Math.min(1, (want - s.vel[1]) * 0.25)), throttle: s.y < 14 ? -1 : Math.max(-1, Math.min(1, (72 - s.airspeed) * 0.3)) });
+  }
+  assert.equal(s.crashed, false, s.msg);
+  assert.match(s.msg, /landing/);
 });

@@ -218,6 +218,18 @@ export function createRenderer(world: World) {
       }
     }
 
+    // open sea beyond the edge of the map
+    const reach = Math.ceil(view.distance / span);
+    for (let cj = Math.floor((pz + HALF) / span) - reach; cj <= Math.floor((pz + HALF) / span) + reach; cj++)
+      for (let ci = Math.floor((px + HALF) / span) - reach; ci <= Math.floor((px + HALF) / span) + reach; ci++) {
+        if (ci >= 0 && cj >= 0 && ci < CHUNKS && cj < CHUNKS) continue;
+        const x = ci * span - HALF, z = cj * span - HALF;
+        if (hidden(x + span / 2, WATER, z + span / 2, span * 0.71)) continue;
+        count = 0;
+        vertex(x, WATER, z); vertex(x + span, WATER, z); vertex(x + span, WATER, z + span); vertex(x, WATER, z + span);
+        draw(LAND[0][0], LAND[0][1], LAND[0][2], 0);
+      }
+
     for (const f of fixed) if (Math.hypot(f.p[0][0] - px, f.p[0][2] - pz) < view.distance) polygon(f);
     for (const f of moving) polygon(lit(f));
   };

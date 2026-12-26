@@ -51,9 +51,9 @@ Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figu
 1. Aerobatic plane (done).
 2. Renderer prototype and measurement on the user's machine (`src/bench/`, plain TypeScript, Blob-URL workers). WebAssembly only if the numbers call for it.
 3. Bigger low-poly world (hills, light and shadow, haze, trees) on the new renderer, using a heightmap that real elevation data can replace later.
-4. Jet fighter and a small Boeing-style airliner (needs a longer runway). The user also accepts a blocky look if easier; low-poly was chosen.
+4. (Done) Jet fighter and a small Boeing-style airliner (needs a longer runway). The user also accepts a blocky look if easier; low-poly was chosen.
 
-The full cockpit instrument set comes after these.
+The full cockpit instrument set comes after these: it is the next open item. Fly-by-wire for the jets and all aircraft figures are in `src/aircraft.ts`; they are approximations, not handbook data, except for the trainer.
 
 ## 6. Iterations
 

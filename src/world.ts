@@ -54,7 +54,7 @@ function createTerrain(): Terrain {
 function sample({ height }: Terrain, x: number, z: number): number {
   const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
   const i = Math.floor(fx), j = Math.floor(fz);
-  if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return 0;
+  if (i < 0 || j < 0 || i >= SIZE - 1 || j >= SIZE - 1) return WATER; // open sea all round
   const u = fx - i, v = fz - j, n = j * SIZE + i;
   const a = height[n], d = height[n + SIZE + 1];
   // the same two triangles per cell that are drawn
@@ -81,8 +81,8 @@ export function createWorld(): World {
     quad(x, z, x + s, z + s, ['#4f8a3c', '#8aa04a', '#b3a055', '#3f7436'][i % 4], 0.001 + (i % 40) * 0.00002);
   }
   quad(1500, -3500, 1800, 4800, '#346ea8', 0.003);
-  quad(-30, -100, 30, 2100, '#46484b', 0.004);
-  for (let z = -60; z < 2060; z += 80) quad(-1.5, z, 1.5, z + 40, '#eeeeee', 0.006);
+  quad(-30, -100, 30, 3000, '#46484b', 0.004);
+  for (let z = -60; z < 2960; z += 80) quad(-1.5, z, 1.5, z + 40, '#eeeeee', 0.006);
 
   function box(x: number, z: number, w: number, h: number, colors: string[]) {
     const base: Vec3[] = [[x - w, 0, z - w], [x + w, 0, z - w], [x + w, 0, z + w], [x - w, 0, z + w]];
@@ -105,5 +105,5 @@ export function createWorld(): World {
   const rings = ([[0, 130, 2400], [600, 220, 3900], [2600, 320, 2000], [2400, 300, -600], [0, 200, -2200], [0, 60, -900]] as Vec3[])
     .map(([x, y, z]) => ({ x, y: Math.max(y, heightAt(x, z) + 80), z }));
 
-  return { heightAt, terrain, faces, boxes, rings, onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 2100 };
+  return { heightAt, terrain, faces, boxes, rings, onRunway: (x, z) => Math.abs(x) < 30 && z > -100 && z < 3000 };
 }

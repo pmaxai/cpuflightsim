@@ -36,6 +36,7 @@ const controls = createInput(window, key => {
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
   const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
   if (pick >= 0) state = createState(world, state.wind, pick);
+  if (key === 'KeyB' && FLEET[state.plane].afterburner) state.afterburner = !state.afterburner;
   if (key === 'KeyF') state.flaps = Math.min(FLEET[state.plane].flapDegrees.length - 1, state.flaps + 1);
   if (key === 'KeyV') state.flaps = Math.max(0, state.flaps - 1);
   if (key === 'KeyN') state.wind = (state.wind + 1) % WINDS.length;

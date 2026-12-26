@@ -12,6 +12,18 @@ export interface Aircraft {
   trim: number;              // starting trim, degrees
   maxTouchdown: number;      // m/s over the ground
   takeoffHint: string;
+  refSpeed: number;          // m/s at which the controls are fully effective
+  groundPitch: number;       // highest nose angle on the runway, degrees
+  rotateRate: number;        // degrees per second on the runway
+  startFlaps: number;
+  chase: number;             // chase camera distance, m
+  dial: number;              // top of the airspeed dial, km/h
+  maxBank?: number;          // degrees
+  /** Fly-by-wire: the stick asks for g, and letting go holds the flight path. */
+  fbw?: { maxG: number; minG: number };
+  afterburner?: number;      // thrust multiplier
+  dragRise?: { from: number; amount: number }; // extra drag near the speed of sound
+  airbrake?: number;         // extra drag coefficient with Space in flight
 }
 
 /** Light trainer, modelled on the Cessna 172S at maximum weight. SI units. */
@@ -33,6 +45,7 @@ const TRAINER: Aircraft = {
   thrust: v => Math.max(0, 2400 + 1.15 * v - 0.252 * v * v),
   rollRate: 1.6, elevatorUp: 11, elevatorDown: 9, pitchStiffness: 9, pitchDamping: 3,
   trim: 7, maxTouchdown: 45,
+  refSpeed: 35, groundPitch: 12, rotateRate: 18, startFlaps: 0, chase: 22, dial: 480,
   takeoffHint: 'At 100 km/h hold Down arrow for a second to lift off',
 };
 
@@ -46,10 +59,41 @@ const AEROBATIC: Aircraft = {
   thrust: v => Math.min(3800, (0.8 * 224000) / Math.max(v, 1)),
   rollRate: 4.5, elevatorUp: 14, elevatorDown: 14, pitchStiffness: 30, pitchDamping: 8,
   trim: 6, maxTouchdown: 55,
+  refSpeed: 35, groundPitch: 12, rotateRate: 18, startFlaps: 0, chase: 22, dial: 480,
   takeoffHint: 'At 130 km/h hold Down arrow briefly to lift off',
 };
 
-export const FLEET = [TRAINER, AEROBATIC];
+/** Single-engine fighter in the class of the F-16. */
+const FIGHTER: Aircraft = {
+  name: 'Jet fighter',
+  mass: 12000, wingArea: 28, aspectRatio: 3.2, oswald: 0.8,
+  cd0: 0.022, cdIdle: 0.01, cl0: 0.05, clAlpha: 3.8,
+  flapDegrees: [0, 20], flapCl: [0, 0.35], flapCd: [0, 0.03],
+  clMax: [1.55, 1.75], clMin: -1,
+  thrust: () => 76000,
+  rollRate: 4, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 14, pitchDamping: 7,
+  trim: 0, maxTouchdown: 110,
+  takeoffHint: 'At 300 km/h hold Down arrow to lift off. B lights the afterburner',
+  refSpeed: 80, groundPitch: 14, rotateRate: 10, startFlaps: 1, chase: 28, dial: 1500,
+  fbw: { maxG: 9, minG: -3 }, afterburner: 1.65, dragRise: { from: 280, amount: 0.03 }, airbrake: 0.06,
+};
+
+/** Twin-engine airliner in the class of the Boeing 737-700, partly loaded. */
+const AIRLINER: Aircraft = {
+  name: 'Airliner (small Boeing class)',
+  mass: 60000, wingArea: 125, aspectRatio: 9.4, oswald: 0.8,
+  cd0: 0.022, cdIdle: 0.008, cl0: 0.2, clAlpha: 5.2,
+  flapDegrees: [0, 5, 15, 30], flapCl: [0, 0.35, 0.7, 1.2], flapCd: [0, 0.006, 0.02, 0.075],
+  clMax: [1.45, 1.9, 2.2, 2.6], clMin: -0.8,
+  thrust: v => 220000 * Math.max(0.4, 1 - v / 700),
+  rollRate: 0.4, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 5, pitchDamping: 4,
+  trim: 0, maxTouchdown: 95,
+  takeoffHint: 'At 260 km/h hold Down arrow to lift off',
+  refSpeed: 70, groundPitch: 11, rotateRate: 4, startFlaps: 1, chase: 70, dial: 1000,
+  maxBank: 40, fbw: { maxG: 2.2, minG: 0 }, dragRise: { from: 200, amount: 0.03 }, airbrake: 0.05,
+};
+
+export const FLEET = [TRAINER, AEROBATIC, FIGHTER, AIRLINER];
 export const RHO = 1.225;
 export const G = 9.81;
 

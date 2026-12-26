@@ -16,6 +16,7 @@ test('every view and attitude renders, and bands join up', () => {
     const s = createState(world);
     s.y = 200;
     setAttitude(s, 1, pitch, roll);
+    s.plane = roll === 0 ? 2 : 3;
     for (const mode of VIEWS) {
       const view = { ...camera(mode, s), distance: 9000 };
       const moving = [...ringFaces(world, s), ...planeFaces(s)];

@@ -20,13 +20,18 @@ A small browser flight sim that renders on the CPU only: no WebGL, no WebGPU. A 
 | F / V | Flaps down / up |
 | N | Wind: calm, light, moderate |
 | C | Camera: front, cockpit, chase |
-| Space | Brake |
+| Space | Wheel brakes; airbrake in flight (jets) |
 | R | Restart |
 | G | View distance: 12, 18, 7 km |
 | T | Rendering threads (4 is the default) |
-| 1 / 2 | Trainer / aerobatic plane (restarts on the runway) |
+| 1 / 2 / 3 / 4 | Trainer, aerobatic, jet fighter, airliner (restarts on the runway) |
+| B | Afterburner (jet fighter) |
 
 ## Flying it
+
+The jets are fly-by-wire: let go and they hold their flight path, so there is no trimming. The airliner will not bank past 40 degrees. Raise flaps with V once you are climbing.
+
+For the two propeller planes:
 
 - **Take off:** full throttle, at about 100 km/h hold Down for a second, then let go.
 - **Cruise:** trim down with Q until it stops climbing (the aerobatic plane needs several taps).
