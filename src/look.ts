@@ -49,8 +49,8 @@ export function groundColor(world: World, kind: number, plain: number[], i: numb
   else c = plain;
   // above the tree line: pasture, then rock, then snow, with ragged borders
   if (kind === 1 || kind === 2 || kind === 3 || kind === 7 || kind === 4 || kind === 5) {
-    if (kind !== 4 && kind !== 5) c = mix(c, ALP, (ragged - (rock - 380)) / 160);
-    const stony = Math.max((ragged - (rock - 90)) / 200, (slope - 0.95) / 0.35);
+    if (kind !== 4 && kind !== 5) c = mix(c, ALP, (ragged - (rock - 140)) / 140);
+    const stony = Math.max((ragged - (rock + 60)) / 200, (slope - 0.95) / 0.35);
     c = mix(c, ROCK, stony);
     c = mix(c, SNOW, (ragged - snow) / 180 - Math.max(0, slope - 0.9));
   }

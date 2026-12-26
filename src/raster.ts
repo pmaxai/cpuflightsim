@@ -13,7 +13,7 @@ const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
 interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number }
 /** A square of 16 x 16 cells, sampled every `res` cells: 1 from a tile, COARSE from the overview. */
-interface Chunk { x: number; z: number; res: number; h: Float32Array; colors: Uint8Array; low: number; high: number; trees: number[] | null }
+interface Chunk { x: number; z: number; res: number; h: Float32Array; colors: Uint8Array; wet: Uint8Array; low: number; high: number; trees: number[] | null }
 
 const parse = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 
@@ -51,7 +51,7 @@ export function createRenderer(world: World, look: Look = FULL) {
         low = Math.min(low, v);
         high = Math.max(high, v);
       }
-    const colors = new Uint8Array(n * n * 6), wide = CELL * res;
+    const colors = new Uint8Array(n * n * 6), wet = new Uint8Array(n * n), wide = CELL * res;
     // sun and sky at each corner, so that shadows are soft
     const sunAt = new Float32Array((n + 1) * (n + 1)).fill(1), skyAt = sunAt.slice();
     if (look.relief)
@@ -71,17 +71,18 @@ export function createRenderer(world: World, look: Look = FULL) {
           const gi = ci * CHUNK + i * res, gj = cj * CHUNK + j * res;
           const kind = world.groundKind(gi, gj, mean, slope);
           const base = look.colors ? groundColor(world, kind, LAND[kind], gi, gj, mean, slope) : LAND[kind];
+          if (kind === 0) wet[j * n + i] = 1;
           const k = (j * n + i) * 6 + t * 3, speckle = look.colors ? 0.975 + hash(gi * 2 + t, gj) * 0.05 : 0.94 + hash(i * 2 + t, j) * 0.12;
           const corner = t ? m + n + 1 : m + 1;
           const direct = facing * (sunAt[m] + sunAt[corner] + sunAt[m + n + 2]) / 3;
           const open = (skyAt[m] + skyAt[corner] + skyAt[m + n + 2]) / 3;
           for (let q = 0; q < 3; q++) {
             // warm sunlight, bluish light from the sky in the shade
-            const light = look.relief ? [0.90, 0.84, 0.72][q] * direct + [0.50, 0.56, 0.68][q] * open : 0.45 + 0.68 * facing;
+            const light = look.relief ? [0.90, 0.84, 0.72][q] * direct + [0.58, 0.64, 0.76][q] * open : 0.45 + 0.68 * facing;
             colors[k + q] = Math.min(255, base[q] * light * speckle);
           }
         }
-    return { x: ci * CHUNK * CELL, z: cj * CHUNK * CELL, res, h, colors, low, high, trees: null };
+    return { x: ci * CHUNK * CELL, z: cj * CHUNK * CELL, res, h, colors, wet, low, high, trees: null };
   }
 
   /** The chunk to draw: in detail if wanted and here, else from the overview. */
@@ -256,7 +257,7 @@ export function createRenderer(world: World, look: Look = FULL) {
       const slant = Math.hypot(away, py);
       const wanted = slant < 2500 ? 1 : slant < 5000 ? 2 : slant < 9000 ? 4 : slant < 22000 ? 8 : 16;
       const chunk = wanted < COARSE ? chunkAt(ci, cj, true) : rough;
-      const { h, colors, res } = chunk, n = CHUNK / res;
+      const { h, colors, wet, res } = chunk, n = CHUNK / res;
       const step = Math.max(1, wanted / res); // in samples of this chunk
       const corner = (i: number, j: number, drop = 0) => vertex(chunk.x + i * res * CELL, h[j * (n + 1) + i] - drop, chunk.z + j * res * CELL);
       for (let j = 0; j < n; j += step)
@@ -266,7 +267,7 @@ export function createRenderer(world: World, look: Look = FULL) {
             const m = j * (n + 1) + i, up = step * (n + 1);
             const a = h[m], b = h[m + step], c = h[m + up], d = h[m + up + step];
             const top = Math.max(a, b, c, d);
-            if (top - Math.min(a, b, c, d) > 3 && colors[k + 2] > colors[k + 1]) {
+            if (top - Math.min(a, b, c, d) > 3 && wet[k / 6]) {
               const ci2 = top === a || top === c ? i : i + step - 1, cj2 = top === a || top === b ? j : j + step - 1;
               k = (cj2 * n + ci2) * 6;
             }
