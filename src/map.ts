@@ -1,3 +1,4 @@
+import { approachFrom } from './nav';
 import { place } from './airports';
 import { visited, visitedText } from './explore';
 import { LABELS } from './labels';
@@ -88,7 +89,7 @@ export function createMap(world: World) {
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(px, py);
-    ctx.lineTo(...at(...place(goal, -12000, 0)));
+    ctx.lineTo(...at(...place(approachFrom(goal), -12000, 0)));
     ctx.lineTo(...at(goal.x, goal.z));
     ctx.stroke();
 

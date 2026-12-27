@@ -2,7 +2,7 @@ import { local, place, runwayHeight, type Airport } from './airports';
 import { aimPoint, approachSpeed } from './landing';
 import { FLEET } from './aircraft';
 import { GEAR_HEIGHT, neutral, type Controls, type State } from './flight';
-import { finalLength, steerTo } from './nav';
+import { approachFrom, finalLength, steerTo } from './nav';
 import type { World } from './world';
 
 export interface Autopilot {
@@ -16,8 +16,8 @@ export interface Autopilot {
 }
 const DEG = Math.PI / 180;
 const CLIMB = 0.035;  // height gained per metre that can be counted on
-/** Hills stand in the straight approach of these: they have to be landed on by hand. */
-const BY_HAND = new Set(['LOIJ', 'LOKL']);
+/** Hills stand around this one: it has to be landed on by hand. */
+const BY_HAND = new Set(['LOKL']);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -32,9 +32,10 @@ export function cycleAutopilot(s: State): void {
 }
 
 /** Turns the autopilot's targets into control inputs. The pilot's keys change the targets. */
-export function autopilot(s: State, pilot: Controls, destination: Airport, dt: number, world: World): Controls {
+export function autopilot(s: State, pilot: Controls, field_: Airport, dt: number, world: World): Controls {
   const ap = s.autopilot;
   if (!ap) return pilot;
+  const destination = approachFrom(field_);
   if (!s.airborne) return rollOut(s, destination);
   ap.altitude = Math.max(50, ap.altitude + pilot.pitch * 40 * dt);
   ap.speed = Math.max(25, ap.speed + pilot.throttle * 15 * dt);

@@ -4,6 +4,7 @@ import { autopilot } from '../src/autopilot';
 import { createState, neutral, step, STEP, setAttitude } from '../src/flight';
 import { local, onRunway, place } from '../src/airports';
 import { FLEET } from '../src/aircraft';
+import { approachFrom } from '../src/nav';
 import { world, airport } from './austria';
 
 // from 7 km out and a little beside the line, the autopilot lands and stops on the runway
@@ -37,6 +38,21 @@ test('the autopilot circles to gain height and gets the trainer over the Arlberg
     circled ||= !!s.autopilot?.circle;
   }
   assert.ok(circled);
+  assert.equal(s.crashed, false, s.msg);
+  assert.equal(s.autopilot, null, 'did not arrive');
+  assert.ok(onRunway(world.airports, s.x, s.z));
+});
+
+test('St. Johann is approached from the other end, clear of the hill', () => {
+  const to = world.airports[airport('LOIJ')], in_ = approachFrom(to), from = world.airports[airport('LOXZ')], open = { ...world, boxes: [] };
+  const s = createState(open, 0, 0, airport('LOXZ')), yaw = Math.atan2(to.x - from.x, to.z - from.z);
+  assert.ok(Math.abs(local(to, in_.x, in_.z).along - to.length) < 1);
+  Object.assign(s, { y: from.elevation + 400, airborne: true, thr: 0.8, assist: true, flown: 100 });
+  s.vel = [Math.sin(yaw) * 55, 0, Math.cos(yaw) * 55];
+  setAttitude(s, yaw, 0.03, 0);
+  s.autopilot = { mode: 'land', altitude: s.y, heading: yaw, speed: 55, climbAngle: 0 };
+  for (let i = 0; i < 6000 / STEP && !s.crashed && (s.autopilot || s.airborne); i++)
+    step(s, autopilot(s, neutral(), to, STEP, open), open, STEP);
   assert.equal(s.crashed, false, s.msg);
   assert.equal(s.autopilot, null, 'did not arrive');
   assert.ok(onRunway(world.airports, s.x, s.z));

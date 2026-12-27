@@ -72,14 +72,14 @@ listened to; no browser other than headless Chromium has been tried.
 
 Known limits: airfield layouts are invented; main roads and railways are routed over the height grid (places/roads.json, tools/roads.ts), so
 approximate; no small roads or streams; the smaller rivers are computed, not surveyed; the autopilot lands
-(not at LOIJ and LOKL) but goes round or circles when it arrives too high, and in the narrow Inn valley it can fly
+(not at LOKL) but goes round or circles when it arrives too high, and in the narrow Inn valley it can fly
 into a wall on the way to Innsbruck; the straight final into Innsbruck from the west and into Zell am See from the
 reversed end run into mountains; rings and buildings have simple collision shapes.
 
 ## 8. Ideas for later
 
 - Motorways and railways from surveyed data (they are routed by the game's own tool now).
-- An autopilot that follows valleys and can circle to gain height.
+- An autopilot that follows valleys on the way through the mountains.
 - Gamepad or joystick (ask first).
 - More countries: the map's origin and projection are for Austria; a second map would be a second place.
 

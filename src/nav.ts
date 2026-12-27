@@ -25,6 +25,15 @@ export function guidance(s: State, airport: Airport): Guidance {
   return { distance, bearing: bearing(dx, dz), seconds: speed > 10 ? distance / speed : null, ils: inRange ? { localizer, glideslope } : null };
 }
 
+/** Fields with a hill in the usual approach: the autopilot comes to these from the other end. */
+const OTHER_END = new Set(['LOIJ']);
+/** The runway as it is approached on autopilot. */
+export function approachFrom(a: Airport): Airport {
+  if (!OTHER_END.has(a.code)) return a;
+  const [x, z] = place(a, a.length, 0);
+  return { ...a, x, z, heading: a.heading + Math.PI, elevation: runwayHeight(a, a.length), slope: -a.slope };
+}
+
 /** Where the autopilot steers: 12 km out on the approach, then down the runway line. */
 /** Where the final approach is joined, m before the threshold: closer in where a mountain stands further out. */
 export const finalLength = (a: Airport): number => a.code === 'LOWI' ? 7000 : 12000;
