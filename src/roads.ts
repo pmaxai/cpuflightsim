@@ -80,16 +80,18 @@ function vehicle(faces: Face[], at: Vec3, s: number, c: number, long: number, wi
 }
 
 /** Cars, lorries and trains near the viewer. */
-export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: number, y: number, z: number): Face[] {
+export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: number, y: number, z: number, night = false): Face[] {
   const faces: Face[] = [];
   if (!routes) return faces;
   const { squares } = indexOf(routes);
   const ci = Math.floor(x / SQUARE), cj = Math.floor(z / SQUARE);
-  for (let i = ci - 1; i <= ci + 1; i++)
-    for (let j = cj - 1; j <= cj + 1; j++)
+  // at night their lamps are seen from much further off
+  const around = night ? 2 : 1;
+  for (let i = ci - around; i <= ci + around; i++)
+    for (let j = cj - around; j <= cj + around; j++)
       for (const t of squares.get(`${i},${j}`) ?? []) {
         const rail = routes[t.route].kind === 1;
-        const reach = rail ? 4500 : 2200;
+        const reach = night ? 6000 : rail ? 4500 : 2200;
         if (Math.hypot(t.a[0] - x, t.a[1] - y, t.a[2] - z) > reach) continue;
         // on the right of the road each way; a railway has one train now and then
         for (const way of rail ? [t.route % 2 ? 1 : -1] : [1, -1]) {
@@ -104,7 +106,12 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
               const off = rail ? 0 : way * 5.5;
               const at: Vec3 = [t.a[0] + (t.b[0] - t.a[0]) * f + c * off, t.a[1] + (t.b[1] - t.a[1]) * f, t.a[2] + (t.b[2] - t.a[2]) * f - s * off];
               const pick = hash(n, t.route * 7 + way + 3);
-              if (rail) vehicle(faces, at, s, c, 24, 3.2, 4, k === 0 ? '#b3202a' : '#d9dadc', '#7d8188');
+              if (night) {
+                // head lamps to the front, red to the back; nothing else is seen of them
+                const lamp = (u: number, colour: string) => faces.push({ c: colour, glow: true, bias: 0.008, p: [[at[0] + s * u - c * 0.9, at[1] + 1, at[2] + c * u + s * 0.9], [at[0] + s * u + c * 0.9, at[1] + 1, at[2] + c * u - s * 0.9], [at[0] + s * u + c * 0.9, at[1] + 1.8, at[2] + c * u - s * 0.9], [at[0] + s * u - c * 0.9, at[1] + 1.8, at[2] + c * u + s * 0.9]] });
+                if (rail) lamp(way * 12, k === 0 ? '#fff4c0' : '#e8d890');
+                else { lamp(way * 2.6, '#fff4c0'); lamp(-way * 2.6, '#ff2a1a'); }
+              } else if (rail) vehicle(faces, at, s, c, 24, 3.2, 4, k === 0 ? '#b3202a' : '#d9dadc', '#7d8188');
               else if (pick > 0.78) vehicle(faces, at, s, c, 16, 3, 4, PAINT[Math.floor(pick * 40) % PAINT.length], '#e4e4e0');
               else vehicle(faces, at, s, c, 5, 2.2, 1.6, PAINT[Math.floor(pick * 60) % PAINT.length], '#9aa3ad');
             }

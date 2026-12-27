@@ -67,7 +67,7 @@ export function routes(spec: { road: { line: number[][] }[]; rail: { line: numbe
           // ground that falls away sideways is no place for a road either
           const side = Math.max(Math.abs(height[k(a + 1, b)] - height[k(a - 1, b)]), Math.abs(height[k(a, b + 1)] - height[k(a, b - 1)])) / (2 * CELL) / 0.08;
           let step = d * (1 + grade * grade + side * side);
-          if (cover[k(a, b)] === 1) step *= 6; // bridges are short
+          if (cover[k(a, b)] === 1) step *= 25; // bridges are short
           if (used.has(k(a, b))) step *= kind ? 1.6 : 0.95;
           if (blocked(a, b)) step *= 40;
           const c = cost[n] + step;
