@@ -38,6 +38,8 @@ export const MISSIONS: Mission[] = [
   { ...day, id: 'night', name: 'Landing: night into Graz', about: 'Follow the lights and the hoops.', plane: BIZJET, at: 'LOWG', final: 6000, land: true, time: 2 },
   { ...day, id: 'deadstick', name: 'Glider: home to Zeltweg', about: 'No engine. Turn back, keep the speed near 110 km/h and land at Zeltweg.', plane: GLIDER, at: 'LOXZ',
     air: [47.24, 14.86, 1800, 90], land: true },
+  { ...day, id: 'thermals', name: 'Glider: climb on warm air', about: 'The rings are higher than you are. Circle under the small clouds where the beeps quicken, then fly on.', plane: GLIDER, at: 'LOXZ',
+    air: [47.215, 14.80, 1350, 270], rings: [[47.222, 14.76, 1650], [47.24, 14.70, 1750]] },
   { ...day, id: 'glockner', name: 'Over the Grossglockner', about: 'From Zell am See up the valley to the highest mountain of Austria.', plane: TURBOPROP, at: 'LOWZ',
     air: [47.33, 12.79, 2100, 195], season: 1, rings: [[47.27, 12.765, 2300], [47.20, 12.735, 3000], [47.12, 12.715, 3800], [47.0742, 12.6947, 4050]] },
   { ...day, id: 'danube', name: 'Low along the Danube', about: 'The Wachau from Melk to Krems, fast and low.', plane: FIGHTER, at: 'LOAV',
@@ -119,7 +121,9 @@ export function advance(run: Run, s: State, world: World, dt: number): void {
     const rings = missionRings(m), from = spot(m.air![0], m.air![1]);
     let length = Math.hypot(rings[0].x - from[0], rings[0].z - from[1]);
     for (let n = 1; n < rings.length; n++) length += Math.hypot(rings[n].x - rings[n - 1].x, rings[n].z - rings[n - 1].z);
-    const par = length / (m.plane === FIGHTER ? 150 : m.plane === TURBOPROP ? 115 : m.plane === AEROBATIC ? 70 : 55);
+    // a glider must also find the height it needs, at about a metre a second
+    const par = m.plane === GLIDER ? length / 33 + Math.max(0, rings[rings.length - 1].y - m.air![2])
+      : length / (m.plane === FIGHTER ? 150 : m.plane === TURBOPROP ? 115 : m.plane === AEROBATIC ? 70 : 55);
     const stars = run.time < par * 1.1 ? 3 : run.time < par * 1.4 ? 2 : 1;
     const best = bestText(m);
     keep(m.id, { stars, time: run.time });

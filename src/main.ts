@@ -18,6 +18,8 @@ import { planeFaces, shadowFaces, standOn } from './plane';
 import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
 import { drawFall, makeSky } from './weather';
 import { advance, drawMission, MISSIONS, missionRings, missionState, type Run } from './missions';
+import { cloudCaps } from './air';
+import { trafficState } from './traffic';
 import { papiFaces, ringFaces } from './scenery';
 import type { Touch } from './flight';
 import { drawHud, type Perf } from './ui';
@@ -81,11 +83,13 @@ const GUIDE = 'cpuflightsim.guide';
 let guide = true; // key 0: the hoops along the glide path; remembered
 try { guide = localStorage.getItem(GUIDE) !== 'off'; } catch { /* private window */ }
 let seen: Touch | undefined, rating: { r: Rating; best: number; until: number; plane: number } | undefined;
+const GLIDER = 4; // place of the glider in the fleet
 const chase = createChase(), flyby = createFlyby();
 // the last minute of flight, thirty pictures a second, for watching again
 const tape: State[] = [];
 const RATE = 30, LENGTH = 60 * RATE;
 let replay: { at: number; view: number } | undefined, sinceTaped = 0;
+let airTime = 0; // for the other aircraft
 let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
 let run: Run | undefined;
@@ -277,6 +281,8 @@ async function frame(now: number) {
   here.stream?.update([[state.x, state.z], [state.x + Math.sin(state.yaw) * state.airspeed * 20, state.z + Math.cos(state.yaw) * state.airspeed * 20]], NEAR);
   const waiting = here.stream ? !here.stream.ready(state.x, state.z) : false;
   if (waiting || replay) pending = 0; // the flight holds until the ground has arrived
+  state.warmth = sky.warmth;
+  if (!menu && !waiting) airTime += dt;
   for (; pending >= STEP; pending -= STEP) {
     step(state, autopilot(state, c, world.airports[destination], STEP, world), world, STEP);
     if (run) advance(run, state, world, STEP);
@@ -305,7 +311,15 @@ async function frame(now: number) {
   const moving = ringFaces(world, shown);
   if (guide && !replay) moving.push(...guideFaces(shown, world.airports));
   moving.push(...papiFaces(world, shown));
+  if (shown.plane === GLIDER) moving.push(...cloudCaps(world, shown.x, shown.z, sky.warmth));
+  const others: State[] = [];
+  for (const a of world.airports) {
+    const other = trafficState(world, shown, a, airTime);
+    // not through the player's own aircraft
+    if (other && Math.hypot(other.x - shown.x, other.z - shown.z) < 6000 && Math.hypot(other.x - shown.x, other.y - shown.y, other.z - shown.z) > 80) others.push(other);
+  }
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : mode === 'flyby' ? flyby(shown, world) : eyeCamera(shown);
+  for (const other of others.slice(0, 2)) moving.push(...planeFaces(other, now / 1000, eye.pos));
   const craft = planeFaces(shown, now / 1000, eye.pos);
   moving.push(...shadowFaces(craft, shown, world));
   if (!inside) moving.push(...standOn(craft, shown, world));
@@ -353,7 +367,7 @@ async function frame(now: number) {
     g.textAlign = 'center';
     g.fillText(`REPLAY  -${Math.ceil((tape.length - replay.at) / RATE)} s    C camera, Enter flies on`, W / 2, H - 120);
   }
-  drawMap(g, W, H, shown, destination, mapSize);
+  drawMap(g, W, H, shown, destination, mapSize, others);
   if (waiting) {
     g.fillStyle = '#fff';
     g.font = 'bold 18px monospace';

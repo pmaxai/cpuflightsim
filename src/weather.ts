@@ -10,6 +10,7 @@ export interface Sky {
   visibility: number; // metres; how far one can see at most
   night: boolean;
   season: number;     // index into SEASONS
+  warmth: number;     // for thermals, 0..1
 }
 
 export const TIMES = ['day', 'evening', 'night'] as const;
@@ -44,6 +45,7 @@ export function makeSky({ time, weather, season }: Conditions): Sky {
     top: dull(light.top, bright * (grey > 0.8 ? 0.95 : 1)), haze: dull(light.haze), cloudRgb: dull(light.cloud, bright * (1 - grey * 0.2)),
     tint: light.tint.map(v => v * bright) as RGB, sun: time === 2 ? sun * 0.5 : sun, ambient, cloud, visibility, night: time === 2,
     season: weather === 5 ? 2 : season, // it does not snow onto summer meadows
+    warmth: [1, 0.35, 0][time] * [1, 1, 0.25, 0.4, 0, 0][weather] * [1, 0.7, weather === 5 ? 0 : 0.3][season],
   };
 }
 export const FINE = makeSky({ time: 0, weather: 0, season: 0 });

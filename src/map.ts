@@ -31,7 +31,7 @@ export function createMap(world: World) {
   let whole: ReturnType<typeof picture> | undefined, local: ReturnType<typeof picture> | undefined, age = 0;
 
   /** size 1: corner map of the surroundings; size 2: the whole world. */
-  return function drawMap(ctx: CanvasRenderingContext2D, W: number, H: number, s: State, destination: number, size: number): void {
+  return function drawMap(ctx: CanvasRenderingContext2D, W: number, H: number, s: State, destination: number, size: number, others: { x: number; z: number }[] = []): void {
     if (!size) return;
     // the whole map has the shape of the land
     const side = size === 1 ? Math.min(230, H * 0.4) : Math.min(W - 20, ((H - 140) * width) / tall);
@@ -67,6 +67,13 @@ export function createMap(world: World) {
     ctx.lineTo(...at(goal.x, goal.z));
     ctx.stroke();
 
+    ctx.fillStyle = '#5ce1ff';
+    for (const o of others) {
+      const [ox, oz] = at(o.x, o.z);
+      ctx.beginPath();
+      ctx.arc(ox, oz, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
     world.rings.forEach((r, n) => {
       if (s.passed[n]) return;
       ctx.fillStyle = n === s.passed.indexOf(false) || !world.ordered ? '#ff8c00' : '#c8b090';

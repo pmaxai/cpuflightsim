@@ -110,3 +110,9 @@ At night towns and runways are lit and there are stars. Snowfall turns the count
 "Flight" at the top of the menu: free flight, or a task — landings in snow, at night, in a crosswind, a glider without
 an engine, and ring courses against the clock over Vienna, the Red Bull Ring, the Grossglockner and the Wachau.
 Up to three stars each; the best result is kept in the browser. R flies a task again.
+
+## Air and other aircraft
+
+On fine summer days warm columns of air rise under small clouds: the glider (6 key or U) climbs by circling there, and
+its variometer beeps faster. Wind blowing against a hillside lifts too. At the airfields other aircraft fly circuits;
+they are cyan dots on the map.

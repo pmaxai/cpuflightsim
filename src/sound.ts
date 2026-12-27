@@ -18,6 +18,7 @@ export function createSound(volume: () => number): Sound {
   let ctx: AudioContext | undefined;
   let nodes: ReturnType<typeof build> | undefined;
   let last: State | undefined, gear = 1, flaps = 0, airborne = false, crashed = false, beeped = 0, callout = 0;
+  let nextBeep = 0;
 
   function build(c: AudioContext) {
     const master = c.createGain();
@@ -126,6 +127,18 @@ export function createSound(volume: () => number): Sound {
       to(nodes.wind.filter.frequency, 300 + Math.min(1400, s.airspeed * 6));
       const speed = Math.hypot(s.vel[0], s.vel[2]);
       to(nodes.rumble.gain.gain, !s.airborne && alive ? Math.min(1.6, speed / 40) : 0);
+
+      // the glider's variometer: beeps that rise and quicken in a climb, a low tone in heavy sink
+      if (s.plane === 4 && s.airborne && alive && !quiet) {
+        const climb = s.vel[1];
+        if (climb > 0.2 && t > nextBeep) {
+          burst(c, 0.09, 0.09, 600 + Math.min(climb, 6) * 130, 'sine');
+          nextBeep = t + Math.max(0.16, 0.55 - climb * 0.09);
+        } else if (climb < -2.5 && t > nextBeep) {
+          burst(c, 0.3, 0.05, 300, 'sine');
+          nextBeep = t + 0.9;
+        }
+      }
 
       // stall horn
       nodes.horn.osc.frequency.value = 660;

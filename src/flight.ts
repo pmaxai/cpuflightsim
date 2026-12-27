@@ -1,3 +1,4 @@
+import { lift } from './air';
 import { place, runwayHeight } from './airports';
 import type { Autopilot } from './autopilot';
 import { airDensity, dragCoefficient, engineThrust, FLEET, G, liftCoefficient, RHO, speedOfSound, stallAlpha, stallSpeed, waveDrag } from './aircraft';
@@ -42,6 +43,8 @@ export interface State {
   airspeed: number; alpha: number; mach: number;
   braking: boolean;
   airborne: boolean; crashed: boolean; touch?: Touch; flown?: number;
+  warmth?: number;                   // how good the day is for rising air; unset: the air stands still
+  lift?: number;                     // how fast the air around the aircraft rises, m/s
   msg: string;
   passed: boolean[];
   home: number;                       // airport the flight started from
@@ -107,7 +110,9 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   s.gear = toward(s.gear, down ? 1 : 0, dt / 2);
   s.flown = s.airborne ? (s.flown ?? 0) + dt : 0;
 
-  const air = add(s.vel, windVector(s.wind), -1);
+  const wind = windVector(s.wind);
+  s.lift = s.airborne && s.warmth !== undefined ? lift(world, s.x, s.y, s.z, wind[0], wind[2], s.warmth) : 0;
+  const air = add(add(s.vel, wind, -1), [0, 1, 0], -s.lift);
   const V = Math.hypot(...air);
   const along = dot(air, s.fwd), side = dot(air, s.right), normal = dot(air, s.up);
   s.airspeed = V;
