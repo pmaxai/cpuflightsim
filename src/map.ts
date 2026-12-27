@@ -61,9 +61,9 @@ export function createMap(world: World) {
 
     // motorways and railways, as landmarks to find the way by
     for (const r of world.roads ?? []) {
-      if (r.kind === 2) continue; // too small for the map
-      ctx.strokeStyle = r.kind ? '#2a2a2a' : '#d9a441';
-      ctx.lineWidth = r.kind ? 1 : 1.5;
+      if (r.kind === 2 || r.kind === 3) continue; // too small for the map
+      ctx.strokeStyle = r.kind > 3 ? '#3f7fc4' : r.kind ? '#2a2a2a' : '#d9a441';
+      ctx.lineWidth = r.kind === 1 ? 1 : 1.5;
       ctx.beginPath();
       for (let n = 0; n < r.p.length; n += 3) (n ? ctx.lineTo(...at(r.p[n], r.p[n + 2])) : ctx.moveTo(...at(r.p[n], r.p[n + 2])));
       ctx.stroke();

@@ -3,15 +3,34 @@
  */
 import { hash, type Face, type Vec3 } from './world';
 
-export interface Route { kind: number; p: number[] } // kind 0 motorway, 1 railway, 2 country road; p: x, y, z of each point
+export interface Route { kind: number; p: number[] } // kind 0 motorway, 1 railway, 2 country road, 3 to 5 rivers; p: x, y, z of each point
 
-const WIDTH = [22, 9, 8], COLOUR = ['#8a8c8e', '#776658', '#7d7f82'], SEEN = [15000, 8000, 6000];
+const WIDTH = [22, 9, 8, 12, 22, 36], SEEN = [15000, 8000, 6000, 7000, 11000, 15000];
+const COLOUR = ['#8a8c8e', '#776658', '#7d7f82', '#41708c', '#3d6b8a', '#3a6786'];
+export const isRiver = (r: Route) => r.kind >= 3;
 
 const point = (r: Route, n: number): Vec3 => [r.p[n * 3], r.p[n * 3 + 1], r.p[n * 3 + 2]];
 /** Half the width to the right of the way from a to b. */
 function right(a: Vec3, b: Vec3, by: number): [number, number] {
   const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
   return [(dz / l) * by, (-dx / l) * by];
+}
+
+/**
+ * For the download each number is kept as the step from the point before, which packs to less than half.
+ * Whole metres east and north, tenths of a metre in height: all in integers, so nothing drifts.
+ */
+export function packRoutes(routes: Route[]): Route[] {
+  return routes.map(({ kind, p }) => {
+    const last = [0, 0, 0];
+    return { kind, p: p.map((v, n) => { const k = n % 3, u = Math.round(k === 1 ? v * 10 : v), step = u - last[k]; last[k] = u; return step; }) };
+  });
+}
+export function unpackRoutes(routes: Route[] = []): Route[] {
+  return routes.map(({ kind, p }) => {
+    const last = [0, 0, 0];
+    return { kind, p: p.map((step, n) => (n % 3 === 1 ? (last[1] += step) / 10 : (last[n % 3] += step))) };
+  });
 }
 
 export function roadFaces(routes: Route[]): Face[] {
@@ -23,23 +42,33 @@ export function roadFaces(routes: Route[]): Face[] {
         const [fx, fz] = right(a, b, from), [tx, tz] = right(a, b, to);
         faces.push({ c, bias, near, p: [[a[0] + fx, a[1], a[2] + fz], [b[0] + fx, b[1], b[2] + fz], [b[0] + tx, b[1], b[2] + tz], [a[0] + tx, a[1], a[2] + tz]] });
       };
-      strip(-WIDTH[r.kind] / 2, WIDTH[r.kind] / 2, COLOUR[r.kind], 0.003, SEEN[r.kind]);
+      strip(-WIDTH[r.kind] / 2, WIDTH[r.kind] / 2, COLOUR[r.kind], isRiver(r) ? 0.002 : 0.003, SEEN[r.kind]); // roads cross above rivers
       if (r.kind === 0) strip(-0.8, 0.8, '#c9ccc4', 0.0045, 1800); // the barrier down the middle
       else if (r.kind === 1) for (const side of [-1.6, 1.6]) strip(side - 0.25, side + 0.25, '#b7bcc2', 0.0045, 900); // rails
     }
   return faces;
 }
 
-/** Cells of 40 m that a road or railway crosses: nothing grows there. */
-export function roadCells(routes: Route[], into: Set<string>): void {
-  for (const r of routes)
-    for (let n = 0; n + 1 < r.p.length / 3; n++) {
-      const a = point(r, n), b = point(r, n + 1), steps = Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 30);
+/** The number of the 40 m cell at a place (whole numbers: a set of them is quick to fill). */
+export const roadCell = (i: number, j: number): number => (i + 16384) * 32768 + (j + 16384);
+
+/** Cells of 40 m that a road, railway or river crosses: nothing grows there. */
+export function roadCells(routes: Route[]): Set<number> {
+  const into = new Set<number>();
+  for (const r of routes) {
+    const p = r.p, by = isRiver(r) ? 0 : 1; // trees may stand close to a river
+    let last = -1;
+    for (let n = 0; n + 5 < p.length; n += 3) {
+      const x = p[n], z = p[n + 2], dx = p[n + 3] - x, dz = p[n + 5] - z, steps = Math.ceil(Math.hypot(dx, dz) / 30);
       for (let k = 0; k <= steps; k++) {
-        const i = Math.floor((a[0] + ((b[0] - a[0]) * k) / steps) / 40), j = Math.floor((a[2] + ((b[2] - a[2]) * k) / steps) / 40);
-        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) into.add(`${i + di},${j + dj}`);
+        const i = Math.floor((x + (dx * k) / steps) / 40), j = Math.floor((z + (dz * k) / steps) / 40), here = roadCell(i, j);
+        if (here === last) continue;
+        last = here;
+        for (let di = -by; di <= by; di++) for (let dj = -by; dj <= by; dj++) into.add(roadCell(i + di, j + dj));
       }
     }
+  }
+  return into;
 }
 
 /* ---------- traffic ---------- */
@@ -54,6 +83,7 @@ function indexOf(routes: Route[]): Index {
   if (index) return index;
   const squares = new Map<string, Stretch[]>();
   routes.forEach((r, route) => {
+    if (isRiver(r)) return; // nothing drives on them
     let from = 0;
     for (let n = 0; n + 1 < r.p.length / 3; n++) {
       const a = point(r, n), b = point(r, n + 1), to = from + Math.hypot(b[0] - a[0], b[2] - a[2]);

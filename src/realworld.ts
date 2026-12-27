@@ -1,7 +1,7 @@
 import type { Airport } from './airports';
 import { local, nearRunway, onRunway, runwayHeight } from './airports';
 import { decodeGrid } from './codec';
-import { roadCells, roadFaces, type Route } from './roads';
+import { roadCell, roadCells, roadFaces, unpackRoutes, type Route } from './roads';
 import { CELL, COARSE, GROUND, hash, sample, TILE, type Box, type Face, type Ring, type Terrain, type Tile, type World } from './world';
 
 /*
@@ -57,11 +57,12 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
     for (let i = -2; i <= 2; i++)
       for (let j = -2; j <= 2; j++) track.add(`${Math.floor(x / 40) + i},${Math.floor(z / 40) + j}`);
 
-  roadCells(meta.roads ?? [], track);
+  const roads = unpackRoutes(meta.roads);
+  const busy = roadCells(roads);
 
   return {
     name: meta.name, credit: meta.credit, track: meta.track, airports: meta.airports, places: meta.places,
-    faces: meta.faces.concat(roadFaces(meta.roads ?? [])), roads: meta.roads, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
+    faces: meta.faces.concat(roadFaces(roads)), roads, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
     // on a runway, what one stands on is the paving: the stored land is in whole metres, just below it
     heightAt(x, z) {
       for (const a of runways) { // the runway and, beside it, the rest of the field
@@ -83,7 +84,7 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
     },
     cover(x, z) {
       const c = cell(x, z);
-      if (c === 1 || c === 3 || nearRunway(meta.airports, x, z) || track.has(`${Math.floor(x / 40)},${Math.floor(z / 40)}`)) return null;
+      if (c === 1 || c === 3 || nearRunway(meta.airports, x, z) || track.has(`${Math.floor(x / 40)},${Math.floor(z / 40)}`) || busy.has(roadCell(Math.floor(x / 40), Math.floor(z / 40)))) return null;
       if (c === 2) return 'house';
       const slope = Math.hypot(ground(x + 40, z) - ground(x - 40, z), ground(x, z + 40) - ground(x, z - 40)) / 80;
       return wooded(Math.floor(x / CELL), Math.floor(z / CELL), ground(x, z), slope) ? 'tree' : null;

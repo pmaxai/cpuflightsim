@@ -22,6 +22,7 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
   Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems and Punitz.
 - **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant
   wheel, the Bergisel ski jump. Summits and sights are named in the view.
+- **Rivers:** the big ones from map data, the smaller ones worked out from where water would run off the heights.
 - **Roads and railways:** the motorways and main lines of Austria follow the valleys, with cars, lorries and trains on
   them (lamps only at night), and are drawn on the map. They are found from the heights between known towns, so they can be a few hundred
   metres off the real course. Cable cars run up thirteen of the best known mountains, on fine days there are hot-air balloons, and sailing
@@ -99,9 +100,10 @@ view distance.
 
 ## What is real and what is not
 
-Terrain, rivers, lakes, the positions of airfields and landmarks, and the outline of the circuit are real, at a
+Terrain, big rivers, lakes, the positions of airfields and landmarks, and the outline of the circuit are real, at a
 resolution of 75 m. Airfield layouts, buildings, woods, fields, streets, car parks and most landmark shapes are
-invented. Small rivers and lakes and all roads and railways outside towns are missing. **Not for real navigation.**
+invented. Small lakes and streams and the lesser roads are missing; the smaller rivers are worked out from the
+heights and can stray from their beds. **Not for real navigation.**
 
 ## Credits
 

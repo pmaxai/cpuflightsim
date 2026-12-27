@@ -19,7 +19,9 @@ import type { AirportSpec, PlaceSpec } from '../src/spec';
 import { CELL, COARSE, createBuilder, TILE } from '../src/world';
 import { buildCircuit } from './circuit';
 import { landmark, type Built } from './landmarks';
+import { packRoutes } from '../src/roads';
 import { routes } from './roads';
+import { streams } from './streams';
 
 const REGIONS = [vienna, styria, west, south] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
 const OUT = `data/${austria.id}`;
@@ -154,11 +156,11 @@ for (const [lat, lon, above] of REGIONS.flatMap(r => r.rings)) {
   rings.push({ x, y: ground(x, z) + above, z, heading: 0 });
 }
 
-const roads = routes(roadSpec, at, grid, ground, airports, track?.line);
+const roads = routes(roadSpec, at, grid, ground, airports, track?.line).concat(streams(grid, ground, airports, track?.line));
 
 const meta: Meta = {
   name: austria.name, credit: austria.credit, i0, j0, cols, rows, rock: austria.rock, snow: austria.snow,
-  airports, rings: [...rings, ...laps], faces, boxes, track, roads,
+  airports, rings: [...rings, ...laps], faces, boxes, track, roads: packRoutes(roads),
   places: REGIONS.flatMap(r => r.towns).map(([name, lat, lon]) => { const [x, z] = at(+lat, +lon); return { name: String(name), x, z }; }),
 };
 
@@ -185,4 +187,4 @@ const overview = cut(i0, j0, cols / COARSE + 1, rows / COARSE + 1, COARSE, COARS
 save('base', Buffer.concat([Buffer.from(JSON.stringify(meta, (_, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v) + '\n'), overview]));
 for (let tj = j0 / TILE; tj < (j0 + rows) / TILE; tj++)
   for (let ti = i0 / TILE; ti < (i0 + cols) / TILE; ti++) save(`${ti}_${tj}`, cut(ti * TILE, tj * TILE, TILE + 1, TILE + 1, 1, 0));
-console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces, ${churches} village churches, ${roads.reduce((s, r) => s + r.p.length / 3, 0)} points of road and rail`);
+console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces, ${churches} village churches, ${roads.reduce((s, r) => s + r.p.length / 3, 0)} points of road, rail and river`);

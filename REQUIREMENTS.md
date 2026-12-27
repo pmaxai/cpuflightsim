@@ -40,11 +40,11 @@ served by nginx. CI (`.github/workflows/publish.yml`) type-checks, tests, builds
 | Area | Files |
 |---|---|
 | Drawing | `raster.ts` (software rasteriser, 1/z depth), `photo.ts` (per-pixel ground, sky, sun, clouds), `look.ts`, `weather.ts`, `renderer.ts` + `worker.ts` (one worker per band of the picture) |
-| World | `world.ts`, `realworld.ts`, `stream.ts` (tiles around the aircraft), `codec.ts`, `airfield.ts`, `airports.ts`, `scenery.ts`, `cars.ts`, `traffic.ts`, `air.ts` (thermals, ridge lift) |
+| World | `world.ts`, `realworld.ts`, `stream.ts` (tiles around the aircraft), `codec.ts`, `airfield.ts`, `airports.ts`, `scenery.ts`, `cars.ts`, `traffic.ts`, `air.ts` (thermals, ridge lift), `roads.ts` (roads, railways, rivers, their traffic), `life.ts` (cable cars, balloons, boats), `explore.ts` |
 | Flying | `flight.ts`, `aircraft.ts`, `heli.ts`, `autopilot.ts`, `nav.ts`, `landing.ts`, `missions.ts` |
 | Interface | `main.ts`, `menu.ts`, `input.ts`, `ui.ts`, `navhud.ts`, `cockpit.ts`, `camera.ts`, `map.ts`, `labels.ts`, `sound.ts` |
 | Models | `plane.ts`, `models.ts`, `newmodels.ts`, `helimodel.ts`, `shapes.ts` |
-| Data tools | `tools/make_terrain.py`, `tools/bake.ts`, `tools/landmarks.ts`, `tools/circuit.ts`; inputs in `places/` |
+| Data tools | `tools/make_terrain.py`, `tools/bake.ts`, `tools/landmarks.ts`, `tools/circuit.ts`, `tools/roads.ts`, `tools/streams.ts` (smaller rivers from the heights); inputs in `places/` |
 
 - One map, `data/austria/`: 75 m grid, 256-cell tiles plus an overview of every 8th point; detail within 14 km.
 - All shaping of the ground (airfields, circuit, buildings) happens in `tools/bake.ts`, not in the browser. New regions
@@ -71,7 +71,7 @@ Not verified: nobody has flown the features of the 2026-12-27 night session by h
 listened to; no browser other than headless Chromium has been tried.
 
 Known limits: airfield layouts are invented; main roads and railways are routed over the height grid (places/roads.json, tools/roads.ts), so
-approximate; no small roads or rivers; the autopilot lands
+approximate; no small roads or streams; the smaller rivers are computed, not surveyed; the autopilot lands
 (not at LOIJ and LOKL) but goes round or circles when it arrives too high, and in the narrow Inn valley it can fly
 into a wall on the way to Innsbruck; the straight final into Innsbruck from the west and into Zell am See from the
 reversed end run into mountains; rings and buildings have simple collision shapes.

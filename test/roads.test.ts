@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { roadFaces, trafficOnRoutes } from '../src/roads';
+import { packRoutes, roadFaces, trafficOnRoutes, unpackRoutes } from '../src/roads';
 import { world } from './austria';
 
 const roads = world.roads!;
@@ -27,4 +27,16 @@ test('nothing grows on a road, and traffic moves along it', () => {
   assert.ok(now.length > 0);
   assert.notDeepEqual(now[0].p, later[0].p);
   assert.equal(trafficOnRoutes(roads, 10, x, y + 20000, z).length, 0);
+});
+
+test('the smaller rivers are there, and nothing drives on them', () => {
+  const rivers = roads.filter(r => r.kind >= 3);
+  assert.ok(rivers.length > 200, `${rivers.length} pieces of river`);
+  const r = rivers.find(r => r.kind === 4 && r.p.length > 60)!, [x, y, z] = r.p.slice(30, 33);
+  assert.equal(trafficOnRoutes([r], 10, x, y + 100, z).length, 0);
+});
+
+test('the packed form of the routes gives them back', () => {
+  const some = roads.slice(0, 40);
+  assert.deepEqual(unpackRoutes(packRoutes(some)), some);
 });
