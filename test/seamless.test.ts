@@ -161,3 +161,19 @@ test('rotating for take-off, every plane stands on its wheels and not on its tai
     assert.ok(behind > -3.5, `${craft.name} rests on something ${(-behind).toFixed(1)} m behind`);
   }
 });
+
+test('the autopilot crosses the hills and comes down on to the approach', () => {
+  const open = { ...world, boxes: [] }, from = airport('LOXZ'), to = world.airports[airport('LOAV')], home = world.airports[from];
+  const s = createState(open, 0, 0, from), yaw = Math.atan2(to.x - home.x, to.z - home.z);
+  Object.assign(s, { y: home.elevation + 400, airborne: true, thr: 0.8, assist: true });
+  s.vel = [Math.sin(yaw) * 55, 0, Math.cos(yaw) * 55];
+  setAttitude(s, yaw, 0.03, 0);
+  s.autopilot = { mode: 'nav', altitude: 2600, heading: yaw, speed: 55, climbAngle: 0 };
+  let up = Infinity;
+  for (let i = 0; i < 3600 / STEP && !s.crashed; i++) {
+    step(s, autopilot(s, neutral(), to, STEP, open), open, STEP);
+    const p = local(to, s.x, s.z);
+    if (p.along > -4000 && p.along < -3900 && Math.abs(p.across) < 200) { up = s.y - to.elevation; break; }
+  }
+  assert.ok(!s.crashed && up < 400, `${s.msg} ${up.toFixed(0)}`);
+});
