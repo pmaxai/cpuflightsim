@@ -16,7 +16,7 @@ const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208
 const CALM_WALLS = [[170, 164, 152], [156, 140, 120], [146, 150, 154], [176, 172, 166]], CALM_ROOFS = [[134, 88, 72], [120, 90, 76], [100, 100, 104]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
-interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number; glow: boolean; flood: boolean }
+interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number; glow: boolean; flood: boolean; v?: number[]; air?: boolean; mist?: number }
 /** Colours of lamps: they shine by themselves. */
 const LAMPS = new Set(['#fff4c0', '#e8d890', '#ff2a2a', '#2aff5a', '#ff2a1a']);
 /** A square of 16 x 16 cells, sampled every `res` cells: 1 from a tile, COARSE from the overview. */
@@ -32,8 +32,11 @@ function lit(face: Face, sun = SUN): Flat {
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
   const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
-  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c), flood: !!face.flood };
+  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c), flood: !!face.flood, v: face.v, air: face.air, mist: face.mist };
 }
+
+// the alpha byte that says a pixel is part of an aircraft, until its edges have been smoothed
+const AIR_ALPHA = 0xfc, AIRCRAFT = 0xfc000000;
 
 /** Everything about the fixed world that only needs working out once. */
 export function createRenderer(world: World, look: Look = FULL) {
@@ -221,8 +224,156 @@ export function createRenderer(world: World, look: Look = FULL) {
       }
     };
 
+    // the part of the band that holds aircraft, whose edges are smoothed at the end
+    let edgeLeft = W, edgeRight = -1, edgeTop = y1, edgeBottom = y0 - 1;
+    const outline = (xs: Float64Array, ys: Float64Array, n: number) => {
+      for (let k = 0; k < n; k++) {
+        if (xs[k] < edgeLeft) edgeLeft = xs[k];
+        if (xs[k] > edgeRight) edgeRight = xs[k];
+        if (ys[k] < edgeTop) edgeTop = ys[k];
+        if (ys[k] > edgeBottom) edgeBottom = ys[k];
+      }
+    };
+
+    // corners of a smoothly shaded face on the screen: place, depth and colour
+    const ax = new Float64Array(20), ay = new Float64Array(20), aw = new Float64Array(20), ar = new Float64Array(20), ag = new Float64Array(20), ab = new Float64Array(20);
+
+    const blend = (i: number, j: number, k: number) => {
+      const x0 = ax[i], yy0 = ay[i], x1 = ax[j], yy1 = ay[j], x2 = ax[k], yy2 = ay[k];
+      const area = (x1 - x0) * (yy2 - yy0) - (yy1 - yy0) * (x2 - x0);
+      if (area === 0) return;
+      const top = Math.max(y0, Math.ceil(Math.min(yy0, yy1, yy2) - 0.5)), bottom = Math.min(y1 - 1, Math.floor(Math.max(yy0, yy1, yy2) - 0.5));
+      if (top > bottom) return;
+      const left = Math.max(0, Math.ceil(Math.min(x0, x1, x2) - 0.5)), right = Math.min(W - 1, Math.floor(Math.max(x0, x1, x2) - 0.5));
+      if (left > right) return;
+      // how depth and colour change across and down the screen
+      const across = (v: Float64Array) => ((v[j] - v[i]) * (yy2 - yy0) - (v[k] - v[i]) * (yy1 - yy0)) / area;
+      const down = (v: Float64Array) => ((v[k] - v[i]) * (x1 - x0) - (v[j] - v[i]) * (x2 - x0)) / area;
+      const wx = across(aw), wy = down(aw), rx = across(ar), ry = down(ar), gx = across(ag), gy = down(ag), bx = across(ab), by = down(ab);
+      const sign = area > 0 ? 1 : -1;
+      for (let y = top; y <= bottom; y++) {
+        const row = y + 0.5;
+        let from = left, to = right;
+        for (let e = 0; e < 3; e++) {
+          const px0 = e === 0 ? x0 : e === 1 ? x1 : x2, py0 = e === 0 ? yy0 : e === 1 ? yy1 : yy2;
+          const ex = sign * ((e === 0 ? x1 : e === 1 ? x2 : x0) - px0), ey = sign * ((e === 0 ? yy1 : e === 1 ? yy2 : yy0) - py0);
+          if (ey > 0) to = Math.min(to, Math.floor(px0 + (ex * (row - py0)) / ey - 0.5));
+          else if (ey < 0) from = Math.max(from, Math.ceil(px0 + (ex * (row - py0)) / ey - 0.5));
+          else if (ex * (row - py0) < 0) to = from - 1;
+        }
+        if (to < from) continue;
+        const dx = from + 0.5 - x0, dy = row - yy0;
+        let w = aw[i] + wx * dx + wy * dy, r = ar[i] + rx * dx + ry * dy, g = ag[i] + gx * dx + gy * dy, b = ab[i] + bx * dx + by * dy;
+        let index = (y - y0) * W + from;
+        for (let x = from; x <= to; x++, index++, w += wx, r += rx, g += gx, b += bx)
+          if (w > depth[index]) {
+            depth[index] = w;
+            // the pixel middles at the rim can lie a hair outside the corners' colours
+            pixels[index] = AIRCRAFT | ((b < 0 ? 0 : b > 255 ? 255 : b) << 16) | ((g < 0 ? 0 : g > 255 ? 255 : g) << 8) | (r < 0 ? 0 : r > 255 ? 255 : r);
+          }
+      }
+    };
+
+    /** As `draw`, with a colour at each corner. */
+    const smooth = (colours: number[], bias: number) => {
+      const distance = Math.hypot(cx[0], cyy[0], cz[0]);
+      let haze = Math.min(1, distance / view.distance);
+      haze *= haze;
+      haze += (haze * haze - haze) * clear;
+      let n = 0;
+      const add = (x: number, y: number, z: number, e: number, f: number, t: number) => {
+        const w = 1 / z, p = colours[e], q = colours[f];
+        const r = Math.min(255, ((p >> 16) + ((q >> 16) - (p >> 16)) * t) * tint[0]);
+        const g = Math.min(255, (((p >> 8) & 255) + (((q >> 8) & 255) - ((p >> 8) & 255)) * t) * tint[1]);
+        const b = Math.min(255, ((p & 255) + ((q & 255) - (p & 255)) * t) * tint[2]);
+        ax[n] = W / 2 + x * F * w; ay[n] = H / 2 - y * F * w; aw[n] = w * (1 + bias);
+        ar[n] = r + (HAZE[0] - r) * haze; ag[n] = g + (HAZE[1] - g) * haze; ab[n] = b + (HAZE[2] - b) * haze;
+        n++;
+      };
+      for (let e = 0; e < count; e++) {
+        const f = e + 1 === count ? 0 : e + 1, za = cz[e], zb = cz[f];
+        if (za > NEAR) add(cx[e], cyy[e], za, e, e, 0);
+        if (za > NEAR !== zb > NEAR) {
+          const t = (NEAR - za) / (zb - za);
+          add(cx[e] + (cx[f] - cx[e]) * t, cyy[e] + (cyy[f] - cyy[e]) * t, NEAR, e, f, t);
+        }
+      }
+      if (n < 3) return;
+      outline(ax, ay, n);
+      for (let k = 1; k + 1 < n; k++) blend(0, k, k + 1);
+    };
+
+    /** A see-through face over what is there: it hides nothing from what is drawn later. */
+    const mist = (f: Flat) => {
+      count = 0;
+      for (const p of f.p) vertex(p[0], p[1], p[2]);
+      let n = 0;
+      for (let e = 0; e < count; e++) {
+        if (cz[e] <= NEAR) return;
+        const w = 1 / cz[e];
+        sx[n] = W / 2 + cx[e] * F * w; syy[n] = H / 2 - cyy[e] * F * w; sw[n] = w; n++;
+      }
+      const k = Math.round(f.mist! * 256), r = Math.min(255, f.rgb[0] * tint[0]) * k, g = Math.min(255, f.rgb[1] * tint[1]) * k, b = Math.min(255, f.rgb[2] * tint[2]) * k;
+      let top = y1, bottom = y0 - 1;
+      for (let i = 0; i < n; i++) { top = Math.min(top, syy[i]); bottom = Math.max(bottom, syy[i]); }
+      for (let y = Math.max(y0, Math.ceil(top - 0.5)); y <= Math.min(y1 - 1, Math.floor(bottom - 0.5)); y++) {
+        // where the row crosses the outline; the faces are convex
+        const row = y + 0.5;
+        let lo = Infinity, hi = -Infinity, wlo = 0, whi = 0;
+        for (let i = 0; i < n; i++) {
+          const j = i + 1 === n ? 0 : i + 1;
+          if ((syy[i] <= row) === (syy[j] <= row)) continue;
+          const t = (row - syy[i]) / (syy[j] - syy[i]), x = sx[i] + (sx[j] - sx[i]) * t, w = sw[i] + (sw[j] - sw[i]) * t;
+          if (x < lo) { lo = x; wlo = w; }
+          if (x > hi) { hi = x; whi = w; }
+        }
+        for (let x = Math.max(0, Math.ceil(lo - 0.5)); x <= Math.min(W - 1, Math.floor(hi - 0.5)); x++) {
+          const index = (y - y0) * W + x;
+          if (wlo + ((whi - wlo) * (x + 0.5 - lo)) / (hi - lo || 1) <= depth[index]) continue;
+          const c = pixels[index], keep = 256 - k;
+          pixels[index] = (c & 0xff000000) | (((((c >>> 16) & 255) * keep + b) >> 8) << 16) | (((((c >>> 8) & 255) * keep + g) >> 8) << 8) | (((c & 255) * keep + r) >> 8);
+        }
+      }
+    };
+
+    /**
+     * Steps along the outline of an aircraft are softened: where a pixel of it meets one that is not,
+     * each takes some of the other's colour.
+     */
+    const soften = () => {
+      const left = Math.max(1, Math.floor(edgeLeft) - 1), right = Math.min(W - 2, Math.ceil(edgeRight) + 1);
+      const top = Math.max(y0, Math.floor(edgeTop) - 1), bottom = Math.min(y1 - 1, Math.ceil(edgeBottom) + 1);
+      if (left > right || top > bottom) return;
+      const wide = right - left + 3;
+      let above = new Uint32Array(wide), here = new Uint32Array(wide);
+      const read = (into: Uint32Array, y: number) => { const at = (y - y0) * W + left - 1; into.set(pixels.subarray(at, at + wide)); };
+      read(above, top > y0 ? top - 1 : top);
+      for (let y = top; y <= bottom; y++) {
+        read(here, y);
+        const row = (y - y0) * W + left - 1, below = y + 1 < y1 ? row + W : row;
+        for (let i = 1; i + 1 < wide; i++) {
+          const c = here[i], own = c >>> 24 === AIR_ALPHA;
+          const a = above[i], d = pixels[below + i], l = here[i - 1], r = here[i + 1];
+          let n = 0, red = 0, green = 0, blue = 0;
+          if ((a >>> 24 === AIR_ALPHA) !== own) { n++; red += a & 255; green += (a >>> 8) & 255; blue += (a >>> 16) & 255; }
+          if ((d >>> 24 === AIR_ALPHA) !== own) { n++; red += d & 255; green += (d >>> 8) & 255; blue += (d >>> 16) & 255; }
+          if ((l >>> 24 === AIR_ALPHA) !== own) { n++; red += l & 255; green += (l >>> 8) & 255; blue += (l >>> 16) & 255; }
+          if ((r >>> 24 === AIR_ALPHA) !== own) { n++; red += r & 255; green += (r >>> 8) & 255; blue += (r >>> 16) & 255; }
+          // thin parts, with the outline on every side, are left as they are
+          if (n === 0 || n === 4) continue;
+          const k = n / 8, keep = 1 - k;
+          pixels[row + i] = (c & 0xff000000) | (((c >>> 16) & 255) * keep + (blue / n) * k) << 16 | (((c >>> 8) & 255) * keep + (green / n) * k) << 8 | ((c & 255) * keep + (red / n) * k);
+        }
+        [above, here] = [here, above];
+      }
+      // the mark has served: the picture itself is solid
+      for (let y = top; y <= bottom; y++)
+        for (let index = (y - y0) * W + left - 1, end = index + right - left + 2; index <= end; index++) // with the outermost columns
+          if (pixels[index] >>> 24 === AIR_ALPHA) pixels[index] |= 0xff000000;
+    };
+
     /** Clips, projects and fills the polygon held in the scratch space. */
-    const draw = (r: number, g: number, b: number, bias: number, shadow = false, ground = false, glow = false) => {
+    const draw = (r: number, g: number, b: number, bias: number, shadow = false, ground = false, glow = false, mark = ground && photo ? 0xfe000000 : 0xff000000) => {
       let n = 0;
       if (!glow) {
         if (ground && !photo && air.season === 2 && !(b > r * 1.5)) { r += (225 - r) * 0.6; g += (230 - g) * 0.6; b += (238 - b) * 0.6; }
@@ -243,7 +394,8 @@ export function createRenderer(world: World, look: Look = FULL) {
       let haze = Math.min(1, distance / view.distance);
       haze *= haze;
       haze += (haze * haze - haze) * clear; // no pow(): this runs for every polygon
-      const rgba = ((ground && photo ? 0xfe000000 : 0xff000000) | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze)) >>> 0;
+      const rgba = ((mark | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze))) >>> 0;
+      if (mark === AIRCRAFT) outline(sx, syy, n);
       for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);
       // in the dark a distant lamp is still a point of light
       if (glow && air.night) {
@@ -261,9 +413,10 @@ export function createRenderer(world: World, look: Look = FULL) {
     const polygon = (f: Flat) => {
       count = 0;
       for (const p of f.p) vertex(p[0], p[1], p[2]);
+      if (f.v) { smooth(f.v, f.bias); return; }
       // floodlights: warm, and not dimmed by the night
       if (f.flood && air.night) draw(f.rgb[0] * 0.66, f.rgb[1] * 0.52, f.rgb[2] * 0.34, f.bias, f.shadow, false, true);
-      else draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow, false, f.glow);
+      else draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow, false, f.glow, f.air ? AIRCRAFT : undefined);
     };
 
     /** Is a sphere outside what this band can see? */
@@ -425,7 +578,11 @@ export function createRenderer(world: World, look: Look = FULL) {
         if (lamp || d < view.distance && d < f.near && sizes[n] * F > d * 0.6) polygon(f);
       }
     }
-    for (const f of moving) polygon(lit(f, sun));
+    const misty: Flat[] = [];
+    for (const f of moving) {
+      if (f.mist) misty.push(lit(f, sun));
+      else polygon(lit(f, sun));
+    }
     // lines of OpenStreetMap: made into faces for a square when it first comes into sight
     if (world.details) {
       const span = CHUNK * CELL, reach = Math.min(view.distance, SEEN[0]), around = Math.ceil(reach / span);
@@ -449,5 +606,7 @@ export function createRenderer(world: World, look: Look = FULL) {
         }
     }
     photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear, sky: air }, W, H, y0, y1, pixels, depth);
+    for (const f of misty) mist(f);
+    soften();
   }
 }

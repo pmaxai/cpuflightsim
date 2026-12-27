@@ -1,8 +1,11 @@
-import { around, light, loft, pair, propeller, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
+import { around, door, light, loft, pair, propeller, registration, skinOf, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
 
 export function highWing(out: Part[], m: Moves) {
   const white = '#f4f6f8', trim = '#c0392b';
-  loft(out, [[2.45, 0.3, 0.32, -0.12], [1.75, 0.55, 0.55, -0.08], [1.1, 0.62, 0.72, 0.05], [-0.2, 0.62, 0.78, 0.1], [-1.2, 0.5, 0.55, 0.05], [-4.7, 0.09, 0.2, 0.22]], 10,
+  const hull: Section[] = [[2.45, 0.3, 0.32, -0.12], [1.75, 0.55, 0.55, -0.08], [1.1, 0.62, 0.72, 0.05], [-0.2, 0.62, 0.78, 0.1], [-1.2, 0.5, 0.55, 0.05], [-4.7, 0.09, 0.2, 0.22]];
+  registration(out, skinOf(hull), 0.15, -2.3, 0.3, '#2b3440');
+  door(out, skinOf(hull), -0.45, 0.62, 0.55, 0.95);
+  loft(out, hull, 10,
     (s, a) => (s === 0 ? trim : (s === 2 || s === 3) && Math.sin(a) > 0.1 && Math.sin(a) < 0.9 ? '#2b4560' : Math.sin(a) < -0.5 ? '#d5dae0' : white));
   for (const x of [-0.6, 0.6]) out.push({ c: trim, bias: 0.003, p: [[x, -0.05, 1.6], [x, -0.22, 1.6], [x * 0.25, 0.12, -4.3], [x * 0.25, 0.2, -4.3]] });
   const wing = { thick: 0.22, top: white, under: '#dde2e8' };
@@ -18,12 +21,14 @@ export function highWing(out: Part[], m: Moves) {
   }
   strut(out, [0, -0.5, 1.9], [0, -1.7, 2.05], 0.05);
   wheel(out, [0, -1.75, 2.05], 0.25, 0.14);
-  propeller(out, 2.45, -0.12, 0.95, m.turn, 2, '#e8ecef');
+  propeller(out, 2.45, -0.12, 0.95, m.turn, 2, '#e8ecef', m.spinning);
 }
 
 export function aerobatic(out: Part[], m: Moves) {
   const red = '#d62d20', yellow = '#f2c200', white = '#f7f7f2';
-  loft(out, [[2.4, 0.42, 0.42, -0.05], [1.7, 0.55, 0.58, -0.02], [0.6, 0.55, 0.68, 0.02], [-0.8, 0.45, 0.55, 0.02], [-4.4, 0.07, 0.18, 0.18]], 10,
+  const hull: Section[] = [[2.4, 0.42, 0.42, -0.05], [1.7, 0.55, 0.58, -0.02], [0.6, 0.55, 0.68, 0.02], [-0.8, 0.45, 0.55, 0.02], [-4.4, 0.07, 0.18, 0.18]];
+  registration(out, skinOf(hull), 0.2, -2.2, 0.28, '#ffffff');
+  loft(out, hull, 10,
     (s, a) => (s === 0 ? yellow : Math.sin(a) < -0.4 ? white : red));
   loft(out, [[0.9, 0.1, 0.05, 0.66], [0.2, 0.34, 0.34, 0.68], [-0.7, 0.3, 0.3, 0.62], [-1.5, 0.08, 0.05, 0.48]], 10, () => '#35597a'); // canopy
   const wing = { thick: 0.2, under: white, hinge: { chord: 0.3, from: 0, to: 1, color: red } };
@@ -37,7 +42,7 @@ export function aerobatic(out: Part[], m: Moves) {
   }
   strut(out, [0, 0.05, -4.1], [0, -0.55, -4.4], 0.04);
   wheel(out, [0, -0.6, -4.4], 0.12, 0.08);
-  propeller(out, 2.4, -0.05, 1.05, m.turn, 3, white);
+  propeller(out, 2.4, -0.05, 1.05, m.turn, 3, white, m.spinning);
 }
 
 export function fighter(out: Part[], m: Moves) {
@@ -80,6 +85,8 @@ export function fighter(out: Part[], m: Moves) {
 export function airliner(out: Part[], m: Moves) {
   const white = '#f3f5f8', grey = '#b7bec7', blue = '#1f5fa8';
   const hull: Section[] = [[17.6, 0.15, 0.15, 0], [16.6, 0.9, 0.9, 0.1], [14.6, 1.5, 1.55, 0.25], [12.5, 1.7, 1.75, 0.3], [7, 1.7, 1.75, 0.3], [1, 1.7, 1.75, 0.3], [-5, 1.7, 1.75, 0.3], [-9.5, 1.5, 1.45, 0.6], [-14, 0.9, 0.9, 1.2], [-17.5, 0.15, 0.25, 1.65]];
+  registration(out, skinOf(hull), 0.08, -6.5, 0.55, blue);
+  for (const f of [13, -10.2]) door(out, skinOf(hull), -0.15, 1.45, f, 1);
   loft(out, hull, 16, (_, a) => (Math.sin(a) < -0.75 ? grey : Math.sin(a) < -0.3 ? blue : white));
   // cockpit windows and the row of cabin windows
   for (const x of [-1, 1]) {

@@ -308,7 +308,7 @@ export function createPhoto(world: World) {
         let done = -2, until = 0, last = 0, mr = 0, mg = 0, mb = 0, tree = 0, tr = 0, tg = 0, tb = 0, ar = 0, ag = 0, ab = 0, level = 0, flat = 0, haze = 0;
         for (let x = 0; x < W; x++, index++, rx += drx, ry += dry, rz += drz) {
           const mark = pixels[index] >>> 24;
-          if (mark === 0xff) continue;
+          if (mark !== 0xfe && mark !== 0xfd) continue; // only the ground is textured
           const w = depth[index];
           if (w === 0) continue;
           // the ground is coloured for every second pixel: the next one takes the same

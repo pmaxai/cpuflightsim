@@ -67,3 +67,14 @@ test('every aircraft model is well formed, gear up or down', () => {
       if (gear) assert.ok(Math.min(...faces.flatMap(f => f.p.map(p => p[1]))) > -0.35, `plane ${plane} wheels below ground`);
     }
 });
+
+test('an aircraft has smooth, shaded skin and leaves no pixel see-through', () => {
+  const s = createState(world, 0, 0, 0);
+  const pos: [number, number, number] = [s.x + 9, s.y + 3, s.z - 9];
+  const craft = planeFaces(s, 0.4, pos);
+  assert.ok(craft.some(f => f.v && f.v.length === f.p.length && new Set(f.v).size > 1), 'curved faces carry a colour at each corner');
+  const W = 320, H = 180, pixels = new Uint32Array(W * H), depth = new Float32Array(W * H);
+  const view = { pos, yaw: -Math.PI / 4, pitch: -0.2, roll: 0, distance: 8000, realistic: true };
+  createRenderer(world)(view, craft, W, H, 0, H, pixels, depth);
+  assert.equal(pixels.filter(p => p >>> 24 !== 0xff).length, 0);
+});

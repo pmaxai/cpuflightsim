@@ -1,4 +1,4 @@
-import { around, light, loft, pair, propeller, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
+import { around, door, light, loft, pair, propeller, registration, skinOf, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
 
 /** Builds something once on each side, `x` metres out. */
 function engines(out: Part[], places: [number, number][], build: () => void) {
@@ -19,7 +19,9 @@ const intake = (out: Part[], section: Section, c = '#14171b') =>
 /** A self-launching glider: very long thin wings and a T-tail. */
 export function glider(out: Part[], m: Moves) {
   const white = '#f7f8fa', red = '#d9342b', shade = '#dfe4ea';
-  loft(out, [[2.6, 0.03, 0.03, -0.2], [2.0, 0.3, 0.36, -0.18], [0.9, 0.46, 0.58, -0.1], [-0.3, 0.42, 0.52, -0.05], [-1.6, 0.18, 0.22, 0.05], [-4.6, 0.09, 0.12, 0.15]], 12, s => (s === 0 ? red : white));
+  const hull: Section[] = [[2.6, 0.03, 0.03, -0.2], [2.0, 0.3, 0.36, -0.18], [0.9, 0.46, 0.58, -0.1], [-0.3, 0.42, 0.52, -0.05], [-1.6, 0.18, 0.22, 0.05], [-4.6, 0.09, 0.12, 0.15]];
+  registration(out, skinOf(hull), 0.02, -1.1, 0.2, '#2b3440');
+  loft(out, hull, 12, s => (s === 0 ? red : white));
   loft(out, [[1.85, 0.05, 0.03, 0.14], [1.2, 0.33, 0.32, 0.2], [0.2, 0.36, 0.38, 0.22], [-0.4, 0.1, 0.1, 0.3]], 12, () => '#3b6486'); // canopy
   const wing = { thick: 0.13, top: white, under: shade };
   pair(out, { ...wing, root: [0.3, 0.25, 0.4], tip: [5, 0.45, 0.3], rootChord: 1.15, tipChord: 0.9, hinge: { chord: 0.2, from: 0, to: 1, angle: m.flap, color: shade } });
@@ -30,13 +32,16 @@ export function glider(out: Part[], m: Moves) {
   strut(out, [0, -0.55, 0.5], [0, -0.82, 0.5], 0.05);
   wheel(out, [0, -0.85, 0.5], 0.22, 0.14);
   for (const x of [-0.5, 0.5]) { strut(out, [x * 0.4, -0.5, 0.45], [x, -0.92, 0.45], 0.03); wheel(out, [x, -0.95, 0.45], 0.12, 0.07); }
-  propeller(out, 2.6, -0.2, 0.75, m.turn, 2, red);
+  propeller(out, 2.6, -0.2, 0.75, m.turn, 2, red, m.spinning);
 }
 
 /** A twin turboprop airliner with a high wing and a T-tail. */
 export function turboprop(out: Part[], m: Moves) {
   const white = '#f4f6f8', green = '#1f7a5a', grey = '#c2c9d0';
-  loft(out, [[12, 0.1, 0.1, -0.1], [11.2, 0.7, 0.75, 0], [9.6, 1.25, 1.3, 0.15], [6, 1.35, 1.4, 0.2], [-4, 1.35, 1.4, 0.2], [-8, 0.9, 0.95, 0.65], [-12.6, 0.15, 0.3, 1.15]], 14,
+  const hull: Section[] = [[12, 0.1, 0.1, -0.1], [11.2, 0.7, 0.75, 0], [9.6, 1.25, 1.3, 0.15], [6, 1.35, 1.4, 0.2], [-4, 1.35, 1.4, 0.2], [-8, 0.9, 0.95, 0.65], [-12.6, 0.15, 0.3, 1.15]];
+  registration(out, skinOf(hull), 0.6, -8, 0.6, green);
+  for (const f of [9, -5.3]) door(out, skinOf(hull), -0.4, 1.05, f, 0.85);
+  loft(out, hull, 14,
     (_, a) => (Math.sin(a) < -0.75 ? grey : Math.sin(a) < -0.35 ? green : white));
   for (const x of [-1, 1]) out.push({ c: '#1c2f45', bias: 0.004, p: [[x * 0.08, 1.12, 10.7], [x * 0.85, 0.95, 10.3], [x * 1.12, 0.65, 9.6], [x * 0.08, 1.42, 9.8]] });
   windows(out, 1.34, 0.55, 8, -5, 0.95);
@@ -45,7 +50,7 @@ export function turboprop(out: Part[], m: Moves) {
   pair(out, { ...wing, root: [4.8, 1.68, 1.6], tip: [13.6, 1.85, 0.5], rootChord: 2.5, tipChord: 1.15, thick: 0.25, hinge: { chord: 0.26, from: 0.35, to: 0.95, angle: -m.aileron, color: grey } }, m.aileron);
   engines(out, [[-4.3, 0], [4.3, 0]], () => {
     loft(out, [[4.3, 0.34, 0.34, 1.35], [3.4, 0.55, 0.62, 1.28], [0.4, 0.5, 0.55, 1.3], [-2.2, 0.12, 0.15, 1.5]], 10, s => (s === 0 ? green : white));
-    propeller(out, 4.3, 1.35, 1.9, m.turn, 6, green);
+    propeller(out, 4.3, 1.35, 1.9, m.turn, 6, green, m.spinning);
   });
   surface(out, { root: [0, 1.2, -8.2], tip: [0, 5.2, -11.8], rootChord: 4.2, tipChord: 2.2, thick: 0.25, top: green, under: green, vertical: true, hinge: { chord: 0.3, from: 0, to: 1, angle: m.rudder * 0.7, color: white } });
   pair(out, { root: [0, 5.25, -11.9], tip: [4.4, 5.3, -12.9], rootChord: 2.1, tipChord: 1.1, thick: 0.15, top: white, under: grey, hinge: { chord: 0.35, from: 0, to: 1, angle: -m.elevator * 0.5, color: grey } });
@@ -63,7 +68,9 @@ export function turboprop(out: Part[], m: Moves) {
 /** A business jet: engines on the tail, swept wing, T-tail. */
 export function bizjet(out: Part[], m: Moves) {
   const white = '#f5f6f8', gold = '#b8923a', dark = '#23344d', grey = '#c6ccd3';
-  loft(out, [[9.4, 0.04, 0.04, -0.15], [8.2, 0.45, 0.45, -0.05], [6.6, 0.85, 0.92, 0.08], [4, 0.95, 1.0, 0.12], [-3.5, 0.95, 1.0, 0.12], [-6.5, 0.55, 0.6, 0.4], [-9.3, 0.08, 0.12, 0.65]], 14,
+  const hull: Section[] = [[9.4, 0.04, 0.04, -0.15], [8.2, 0.45, 0.45, -0.05], [6.6, 0.85, 0.92, 0.08], [4, 0.95, 1.0, 0.12], [-3.5, 0.95, 1.0, 0.12], [-6.5, 0.55, 0.6, 0.4], [-9.3, 0.08, 0.12, 0.65]];
+  door(out, skinOf(hull), -0.3, 0.8, 5.8, 0.8);
+  loft(out, hull, 14,
     (s, a) => (Math.sin(a) < -0.45 ? dark : Math.sin(a) < -0.25 && s > 0 ? gold : white));
   for (const x of [-1, 1]) out.push({ c: '#16283e', bias: 0.004, p: [[x * 0.06, 0.8, 7.7], [x * 0.55, 0.68, 7.4], [x * 0.8, 0.42, 6.7], [x * 0.06, 1.05, 6.7]] });
   windows(out, 0.95, 0.36, 4.4, -2.5, 1.05);
@@ -72,6 +79,7 @@ export function bizjet(out: Part[], m: Moves) {
   engines(out, [[-1.65, 0], [1.65, 0]], () => {
     loft(out, [[-2.6, 0.55, 0.55, 0.55], [-3.3, 0.63, 0.63, 0.55], [-5.2, 0.52, 0.52, 0.55], [-6, 0.35, 0.35, 0.55]], 12, s => (s === 0 ? '#d9dde2' : white));
     intake(out, [-2.59, 0.45, 0.45, 0.55]);
+    registration(out, () => 0.62, 0.55, -4.2, 0.3, dark); // on the engine pods, moved out with them
   });
   for (const x of [-1, 1]) strut(out, [x * 0.7, 0.4, -4.2], [x * 1.2, 0.55, -4.2], 0.45, grey);
   surface(out, { root: [0, 0.8, -5.6], tip: [0, 4.0, -8.8], rootChord: 3.2, tipChord: 1.6, thick: 0.2, top: dark, under: dark, vertical: true, hinge: { chord: 0.3, from: 0, to: 1, angle: m.rudder * 0.7, color: gold } });
@@ -141,7 +149,7 @@ export function transport(out: Part[], m: Moves) {
   pair(out, { ...wing, root: [9, 2.7, 2.4], tip: [20, 3.2, 0.9], rootChord: 4.6, tipChord: 2.4, thick: 0.4, hinge: { chord: 0.26, from: 0.3, to: 0.95, angle: -m.aileron, color: dark } }, m.aileron);
   engines(out, [[-10.6, 0], [-5.4, 0], [5.4, 0], [10.6, 0]], () => {
     loft(out, [[5.4, 0.3, 0.3, 2.15], [4.6, 0.6, 0.75, 2.05], [1.6, 0.58, 0.72, 2.1], [-1, 0.2, 0.25, 2.5]], 10, s => (s === 0 ? '#2e3330' : green));
-    propeller(out, 5.4, 2.15, 2.05, m.turn, 4, dark);
+    propeller(out, 5.4, 2.15, 2.05, m.turn, 4, dark, m.spinning);
   });
   surface(out, { root: [0, 2.2, -9.5], tip: [0, 8.6, -14.2], rootChord: 6, tipChord: 2.8, thick: 0.4, top: green, under: green, vertical: true, hinge: { chord: 0.3, from: 0.05, to: 0.95, angle: m.rudder * 0.7, color: dark } });
   pair(out, { root: [0.6, 1.95, -11.6], tip: [8, 2.1, -13.6], rootChord: 3.6, tipChord: 1.8, thick: 0.25, ...wing, hinge: { chord: 0.32, from: 0, to: 1, angle: -m.elevator * 0.5, color: dark } });
@@ -168,15 +176,18 @@ export function concorde(out: Part[], m: Moves) {
   // the nose is lowered for take-off and landing, so that the pilots can see the runway
   const droop = Math.tan(0.21 * m.gear);
   for (const part of out.slice(start)) part.p = part.p.map(([r, u, f]): P => [r, f > 22.5 ? u - (f - 22.5) * droop : u, f]);
+  const tail: Section[] = [[-14, 1.4, 1.55, 0.2], [-22, 0.9, 1, 0.45], [-31, 0.08, 0.12, 0.85]];
+  registration(out, skinOf(tail), 0.45, -18.5, 0.75, blue);
   windows(out, 1.42, 0.45, 18, -14, 1.3);
   for (const x of [-1, 1]) out.push({ c: blue, bias: 0.005, p: [[x * 1.42, -0.1, 19], [x * 1.42, -0.1, -14], [x * 1.42, -0.4, -14], [x * 1.42, -0.4, 19]] });
   // the wing: from a long narrow strake to the broad delta, piece by piece
   const wing: [number, number, number][] = [[1.2, 15, 34], [2.6, 5, 24.2], [4.8, -2.5, 16.8], [8.2, -8.8, 10.6], [11.2, -13.2, 6.2], [12.8, -16.4, 2.6]]; // out, leading edge, chord
   for (let i = 0; i + 1 < wing.length; i++) {
     const [x0, f0, c0] = wing[i], [x1, f1, c1] = wing[i + 1], u = (x: number) => -0.75 - x * 0.03;
-    const at = { root: [x0, u(x0), f0] as P, tip: [x1, u(x1), f1] as P, rootChord: c0, tipChord: c1, thick: 0.55 - i * 0.09, top: white, under: belly };
-    if (i < 1) pair(out, at);
-    else pair(out, { ...at, hinge: { chord: 2.2 / c0, from: 0, to: 1, angle: -m.aileron * 0.6 - m.elevator * 0.5, color: shade } }, m.aileron * 0.6 - m.elevator * 0.5);
+    const at = { root: [x0, u(x0), f0] as P, tip: [x1, u(x1), f1] as P, rootChord: c0, tipChord: c1, thick: 0.3, top: white, under: belly };
+    // every piece is cut at the same share of its chord, or slits show between neighbours; the innermost does not move
+    const moves = i > 0 ? 1 : 0;
+    pair(out, { ...at, hinge: { chord: 0.2, from: 0, to: 1, angle: (-m.aileron * 0.6 - m.elevator * 0.5) * moves, color: i > 0 ? shade : white } }, (m.aileron * 0.6 - m.elevator * 0.5) * moves);
   }
   surface(out, { root: [0, 1.5, -13], tip: [0, 8.8, -25.5], rootChord: 13, tipChord: 3.6, thick: 0.4, top: white, under: white, vertical: true, hinge: { chord: 0.25, from: 0.05, to: 0.9, angle: m.rudder * 0.7, color: shade } });
   surface(out, { root: [0, 3.4, -18.5], tip: [0, 8.2, -25.6], rootChord: 3, tipChord: 2.4, thick: 0.44, top: blue, under: blue, vertical: true }); // a flash of colour on the fin

@@ -1,4 +1,4 @@
-import { light, loft, strut, type Moves, type P, type Part } from './shapes';
+import { disc, light, loft, registration, ring, strut, type Moves, type P, type Part } from './shapes';
 
 /** A light rescue helicopter: red and white, a shrouded tail rotor, skids. */
 export function helicopter(out: Part[], m: Moves) {
@@ -20,6 +20,11 @@ export function helicopter(out: Part[], m: Moves) {
       out.push({ c: dark, bias: 0.003, p: [[x, hub[1], hub[2]], [x, hub[1] + Math.sin(a - 0.12) * 0.55, hub[2] + Math.cos(a - 0.12) * 0.55], [x, hub[1] + Math.sin(a + 0.12) * 0.55, hub[2] + Math.cos(a + 0.12) * 0.55]] });
   }
   for (const x of [-1, 1]) out.push({ c: white, p: [[x * 0.15, 0.55, -5.0], [x * 1.4, 0.55, -5.2], [x * 1.4, 0.55, -5.7], [x * 0.15, 0.55, -5.6]] });
+  registration(out, () => 0.24, 0.42, -3.9, 0.22, white);
+  if (m.spinning) {
+    disc(out, 5.1, 0.14, dark, (r, a) => [Math.cos(a) * r, 1.79, Math.sin(a) * r]);
+    ring(out, 4.7, 5.1, 0.25, '#f2c200', (r, a) => [Math.cos(a) * r, 1.8, Math.sin(a) * r]);
+  }
   // the main rotor: four blades
   for (let i = 0; i < 4; i++) {
     const a = m.turn + (i / 4) * Math.PI * 2, at = (r: number, off: number): P => [Math.cos(a) * r - Math.sin(a) * off, 1.8, Math.sin(a) * r + Math.cos(a) * off];

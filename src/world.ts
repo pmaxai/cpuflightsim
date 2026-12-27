@@ -3,7 +3,7 @@ import { AIRPORTS, local, nearRunway, onRunway, place, runwayHeight, type Airpor
 
 export type Vec3 = [number, number, number]; // metres: x east, y up, z north
 /** A flat, convex polygon. `bias` lifts decals (runway, river) above the ground in the depth test. */
-export interface Face { c: string; p: Vec3[]; bias?: number; shadow?: boolean; unlit?: boolean; glow?: boolean; flood?: boolean; near?: number } // flood: floodlit at night // near: only drawn this close // shadows darken what is below
+export interface Face { c: string; p: Vec3[]; bias?: number; shadow?: boolean; unlit?: boolean; glow?: boolean; flood?: boolean; near?: number; air?: boolean; v?: number[]; mist?: number } // air: part of an aircraft, edges smoothed // v: a colour 0xrrggbb at each corner, blended between them // mist: 0..1, how much a see-through face covers // flood: floodlit at night // near: only drawn this close // shadows darken what is below
 export interface Box { x: number; z: number; w: number; h: number }
 export interface Ring { x: number; y: number; z: number; heading?: number } // flown through this way
 export interface World {
