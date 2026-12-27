@@ -11,6 +11,8 @@ test('balloons are up on fine days only, and only near by', () => {
   const [x, z] = near(47.238, 15.82);
   assert.ok(lifeFaces(world, 0, day, x, z).length > 100);
   assert.equal(lifeFaces(world, 0, night, x, z).length, 0);
+  // a cable car is there at any hour
+  assert.ok(lifeFaces(world, 0, night, ...near(47.437, 12.381)).length > 50);
   assert.equal(lifeFaces(world, 0, day, 0, 0).length, 0);
 });
 

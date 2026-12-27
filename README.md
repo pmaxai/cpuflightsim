@@ -24,7 +24,8 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
   wheel, the Bergisel ski jump. Summits and sights are named in the view.
 - **Roads and railways:** the motorways and main lines of Austria follow the valleys, with cars, lorries and trains on
   them (lamps only at night), and are drawn on the map. They are found from the heights between known towns, so they can be a few hundred
-  metres off the real course. On fine days there are hot-air balloons, and sailing boats on the larger lakes.
+  metres off the real course. Cable cars run up thirteen of the best known mountains, on fine days there are hot-air balloons, and sailing
+  boats on the larger lakes.
 - **Exploring:** fly close by a summit or a sight to collect it. The whole map (M) shows which are left, the menu counts
   them.
 - **Time, weather, season:** day, evening or night; fine, clear, overcast, haze, rain or snowfall; summer, autumn
