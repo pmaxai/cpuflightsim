@@ -36,7 +36,21 @@ function lit(face: Face, sun = SUN): Flat {
 /** Everything about the fixed world that only needs working out once. */
 export function createRenderer(world: World, look: Look = FULL) {
   const sun = look.relief ? SUN : OLD_SUN;
-  const fixed = world.faces.map(f => lit(f, sun));
+  // the fixed things by squares of 400 m, so that whole squares out of sight can be passed over
+  const squares = new Map<string, Flat[]>();
+  for (const f of world.faces) {
+    const id = `${Math.floor(f.p[0][0] / 400)},${Math.floor(f.p[0][2] / 400)}`;
+    let list = squares.get(id);
+    if (!list) squares.set(id, list = []);
+    list.push(lit(f, sun));
+  }
+  const groups = [...squares.values()].map(list => {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const f of list) for (const p of f.p) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+    // how big each face is, to leave out those smaller than a pixel
+    const sizes = list.map(f => Math.max(...f.p.map(p => Math.hypot(p[0] - f.p[0][0], p[1] - f.p[0][1], p[2] - f.p[0][2]))));
+    return { list, sizes, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 };
+  });
   let painter: ReturnType<typeof createPhoto> | undefined; // made when first asked for
   let photo: typeof painter | null = null;
   const terrain = world.terrain, { coarse } = terrain;
@@ -346,9 +360,14 @@ export function createRenderer(world: World, look: Look = FULL) {
       }
     }
 
-    for (const f of fixed) {
-      const d = Math.hypot(f.p[0][0] - px, f.p[0][2] - pz);
-      if (d < view.distance && (d < f.near || (f.glow && air.night && d < 9000))) polygon(f);
+    for (const { list, sizes, x, y, z, r } of groups) {
+      const away = Math.hypot(x - px, z - pz);
+      if (away - r > Math.max(view.distance, air.night ? 9000 : 0) || hidden(x, y, z, r)) continue;
+      for (let n = 0; n < list.length; n++) {
+        const f = list[n], d = Math.hypot(f.p[0][0] - px, f.p[0][2] - pz);
+        const lamp = f.glow && air.night && d < 9000;
+        if (lamp || d < view.distance && d < f.near && sizes[n] * F > d * 0.6) polygon(f);
+      }
     }
     for (const f of moving) polygon(lit(f, sun));
     photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear, sky: air }, W, H, y0, y1, pixels, depth);
