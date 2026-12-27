@@ -22,17 +22,30 @@ const LAMPS = new Set(['#fff4c0', '#e8d890', '#ff2a2a', '#2aff5a', '#ff2a1a']);
 /** A square of 16 x 16 cells, sampled every `res` cells: 1 from a tile, COARSE from the overview. */
 interface Chunk { x: number; z: number; res: number; h: Float32Array; colors: Uint8Array; wet: Uint8Array; low: number; high: number; trees: number[] | null }
 
-const parse = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const read = new Map<string, number[]>();
+/** A colour's three parts. Kept, as the same few colours come by thousands of times a frame: never change the list. */
+function parse(c: string): number[] {
+  let rgb = read.get(c);
+  if (!rgb) {
+    if (read.size > 4000) read.clear(); // lit aircraft paint makes ever new shades
+    read.set(c, rgb = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
+  }
+  return rgb;
+}
 
 /** Colour with sunlight applied, from the face's normal. */
 function lit(face: Face, sun = SUN): Flat {
-  const [a, b, c] = face.p;
-  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-  if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
-  const l = Math.hypot(nx, ny, nz) || 1;
-  const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
-  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c), flood: !!face.flood, v: face.v, air: face.air, mist: face.mist, flare: face.flare };
+  let rgb = parse(face.c);
+  if (!face.unlit) {
+    const [a, b, c] = face.p;
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
+    rgb = [Math.min(255, rgb[0] * light), Math.min(255, rgb[1] * light), Math.min(255, rgb[2] * light)];
+  }
+  return { p: face.p, rgb, bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c), flood: !!face.flood, v: face.v, air: face.air, mist: face.mist, flare: face.flare };
 }
 
 // the alpha byte that says a pixel is part of an aircraft, until its edges have been smoothed

@@ -376,8 +376,10 @@ async function frame(now: number) {
     if (other && Math.hypot(other.x - shown.x, other.z - shown.z) < 6000 && Math.hypot(other.x - shown.x, other.y - shown.y, other.z - shown.z) > 80) others.push(other);
   }
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : mode === 'flyby' ? flyby(shown, world) : eyeCamera(shown);
-  for (const other of others.slice(0, 2)) moving.push(...planeFaces(other, now / 1000, eye.pos));
-  const craft = planeFaces(shown, now / 1000, eye.pos);
+  for (const other of others.slice(0, 2)) // further off than this, one that small needs no fine work
+    moving.push(...planeFaces(other, now / 1000, eye.pos, Math.hypot(other.x - eye.pos[0], other.y - eye.pos[1], other.z - eye.pos[2]) < 250 ? 'full' : 'far'));
+  // seen from inside, one's own aircraft only matters for the shadow it casts
+  const craft = planeFaces(shown, now / 1000, eye.pos, inside ? 'shape' : 'full');
   moving.push(...shadowFaces(craft, shown, world));
   if (!inside) moving.push(...standOn(craft, shown, world));
   // the higher the aircraft, the farther one can see

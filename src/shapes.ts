@@ -3,7 +3,7 @@
 /** Model coordinates: metres right, up and forward of the centre. */
 export type P = [number, number, number];
 /** n: which way the surface faces at each corner, for smooth shading. mist: see-through, 0..1. */
-export interface Part { c: string; p: P[]; bias?: number; n?: P[]; mist?: number; flame?: { radius: number; length: number } }
+export interface Part { c: string; p: P[]; bias?: number; n?: P[]; mist?: number; flame?: { radius: number; length: number }; fine?: boolean } // fine: a marking, left out when far off
 
 export const mix = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -171,7 +171,7 @@ export function registration(out: Part[], skin: (u: number, f: number) => number
         const corners: [number, number][] = flat ? [[x0 - grow, y0 - grow], [x1 + grow, y0 - grow], [x1 + grow, y0 + grow], [x0 - grow, y0 + grow]]
           : [[x0 - grow, y0], [x0 + grow, y0], [x1 + grow, y1], [x1 - grow, y1]];
         const p = corners.map(([x, y]) => point(x, y));
-        out.push({ c, bias: 0.006, p, n: p.map(q => facingOut(skin, side, q)) });
+        out.push({ c, bias: 0.006, p, n: p.map(q => facingOut(skin, side, q)), fine: true });
       }
     });
 }
@@ -190,7 +190,7 @@ export function door(out: Part[], skin: (u: number, f: number) => number, low: n
     const at = (u: number, f: number): P => [side * (skin(u, f) + 0.025), u, f];
     const line = (u0: number, u1: number, f0: number, f1: number) => {
       const p = [at(u0, f0), at(u1, f0), at(u1, f1), at(u0, f1)];
-      out.push({ c, bias: 0.005, p, n: p.map(q => facingOut(skin, side, q)) });
+      out.push({ c, bias: 0.005, p, n: p.map(q => facingOut(skin, side, q)), fine: true });
     };
     // the uprights in short pieces, so that they follow the round of the body and do not sink into it
     for (let i = 0; i < 5; i++) {
