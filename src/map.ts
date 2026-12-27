@@ -1,4 +1,6 @@
 import { place } from './airports';
+import { visited, visitedText } from './explore';
+import { LABELS } from './labels';
 import type { State } from './flight';
 import { CELL, type World } from './world';
 
@@ -66,6 +68,19 @@ export function createMap(world: World) {
       for (let n = 0; n < r.p.length; n += 3) (n ? ctx.lineTo(...at(r.p[n], r.p[n + 2])) : ctx.moveTo(...at(r.p[n], r.p[n + 2])));
       ctx.stroke();
     }
+
+    // on the whole map: what there is to visit, and what has been
+    if (size === 2)
+      for (const l of LABELS) {
+        const [x, y] = at(l.x, l.z);
+        ctx.fillStyle = visited.has(l.name) ? '#ffe600' : '#8fe3ff';
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, visited.has(l.name) ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
 
     const [px, py] = at(s.x, s.z);
     const goal = world.airports[destination];
@@ -140,6 +155,14 @@ export function createMap(world: World) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+    if (size === 2) {
+      ctx.fillStyle = 'rgba(0,0,0,.65)';
+      ctx.fillRect(left, top + high - 20, side, 20);
+      ctx.fillStyle = '#fff';
+      ctx.font = '12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`dots: sights to fly to (yellow: done). ${visitedText()}`, left + 8, top + high - 6);
+    }
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
     ctx.strokeRect(left, top, side, high);

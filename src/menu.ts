@@ -3,6 +3,7 @@ import { WINDS } from './flight';
 import { placeById, PLACES } from './places';
 import { SEASONS, TIMES, WEATHERS } from './weather';
 import { bestText, MISSIONS } from './missions';
+import { visitedText } from './explore';
 
 /** What the next flight will be. */
 export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number; names: number }
@@ -153,7 +154,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   };
   if (m.flying) button('continue', 'Continue flight');
   const task = MISSIONS[c.mission - 1];
-  field('mission', 'Flight', task ? task.name : 'free flight', task ? `${task.about} ${FLEET[task.plane].name}. ${bestText(task)}` : 'Or choose a task with left and right');
+  field('mission', 'Flight', task ? task.name : 'free flight', task ? `${task.about} ${FLEET[task.plane].name}. ${bestText(task)}` : `Or choose a task with left and right. ${visitedText()}`);
   if (!task) {
   field('place', 'Place', place.name, place.about);
   field('airport', 'Start at', `${place.airports[c.airport].code} ${place.airports[c.airport].name}`,

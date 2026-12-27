@@ -25,6 +25,8 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
 - **Roads and railways:** the motorways and main lines of Austria follow the valleys, with cars, lorries and trains on
   them (lamps only at night), and are drawn on the map. They are found from the heights between known towns, so they can be a few hundred
   metres off the real course. On fine days there are hot-air balloons, and sailing boats on the larger lakes.
+- **Exploring:** fly close by a summit or a sight to collect it. The whole map (M) shows which are left, the menu counts
+  them.
 - **Time, weather, season:** day, evening or night; fine, clear, overcast, haze, rain or snowfall; summer, autumn
   or winter; calm, light, moderate or gusty wind.
 - **Tasks:** a flight school for beginners, landings in snow, at night and in a crosswind, a glider without an engine, ring courses against the

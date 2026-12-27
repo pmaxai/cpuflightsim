@@ -22,6 +22,7 @@ import { advance, drawMission, MISSIONS, missionPads, missionRings, missionState
 import { cloudCaps } from './air';
 import { carFaces } from './cars';
 import { trafficOnRoutes } from './roads';
+import { discover, visitedText } from './explore';
 import { lifeFaces } from './life';
 import { trafficState } from './traffic';
 import { papiFaces, ringFaces } from './scenery';
@@ -319,6 +320,11 @@ async function frame(now: number) {
       tape.push({ ...state });
       if (tape.length > LENGTH) tape.shift();
     }
+  }
+  // flying close by a summit or a sight collects it
+  if (!menu && !replay && !state.crashed && state.airborne) {
+    const found = discover(world, state.x, state.y, state.z);
+    if (found) state.msg = `${found.name}: visited. ${visitedText()}`;
   }
   if (replay && !menu) replay.at = replay.at + dt * RATE >= tape.length ? Math.max(0, tape.length - 30 * RATE) : replay.at + dt * RATE;
 
