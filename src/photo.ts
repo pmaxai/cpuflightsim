@@ -1,18 +1,19 @@
 import { exposure, SUN } from './look';
-import { CELL, hash, type World } from './world';
+import { CELL, hash, TILE, type World } from './world';
 
 /*
  * The realistic ground: polygons only say where the ground is, and its colour is then found
  * for every pixel from (1) what grows there, kept in a map around the aircraft, (2) a fine
  * repeating texture for that kind of ground and (3) the light, smoothly between the corners.
  */
-const enum M { water, farm, meadow, forest, town, rock, snow, alp }
+const enum M { water, farm, meadow, forest, town, rock, snow, alp, city }
+const WARP = 512, WARP_PER = 1 / 6; // a table that bends the borders between kinds of ground: 3 km, repeating
 
 const SIZE = 2048, MASK = SIZE - 1;   // cells in the map around the aircraft
 const TEX = 512, TEXEL = 4;           // texture size and metres per texel: it repeats every 2 km
 const HAZE = [186, 214, 236];
 const OFF = 1 << 20;                    // keeps numbers positive, so that "| 0" rounds down
-const PER_CELL = 1 / CELL, PER_TEXEL = 1 / TEXEL, NEAR_Z = 1 / 42, FINE = 1 / 11, BROAD = 1 / 610;
+const PER_CELL = 1 / CELL, PER_TEXEL = 1 / TEXEL, BROAD = 1 / 610;
 
 /** Repeating smooth noise: `cells` bumps across the texture. */
 function noise(u: number, v: number, cells: number, seed: number): number {
@@ -40,6 +41,23 @@ type RGB = [number, number, number];
 const scale = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 
 const CROPS: RGB[] = [[92, 122, 58], [118, 134, 66], [74, 108, 50], [156, 146, 90], [134, 112, 80], [104, 128, 56], [176, 160, 102], [86, 116, 62]];
+/** Districts of 400 m, each with its own direction of streets. Returns coordinates along its streets. */
+function district(u: number, v: number, seed: number) {
+  const cells = 5, x = (u * cells) / TEX, y = (v * cells) / TEX;
+  let best = 1e9, second = 1e9, id = 0, dx = 0, dy = 0;
+  for (let j = Math.floor(y) - 1; j <= Math.floor(y) + 1; j++)
+    for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++) {
+      const a = (i + cells) % cells, b = (j + cells) % cells;
+      const ex = x - i - 0.2 - 0.6 * hash(a + seed, b), ey = y - j - 0.2 - 0.6 * hash(a, b + seed), d = Math.hypot(ex, ey);
+      if (d < best) { second = best; best = d; id = a * 17 + b; dx = ex; dy = ey; } else if (d < second) second = d;
+    }
+  const turn = hash(id, seed) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), size = TEX / cells;
+  return { id, a: (dx * c + dy * s) * size + 512, b: (dy * c - dx * s) * size + 512, avenue: ((second - best) * size) < 3.5 };
+}
+const STREET: RGB = [104, 103, 102], AVENUE: RGB = [146, 142, 134];
+const ROOF: RGB[] = [[146, 92, 74], [132, 84, 70], [126, 116, 108], [152, 146, 136], [104, 104, 108], [162, 112, 86]];
+const garden = (u: number, v: number): RGB => scale([84, 106, 62], 0.75 + noise(u, v, 150, 15) * 0.5);
+
 const PAINT: ((u: number, v: number) => RGB)[] = [
   (u, v) => scale([44, 80, 104], 0.96 + noise(u, v, 24, 1) * 0.08),
   (u, v) => { // farmland: long parcels of different crops, ploughed in rows, with hedges between
@@ -56,13 +74,15 @@ const PAINT: ((u: number, v: number) => RGB)[] = [
     const stand: RGB = [44 + mixed * 18, 72 + mixed * 16, 43 + mixed * 3];
     return scale(stand, 0.6 + crown * 0.45 + hash(p.id, 11) * 0.3);
   },
-  (u, v) => { // town: winding streets, roofs between gardens
-    const block = patch(u, v, 26, 1, 12);
-    if (block.edge < 1.7) return [122, 120, 116];
-    const house = patch(u, v, 105, 1.3, 13), what = hash(house.id, 14);
-    if (house.edge < 1.2 || what < 0.3) return scale([92, 112, 66], 0.85 + noise(u, v, 128, 15) * 0.3);
-    const roof: RGB = what < 0.62 ? [148, 100, 82] : what < 0.78 ? [132, 120, 112] : what < 0.9 ? [166, 162, 154] : [110, 112, 116];
-    return scale(roof, 0.85 + hash(house.id, 16) * 0.3);
+  (u, v) => { // suburbs and villages: houses with gardens along streets
+    const d = district(u, v, 12);
+    if (d.avenue) return AVENUE;
+    const across = d.b % 17, along = d.a % 40;
+    if (across < 2 || along < 2) return STREET;
+    const i = Math.floor(d.a / 5), j = Math.floor(d.b / 17) * 2 + (across > 9.5 ? 1 : 0);
+    const front = across < 8 ? across > 3 : across > 11 && across < 16; // houses stand back from the street
+    if (front && d.a % 5 > 1.3 && hash(i + d.id * 91, j) > 0.25) return scale(ROOF[Math.floor(hash(i, j + d.id) * ROOF.length)], 0.9 + hash(j, i) * 0.2);
+    return garden(u, v);
   },
   (u, v) => { // rock: broken faces and gullies
     const n = noise(u, v + noise(u, v, 9, 17) * 60, 40, 18), m = noise(u * 3, v, 64, 19);
@@ -71,7 +91,21 @@ const PAINT: ((u: number, v: number) => RGB)[] = [
   (u, v) => scale([232, 237, 244], 0.93 + noise(u, v, 30, 20) * 0.09),
   (u, v) => { // high pasture with stones
     const n = noise(u, v, 20, 21);
-    return noise(u, v, 110, 22) > 0.74 ? [138, 132, 118] : scale([116, 122, 76], 0.82 + n * 0.3 + noise(u, v, 200, 23) * 0.12);
+    const grass = scale([116, 122, 76], 0.82 + n * 0.3 + noise(u, v, 200, 23) * 0.12);
+    const stony = Math.max(0, Math.min(1, (noise(u, v, 70, 22) * 0.6 + noise(u, v, 190, 25) * 0.4 - 0.6) * 4));
+    return [grass[0] + (138 - grass[0]) * stony, grass[1] + (132 - grass[1]) * stony, grass[2] + (118 - grass[2]) * stony];
+  },
+  (u, v) => { // inner city: blocks built all round, with yards, squares and parks
+    const d = district(u, v, 33);
+    if (d.avenue) return AVENUE;
+    const along = d.a % 25, across = d.b % 19;
+    if (along < 2.6 || across < 2.6) return STREET;
+    const i = Math.floor(d.a / 25) + d.id * 53, j = Math.floor(d.b / 19);
+    if (hash(i, j) < 0.09) return garden(u, v);
+    const deep = Math.min(along - 2.6, 25 - along, across - 2.6, 19 - across); // from the block's edge
+    if (deep > 4.5) return hash(i + 7, j) < 0.4 ? garden(u, v) : [112, 106, 100];
+    const house = Math.floor((along + across * 3) / 8), c = ROOF[Math.floor(hash(i * 7 + house, j) * ROOF.length)];
+    return scale(c, deep < 2.3 ? 1.08 : 0.82); // the two sides of a roof
   },
 ];
 
@@ -109,11 +143,23 @@ export function createPhoto(world: World) {
   const soft = new Float32Array(65536);
   for (let v = 0; v < 256; v++) for (let u = 0; u < 256; u++) soft[v * 256 + u] = (noise(u * 2, v * 2, 32, 30) * 2 + noise(u * 2, v * 2, 96, 31)) / 3;
 
+  const bend = new Float32Array(WARP * WARP * 2);
+  for (let v = 0; v < WARP; v++)
+    for (let u = 0; u < WARP; u++)
+      for (let k = 0; k < 2; k++)
+        bend[(v * WARP + u) * 2 + k] = (noise(u, v, 24, 40 + k) - 0.5) * 210 + (noise(u, v, 80, 42 + k) - 0.5) * 80 + (noise(u, v, 210, 44 + k) - 0.5) * 30;
+  const coverAt = (i: number, j: number) => {
+    const ti = Math.floor(i / TILE), tj = Math.floor(j / TILE), tile = world.terrain.tile(ti, tj);
+    return tile ? tile.cover[(j - tj * TILE) * (TILE + 1) + i - ti * TILE] : world.terrain.coarse?.cover(i, j);
+  };
+  const builtUp = (i: number, j: number) => coverAt(i, j) === 2;
+
   const material = (gi: number, gj: number, h: number, slope: number): number => {
     const kind = world.groundKind(gi, gj, h, slope), { rock, snow } = world.peaks;
     const ragged = h + (soft[((gj >> 1) & 255) * 256 + ((gi >> 1) & 255)] - 0.5) * 420;
     if (kind === 0) return M.water;
-    if (kind === 8 || kind === 9 || kind === 6) return M.town;
+    if (kind === 8 || kind === 9 || kind === 6 || builtUp(gi, gj)) // the middle of a large town is built densely
+      return builtUp(gi - 12, gj) && builtUp(gi + 12, gj) && builtUp(gi, gj - 12) && builtUp(gi, gj + 12) ? M.city : M.town;
     if (kind === 5 || (ragged > snow && slope < 0.9)) return M.snow;
     if (kind === 4 || ragged > rock + 60 || slope > 1.1) return M.rock;
     if (ragged > rock - 140) return M.alp;
@@ -137,21 +183,18 @@ export function createPhoto(world: World) {
           sun[m] = e.sun * Math.max(0, (-dx * SUN[0] + SUN[1] - dz * SUN[2]) / Math.hypot(dx, 1, dz));
           sky[m] = e.sky;
         }
-      const step = res === 1 ? 1 : 2; // far away, blocks of 2 x 2 cells are enough
-      for (let j = 0; j < 16; j += step)
-        for (let i = 0; i < 16; i += step) {
+      // one kind of ground per cell, near and far: coarser blocks showed as stairs
+      for (let j = 0; j < 16; j++)
+        for (let i = 0; i < 16; i++) {
           const a = Math.floor(i / res), b = Math.floor(j / res), u = i / res - a, v = j / res - b, m = b * (n + 1) + a;
           const mix = (f: Float32Array) => (f[m] * (1 - u) + f[m + 1] * u) * (1 - v) + (f[m + n + 1] * (1 - u) + f[m + n + 2] * u) * v;
           const p = h[m], q = h[m + 1], r = h[m + n + 1], s = h[m + n + 2];
           const slope = Math.hypot(q - p + s - r, r - p + s - q) / (2 * res * CELL);
           const kind = material(ci * 16 + i, cj * 16 + j, mix(h), slope), d = mix(sun) * 255, o = mix(sky) * 200;
-          for (let y = 0; y < step; y++)
-            for (let x = 0; x < step; x++) {
-              const k = (((cj * 16 + j + y) & MASK) * SIZE) + ((ci * 16 + i + x) & MASK);
-              kinds[k] = kind;
-              direct[k] = d;
-              open[k] = o;
-            }
+          const k = (((cj * 16 + j) & MASK) * SIZE) + ((ci * 16 + i) & MASK);
+          kinds[k] = kind;
+          direct[k] = d;
+          open[k] = o;
         }
     },
 
@@ -176,11 +219,20 @@ export function createPhoto(world: World) {
           // the ground is coloured for every second pixel: the next one takes the same
           if (done === x - 1 && w < last * 1.02 && w > last * 0.98) { pixels[index] = pixels[index - 1]; continue; }
           const z = 1 / w, wx = px + rx * z, wz = pz + rz * z;
-          // bend the borders between kinds of ground, coarsely and finely
-          const nk = ((((wz * NEAR_Z + OFF) | 0) & 255) << 8) | (((wx * NEAR_Z + OFF) | 0) & 255);
-          const fk = ((((wz * FINE + OFF) | 0) & 255) << 8) | (((wx * FINE + OFF) | 0) & 255);
-          const kx = wx + (soft[nk] - 0.5) * 170 + (soft[fk] - 0.5) * 60, kz = wz + (soft[nk ^ 0x5a3c] - 0.5) * 170 + (soft[fk ^ 0x3c5a] - 0.5) * 60;
-          const kind = kinds[((((kz * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + (((kx * PER_CELL + OFF + 0.5) | 0) & MASK)];
+          // bend the borders between kinds of ground
+          const k = (((((wz * WARP_PER + OFF) | 0) & (WARP - 1)) * WARP) + (((wx * WARP_PER + OFF) | 0) & (WARP - 1))) * 2;
+          let kind = kinds[(((((wz + bend[k + 1]) * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + ((((wx + bend[k]) * PER_CELL + OFF + 0.5) | 0) & MASK)];
+          // narrow rivers must not be bent to pieces: near water, go by how much water the four cells around hold
+          const qx = wx * PER_CELL + OFF, qz = wz * PER_CELL + OFF;
+          const beside = kinds[((((qz + 0.5) | 0) & MASK) * SIZE) + (((qx + 0.5) | 0) & MASK)];
+          if (kind === M.water || beside === M.water) {
+            const i = qx | 0, j = qz | 0, fx = qx - i + (soft[k >> 3 & 65535] - 0.5) * 0.3, fz = qz - j;
+            const r0 = (j & MASK) * SIZE, r1 = ((j + 1) & MASK) * SIZE, c0 = i & MASK, c1 = (i + 1) & MASK;
+            const share = (kinds[r0 + c0] === M.water ? (1 - fx) * (1 - fz) : 0) + (kinds[r0 + c1] === M.water ? fx * (1 - fz) : 0)
+              + (kinds[r1 + c0] === M.water ? (1 - fx) * fz : 0) + (kinds[r1 + c1] === M.water ? fx * fz : 0);
+            if (share > 0.38) kind = M.water;
+            else if (kind === M.water) kind = beside === M.water ? M.meadow : beside;
+          }
           if (x >= until || w > last * 1.03 || w < last * 0.97) {
             until = x + 6;
             const far = z * Math.sqrt(rx * rx + ry * ry + rz * rz);

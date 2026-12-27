@@ -299,6 +299,14 @@ export function createRenderer(world: World, look: Look = FULL) {
         for (let n = 0; n < list.length; n += 5) {
           const x = list[n], y = list[n + 1], z = list[n + 2], h = list[n + 3], r = h * 0.35;
           if (hidden(x, y + h / 2, z, h * 2)) continue;
+          if (photo && !list[n + 4]) { // a spruce, turned to the viewer: a shaded and a sunlit half
+            for (const [side, shade] of [[-1, 0.7], [1, 1]]) {
+              count = 0; vertex(x, y, z); vertex(x + side * r * cy, y + h * 0.22, z - side * r * sy); vertex(x, y + h * 1.1, z);
+              draw(44 * shade, 74 * shade, 46 * shade, 0.0005);
+            }
+            continue;
+          }
+          if (photo && n % 10) continue; // the painted town already shows houses: half as many stand up
           if (list[n + 4]) { // a house: four walls and a flat roof
             const w = 11 + (n % 9), d = 8 + (n % 7), wall = (photo ? CALM_WALLS : WALLS)[n % 4], roof = (photo ? CALM_ROOFS : ROOFS)[n % 3];
             const corners = [[-w, -d], [w, -d], [w, d], [-w, d]];

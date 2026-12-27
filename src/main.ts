@@ -58,7 +58,10 @@ let here = await open(first.place, first.airport).catch(error => {
 });
 let world = here.world;
 let home = first.airport, destination = first.destination, mapSize = 1;
-let view = 0, stale = false, redraw = true, realistic = false;
+let view = 0, stale = false, redraw = true;
+const REAL = 'cpuflightsim.realistic';
+let realistic = true; // key X; remembered
+try { realistic = localStorage.getItem(REAL) !== 'off'; } catch { /* private window */ }
 const cores = navigator.hardwareConcurrency || 4;
 const THREADS = [...new Set([4, 6, 8, 1, 2].filter(n => n <= Math.max(2, cores)))]; // first is the default
 const DISTANCES = [12000, 18000, 7000];
@@ -164,7 +167,10 @@ const controls = createInput(window, key => {
   }
   if (key === 'KeyH') state.assist = assist = !assist;
   if (key === 'KeyO') chase.orbit = chase.tilt = 0;
-  if (key === 'KeyX') realistic = !realistic;
+  if (key === 'KeyX') {
+    realistic = !realistic;
+    try { localStorage.setItem(REAL, realistic ? 'on' : 'off'); } catch { /* private window */ }
+  }
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
   const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
   if (pick >= 0) state = restart(pick);

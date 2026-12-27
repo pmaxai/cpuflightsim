@@ -105,3 +105,15 @@ test('planes stand on the paving, and the land under it stays just below', () =>
         assert.ok(under > -0.05 && under < 1.1, `${a.code} ${along}: land ${under.toFixed(2)} m below`);
       }
 });
+
+test('realistic mode paints every pixel, whole or in bands', () => {
+  const render = createRenderer(world), [x, z] = at(48.2, 16.36), W = 320, H = 180;
+  const draw = (y0: number, y1: number) => {
+    const pixels = new Uint32Array(W * (y1 - y0));
+    render({ pos: [x, 700, z], yaw: 0.3, pitch: -0.3, roll: 0.2, distance: 18000, realistic: true }, [], W, H, y0, y1, pixels, new Float32Array(pixels.length));
+    return pixels;
+  };
+  const whole = draw(0, H), joined = [...draw(0, 71), ...draw(71, H)];
+  assert.ok(whole.every(p => p >>> 24 === 255));
+  assert.ok(joined.filter((p, i) => p !== whole[i]).length < W * H * 0.01);
+});
