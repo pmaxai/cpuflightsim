@@ -6,9 +6,10 @@ import { createChase, eyeCamera, VIEWS } from './camera';
 import { drawCockpit } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
-import { checked, menuKey, showMenu, type Choice, type Menu } from './menu';
+import { checked, menuKey, showMenu, SOUNDS, type Choice, type Menu } from './menu';
 import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
+import { createSound } from './sound';
 import { createStream, unzip } from './stream';
 import { createPool } from './renderer';
 import { planeFaces, shadowFaces, standOn } from './plane';
@@ -52,6 +53,9 @@ function remembered(): Choice {
 }
 
 const first = remembered();
+let volume = first.sound, muted = false;
+const sound = createSound(() => (muted ? 0 : SOUNDS[volume][1]));
+for (const event of ['keydown', 'pointerdown']) addEventListener(event, () => sound.wake());
 let here = await open(first.place, first.airport).catch(error => {
   document.getElementById('loading')!.textContent = 'Could not download the landscape. Reload the page to try again.';
   throw error;
@@ -95,6 +99,8 @@ const show = (note = '') => showMenu(root, menu, (row, code) => {
 }, note);
 
 async function start(choice: Choice) {
+  volume = choice.sound;
+  muted = false;
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
   const changed = choice.place !== here.id;
   loading = true;
@@ -132,7 +138,10 @@ function pressMenu(code: string) {
   menu = result.menu;
   if (result.action === 'start') void start(menu.choice);
   else {
-    if (result.action === 'continue') menu = null;
+    if (result.action === 'continue') {
+      volume = menu.choice.sound;
+      menu = null;
+    }
     show();
   }
 }
@@ -143,10 +152,11 @@ const controls = createInput(window, key => {
     return;
   }
   if (key === 'Escape') { // pause and choose
-    menu = { choice: { place: here.id, airport: home, destination, plane: state.plane, wind: state.wind }, row: 'continue', flying: true };
+    menu = { choice: { place: here.id, airport: home, destination, plane: state.plane, wind: state.wind, sound: volume }, row: 'continue', flying: true };
     show();
     return;
   }
+  if (key === 'KeyY') muted = !muted;
   if (key === 'KeyR') state = restart(state.plane);
   const field = ['Digit7', 'Digit8', 'Digit9'].indexOf(key);
   if (field >= 0) {
@@ -189,11 +199,13 @@ async function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (menu && !redraw && !stale) { // paused: the last picture stays behind the menu
+    sound.update(state, false, true, 0);
     pending = 0;
     requestAnimationFrame(frame);
     return;
   }
   redraw = false;
+  if (menu) sound.update(state, false, true, 0);
   if (!menu) pending += dt;
   const c = controls();
   chase.orbit += c.orbit! * 1.8 * dt;
@@ -212,6 +224,7 @@ async function frame(now: number) {
     requestAnimationFrame(frame);
     return;
   }
+  sound.update(state, VIEWS[view] !== 'chase', !!menu || waiting || document.hidden, state.y - 2 - Math.max(0, world.heightAt(state.x, state.z)));
   const start = performance.now();
   const mode = VIEWS[view], W = canvas.width, H = canvas.height;
   const shown = state; // a restart while the workers draw must not mix two states
@@ -251,3 +264,6 @@ async function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// a hidden tab is silent
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound.update(state, false, true, 0); });

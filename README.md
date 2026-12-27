@@ -32,6 +32,7 @@ The game starts in a menu: place, start and destination airport, aircraft and wi
 | Space | Brakes; on the jets also airbrake and spoilers, in the air and on the ground |
 | R | Restart |
 | 7 / 8 / 9 | Restart at the first, second or third airport in the menu's list |
+| Y | Sound off and on (volume: in the menu) |
 | Esc | Pause and open the menu |
 | P | Next destination |
 | M | Map: corner, whole map, off |
