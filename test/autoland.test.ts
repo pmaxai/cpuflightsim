@@ -23,3 +23,21 @@ for (const [code, plane] of [['LOAV', 0], ['LOWW', 2], ['LOWI', 3]] as const) {
     assert.ok(onRunway(world.airports, s.x, s.z), 'stopped off the runway');
   });
 }
+
+test('the autopilot circles to gain height and gets the trainer over the Arlberg to Innsbruck', () => {
+  const from = world.airports[airport('LOIH')], to = world.airports[airport('LOWI')], open = { ...world, boxes: [] };
+  const s = createState(open, 0, 0, airport('LOIH')), yaw = Math.atan2(to.x - from.x, to.z - from.z);
+  Object.assign(s, { y: from.elevation + 400, airborne: true, thr: 0.8, assist: true, flown: 100 });
+  s.vel = [Math.sin(yaw) * 55, 0, Math.cos(yaw) * 55];
+  setAttitude(s, yaw, 0.03, 0);
+  s.autopilot = { mode: 'land', altitude: s.y, heading: yaw, speed: 55, climbAngle: 0 };
+  let circled = false;
+  for (let i = 0; i < 5400 / STEP && !s.crashed && (s.autopilot || s.airborne); i++) {
+    step(s, autopilot(s, neutral(), to, STEP, open), open, STEP);
+    circled ||= !!s.autopilot?.circle;
+  }
+  assert.ok(circled);
+  assert.equal(s.crashed, false, s.msg);
+  assert.equal(s.autopilot, null, 'did not arrive');
+  assert.ok(onRunway(world.airports, s.x, s.z));
+});

@@ -10,7 +10,8 @@ export interface Autopilot {
   altitude: number; heading: number; speed: number; // targets: m, rad, m/s
   target?: number;                                  // the height aimed for now, on the way to an airport
   around?: boolean;                                 // flying out again, for another approach
-  floor?: { height: number; age: number };          // what the land ahead asks for, and how long ago that was looked at
+  floor?: { height: number; age: number; ahead: number }; // what the land ahead asks for (ahead: on the course wanted), and how long ago that was looked at
+  circle?: number;                                  // circling to gain height: which way, -1 or 1
   climbAngle: number;                               // what the flight controls are asked to fly, rad
 }
 const DEG = Math.PI / 180;
@@ -62,14 +63,29 @@ export function autopilot(s: State, pilot: Controls, destination: Airport, dt: n
     if (steer.onFinal && along < 9000) speed = Math.min(speed, approachSpeed(s.plane) * 1.1);
     else if (ap.mode === 'land' && Math.hypot(destination.x - s.x, destination.z - s.z) < 20000) speed = Math.min(speed, approachSpeed(s.plane) * 1.3);
     // and over whatever lies in the way: far ridges are climbed towards in good time
-    const reach = steer.onFinal ? Math.min(3000, along + 500) : 20000, above = steer.onFinal ? 100 : 300;
+    // (not beyond the point where the course turns on to the final approach: what lies there is never flown over)
+    const reach = steer.onFinal ? Math.min(3000, along + 500) : Math.min(20000, Math.hypot(fx - s.x, fz - s.z) + 1500), above = steer.onFinal ? 100 : 300;
     // the land does not move: a few looks a second are plenty
     if (!ap.floor || (ap.floor.age += dt) > 0.25) {
-      let height = 0;
+      let height = 0, ahead = 0;
       for (const heading of [s.yaw, ap.heading])
-        for (let d = 0; d <= reach; d += 400)
-          height = Math.max(height, world.heightAt(s.x + Math.sin(heading) * d, s.z + Math.cos(heading) * d) + above - Math.max(0, d - 1500) * CLIMB);
-      ap.floor = { height, age: 0 };
+        for (let d = 0; d <= reach; d += 400) {
+          const ground = world.heightAt(s.x + Math.sin(heading) * d, s.z + Math.cos(heading) * d);
+          height = Math.max(height, ground + above - Math.max(0, d - 1500) * CLIMB);
+          // near ground on the course that cannot be out-climbed by flying straight at it
+          if (heading === ap.heading && d < 8000) ahead = Math.max(ahead, ground + 100 - d * CLIMB * 1.4);
+        }
+      ap.floor = { height, age: 0, ahead };
+    }
+    // a mountain too steep to climb: circle where one is until high enough, turning to the lower side
+    if (steer.onFinal) ap.circle = undefined;
+    else if (!ap.circle && ap.floor.ahead > s.y) {
+      const side = (turn: number) => Math.max(...[1, 2, 3].map(k => world.heightAt(s.x + Math.sin(s.yaw + turn * k * 0.5) * k * 500, s.z + Math.cos(s.yaw + turn * k * 0.5) * k * 500)));
+      ap.circle = side(1) < side(-1) ? 1 : -1;
+      s.msg = 'Circling to gain height';
+    } else if (ap.circle && ap.floor.ahead < s.y - 60) ap.circle = undefined;
+    if (ap.circle) {
+      ap.heading = wrap(s.yaw + ap.circle * 1.2);
     }
     ap.target = goal = Math.max(goal, ap.floor.height);
   }
@@ -85,7 +101,9 @@ export function autopilot(s: State, pilot: Controls, destination: Airport, dt: n
     ap.target = down.height;
     speed = down.speed;
   }
-  const bank = clamp(wrap(ap.heading - s.yaw) * 1.5, -25 * DEG, 25 * DEG);
+  // tighter turns in the narrow Inn valley
+  const steepest = (ap.mode !== 'hold' && destination.code === 'LOWI' ? 38 : 25) * DEG;
+  const bank = clamp(wrap(ap.heading - s.yaw) * 1.5, -steepest, steepest);
   return {
     ...neutral(),
     roll: clamp((bank - s.roll) * 3, -1, 1),

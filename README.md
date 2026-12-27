@@ -81,9 +81,10 @@ and turns are coordinated for you.
   runway show two white and two red when you are on the path. After touchdown you get a mark out of 100.
 - **Autopilot:** holds height, heading and speed; Up/Down, Left/Right and W/S change them. Press Z again (NAV) and it
   flies to the destination, climbs over mountains on the way, comes down and lines up 12 km out. Press Z a third time
-  (LAND) and it also lands, brakes and stops. If it is too high it flies out and tries again. It does not land at
+  (LAND) and it also lands, brakes and stops. If it is too high it flies out and tries again, and where a mountain is
+  too steep to climb straight over, it circles to gain height first. It does not land at
   St. Johann in Tirol (LOIJ) or Lienz (LOKL), where hills stand in the approach. It can misjudge narrow valleys (the Inn
-  valley around Innsbruck) and very high mountains with a slow aircraft, so keep an eye on it there.
+  valley around Innsbruck) and very high mountains, so keep an eye on it there.
 - **Glider (key 5):** on fine summer days warm air rises under small clouds. Circle there; the beeps quicken.
   Wind against a hillside lifts too.
 - **Helicopter:** lands anywhere flat enough. W and S climb and sink, Up flies faster, Down slower (to a hover, then
