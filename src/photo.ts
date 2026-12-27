@@ -127,6 +127,32 @@ function seasonal(kind: number, season: number, c: RGB, u: number, v: number): R
   return toward(c, WHITE, 0.72 + n * 0.25);
 }
 
+/** How bright a spot of town is at night: lamps along the same streets as by day, and a lit window here and there. */
+function lampAt(city: boolean, u: number, v: number): number {
+  const d = district(u, v, city ? 33 : 12), across = d.b % (city ? 19 : 17), along = d.a % (city ? 25 : 40), wide = city ? 2.6 : 2;
+  if (d.avenue) return (Math.floor(d.a + d.b) % 4 === 0 ? 255 : 120);
+  if (across < wide || along < wide) return Math.floor(across < wide ? d.a : d.b) % (city ? 5 : 7) < 2 ? 255 : city ? 60 : 24;
+  return hash(Math.floor(d.a / 2) + d.id * 31, Math.floor(d.b / 2)) < (city ? 0.09 : 0.03) ? 190 : city ? 14 : 4;
+}
+/** The lamps of village and city in all sizes: seen from far off they merge into a glow. */
+function paintLamps(): Uint8Array[][] {
+  return [false, true].map(city => {
+    let level = new Uint8Array(TEX * TEX);
+    for (let v = 0; v < TEX; v++) for (let u = 0; u < TEX; u++) level[v * TEX + u] = lampAt(city, u, v);
+    const levels = [level];
+    for (let n = TEX / 2; n >= 1; n /= 2) {
+      const small = new Uint8Array(n * n);
+      for (let v = 0; v < n; v++)
+        for (let u = 0; u < n; u++) {
+          const k = v * 4 * n + u * 2;
+          small[v * n + u] = (level[k] + level[k + 1] + level[k + 2 * n] + level[k + 2 * n + 1]) >> 2;
+        }
+      levels.push(level = small);
+    }
+    return levels;
+  });
+}
+
 /** Each kind's texture in all sizes, as r, g, b in one number. */
 function paintTextures(season: number): Int32Array[][] {
   return PAINT.map((paint, kind) => {
@@ -155,9 +181,7 @@ export interface Camera { px: number; py: number; pz: number; cy: number; sy: nu
 
 export function createPhoto(world: World) {
   const seasons: Int32Array[][][] = [];
-  // lamps and lit windows seen at night, on a grid of 7 m that repeats every 3.6 km
-  const lamps = new Uint8Array(512 * 512);
-  for (let v = 0; v < 512; v++) for (let u = 0; u < 512; u++) lamps[v * 512 + u] = hash(u + 71, v + 13) * 1000;
+  let glow: Uint8Array[][] | undefined; // made on the first night
   const kinds = new Uint8Array(SIZE * SIZE), direct = new Uint8Array(SIZE * SIZE), open = new Uint8Array(SIZE * SIZE).fill(200);
   const filled = new Int32Array((SIZE / 16) * (SIZE / 16)).fill(-1); // which version of which chunk is in the map
   // 256 x 256 of smooth noise, two independent values
@@ -298,13 +322,6 @@ export function createPhoto(world: World) {
           // towards the light found last, gently: steps of a few pixels showed as stripes on steep slopes
           mr += (tr - mr) * 0.45; mg += (tg - mg) * 0.45; mb += (tb - mb) * 0.45;
           const n = TEX >> level, s = PER_TEXEL / (1 << level);
-          // lamps in the dark: denser in the middle of towns
-          if (night && (kind === M.town || kind === M.city) && lamps[((((wz / 7 + OFF) | 0) & 511) << 9) | (((wx / 7 + OFF) | 0) & 511)] < (kind === M.city ? 45 : 16)) {
-            const k = 1 - haze * 0.8;
-            pixels[index] = 0xff000000 | ((110 * k + ab * 0.2) << 16) | ((200 * k + ag * 0.2) << 8) | (255 * k);
-            done = -2;
-            continue;
-          }
           let tu = wx * s + OFF, tv = wz * s + OFF;
           if (level === 0) { // close by, the texels would show as steps: shake the edges between them
             const q = ((((wz * 1.9 + OFF) | 0) & 255) << 8) | (((wx * 1.9 + OFF) | 0) & 255);
@@ -313,6 +330,12 @@ export function createPhoto(world: World) {
           }
           const texel = textures[kind][level][(((tv | 0) & (n - 1)) * n) + ((tu | 0) & (n - 1))];
           let r = ((texel >> 16) & 255) * mr + ar, g = ((texel >> 8) & 255) * mg + ag, b = (texel & 255) * mb + ab;
+          if (night && (kind === M.town || kind === M.city)) {
+            // far off the single lamps average out: made brighter there, so that towns still glow
+            const lit = (glow ??= paintLamps())[kind === M.city ? 1 : 0][level][(((tv | 0) & (n - 1)) * n) + ((tu | 0) & (n - 1))]
+              * (1 - haze * 0.8) * (1 + (level > 3 ? 3 : level) * 0.45);
+            r += lit; g += lit * 0.74; b += lit * 0.4;
+          }
           if (kind === M.water) { // mirrors the sky when seen flat
             const m = flat * (1 - haze);
             r += (HAZE[0] - r) * m; g += (HAZE[1] - g) * m; b += (HAZE[2] - b) * m;
