@@ -7,19 +7,21 @@ import { bestText, MISSIONS } from './missions';
 import { visitedText } from './explore';
 
 /** What the next flight will be. */
-export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number; names: number; troubles: number; radio: number; terrain: number }
-export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'troubles' | 'radio' | 'sound' | 'picture' | 'terrain' | 'names' | 'start' | 'help' | 'info';
+export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number; names: number; troubles: number; radio: number; terrain: number; motion: number }
+export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'troubles' | 'radio' | 'sound' | 'picture' | 'terrain' | 'motion' | 'names' | 'start' | 'help' | 'info';
 export interface Menu { choice: Choice; row: Row; flying: boolean; info?: boolean; help?: boolean } // flying: there is a flight to go back to
 
-export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0, picture: 0, names: 0, troubles: 0, radio: 0, terrain: 0 };
+export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0, picture: 0, names: 0, troubles: 0, radio: 0, terrain: 0, motion: 0 };
 /** Width in pixels the scenery is drawn at; 0: chosen by how fast the machine is. */
 export const PICTURES = [['automatic', 0], ['full', 1280], ['medium', 960], ['fast', 640]] as const;
 /** The ground: with a texture at every pixel, or in plain colours, which takes far less computing. */
 export const TERRAINS = ['detailed', 'simple'] as const;
+/** Pictures at even intervals, or each as soon as it is made. */
+export const MOTIONS = ['steady', 'fastest'] as const;
 export const SOUNDS = [['off', 0], ['quiet', 0.15], ['normal', 0.4], ['loud', 0.9]] as const;
 /** A set task decides everything but the sound. */
 export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'mission',
-  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season', 'troubles'] as const), 'radio', 'sound', 'picture', 'terrain', 'names', 'start', 'help', 'info'];
+  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season', 'troubles'] as const), 'radio', 'sound', 'picture', 'terrain', 'motion', 'names', 'start', 'help', 'info'];
 
 /** Whose work the sim shows: title, text, link. The licences ask for these to be given. */
 const INFO: [string, string, string?][] = [
@@ -60,6 +62,7 @@ export function checked(c: Partial<Choice> | null): Choice {
     season: index(out.season, SEASONS.length, 0),
     picture: index(out.picture, PICTURES.length, 0),
     terrain: index(out.terrain, TERRAINS.length, 0),
+    motion: index(out.motion, MOTIONS.length, 0),
     names: index(out.names, 2, 0),
     troubles: index(out.troubles, TROUBLES.length, 0),
     radio: index(out.radio, 2, 0),
@@ -99,6 +102,7 @@ export function menuKey(m: Menu, code: string): { menu: Menu; action?: 'start' |
   if (m.row === 'season') c.season = next(c.season, SEASONS.length);
   if (m.row === 'picture') c.picture = next(c.picture, PICTURES.length);
   if (m.row === 'terrain') c.terrain = next(c.terrain, TERRAINS.length);
+  if (m.row === 'motion') c.motion = next(c.motion, MOTIONS.length);
   if (m.row === 'names') c.names = next(c.names, 2);
   if (m.row === 'troubles') c.troubles = next(c.troubles, TROUBLES.length);
   if (m.row === 'radio') c.radio = next(c.radio, 2);
@@ -118,7 +122,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     e.style.cssText = style;
     return e;
   };
-  const box = add(root, 'div', '', 'background:rgba(12,20,32,.92);border:1px solid #567;border-radius:8px;padding:18px 24px;width:min(600px,92vw);max-height:96vh;overflow:auto');
+  const box = add(root, 'div', '', 'background:rgba(12,20,32,.92);border:1px solid #567;border-radius:8px;padding:12px 24px;width:min(600px,92vw);max-height:96vh;overflow:auto');
   add(box, 'div', m.info ? 'Info' : m.help ? 'How to fly' : 'CPU Flight Sim', 'font-size:24px;margin-bottom:12px');
   if (m.help) {
     for (const [title, text] of HELP) {
@@ -146,6 +150,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     add(box, 'div', 'Enter or Esc goes back', 'font-size:13px;margin-top:6px;color:#cde');
     return;
   }
+  let chosen: HTMLElement | undefined;
   const field = (row: Row, label: string, value: string, note: string) => {
     const on = m.row === row;
     const line = add(box, 'div', '', `display:flex;gap:10px;padding:3px 8px;border-radius:4px;cursor:pointer;background:${on ? '#2d5f9a' : 'transparent'}`);
@@ -158,12 +163,14 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     add(line, 'span', value, 'flex:1;text-align:center');
     arrow('>', 'ArrowRight');
     line.onclick = () => press(row, 'ArrowRight');
+    if (on) chosen = line;
     // explanations only where one is choosing, so that the whole menu fits on the screen
     if (note && (on || row === 'mission' || note.includes('Too short'))) add(box, 'div', note, 'font-size:12px;color:#8a9bb0;margin:0 8px 4px 128px');
   };
   const button = (row: Row, text: string) => {
     const b = add(box, 'div', text, `text-align:center;padding:8px;margin:6px 0;border-radius:4px;cursor:pointer;background:${m.row === row ? '#2d8a4e' : '#26384d'}`);
     b.onclick = () => press(row, 'Enter');
+    if (m.row === row) chosen = b;
   };
   if (m.flying) button('continue', 'Continue flight');
   const task = MISSIONS[c.mission - 1];
@@ -184,9 +191,11 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   field('sound', 'Sound', SOUNDS[c.sound][0], 'Y mutes in flight');
   field('picture', 'Picture', PICTURES[c.picture][0], c.picture ? '' : 'Drawn coarser only if the machine cannot keep up');
   field('terrain', 'Terrain', TERRAINS[c.terrain], c.terrain ? 'Plain colours: much faster. X switches in flight' : 'Textured ground and sky. Choose simple if flying stutters');
+  field('motion', 'Motion', MOTIONS[c.motion], c.motion ? 'Every picture at once: more of them, unevenly spaced' : 'Evenly spaced pictures: fewer at times, but no jerking');
   field('names', 'Names', c.names ? 'off' : 'on', c.names ? '' : 'Summits and sights are named in the view');
   button('start', m.flying ? 'Start new flight' : 'Fly');
   add(box, 'div', busy || 'Arrows choose, Enter confirms' + (m.flying ? ', Esc continues' : '. Esc opens this menu in flight'), 'font-size:13px;margin-top:6px;color:#cde');
   button('help', 'How to fly');
   button('info', 'Info and credits');
+  (chosen as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' }); // on a low window the menu scrolls
 }

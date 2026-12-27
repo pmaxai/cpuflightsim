@@ -10,6 +10,7 @@ import { drawCockpit, drawFlightPath } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { arm, createRadio, listen, nearestAirfield, stepTroubles } from './events';
 import { createInput } from './input';
+import { between, createPacer, pose } from './motion';
 import { checked, menuKey, PICTURES, showMenu, SOUNDS, TERRAINS, type Choice, type Menu } from './menu';
 import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
@@ -234,7 +235,7 @@ function pressMenu(code: string) {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
       picture = menu.choice.picture;
-      chosen = { ...chosen, terrain: menu.choice.terrain };
+      chosen = { ...chosen, terrain: menu.choice.terrain, motion: menu.choice.motion };
       realistic = chosen.terrain === 0;
       try { localStorage.setItem(STORE, JSON.stringify(chosen)); } catch { /* private window */ }
       names = menu.choice.names === 0;
@@ -313,8 +314,21 @@ const controls = createInput(window, key => {
 const perf: Perf = { fps: 0, ms: 0, info: '' };
 let last = 0, pending = 0, frames = 0, busy = 0, since = 0;
 
+// the aircraft as drawn: between the last two steps of the flight, or between two moments of a replay
+const pacer = createPacer();
+let before = pose(state), flown = state, drawn = { ...state };
+const taped = { ...state };
+let asked = 0; // when the screen last called without a picture being made
+
 async function frame(now: number) {
+  if (asked) pacer.idle(now - asked);
+  asked = 0;
   if (!last) last = since = now;
+  if (!menu && chosen.motion === 0 && pacer.wait(now - last)) { // not yet: the pictures are evenly spaced
+    asked = now;
+    requestAnimationFrame(frame);
+    return;
+  }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (menu && !redraw && !stale) { // paused: the last picture stays behind the menu
@@ -335,7 +349,13 @@ async function frame(now: number) {
   if (waiting || replay) pending = 0; // the flight holds until the ground has arrived
   state.warmth = sky.warmth;
   if (!menu && !waiting) airTime += dt;
+  if (flown !== state) { // another flight
+    flown = state;
+    before = pose(state);
+    drawn = { ...state };
+  }
   for (; pending >= STEP; pending -= STEP) {
+    before = pose(state);
     step(state, autopilot(state, c, world.airports[destination], STEP, world), world, STEP);
     if (!run && stepTroubles(state, world, STEP)) {
       state.autopilot = null;
@@ -367,7 +387,10 @@ async function frame(now: number) {
   }
   const start = performance.now();
   const mode = VIEWS[replay ? replay.view : view], W = canvas.width, H = canvas.height;
-  const shown = replay ? tape[Math.floor(replay.at)] : state; // a restart while the workers draw must not mix two states
+  // a restart while the workers draw must not mix two states
+  const at = replay ? Math.floor(replay.at) : 0;
+  const shown = replay ? between(pose(tape[at]), tape[Math.min(tape.length - 1, at + 1)], replay.at - at, taped)
+    : between(before, state, Math.min(1, pending / STEP), drawn);
   const inside = mode === 'front' || mode === 'cockpit';
   sound.update(shown, inside, !!menu || waiting || document.hidden, shown.y - 2 - Math.max(0, world.heightAt(shown.x, shown.z)));
   const moving = ringFaces(world, shown);
@@ -417,7 +440,7 @@ async function frame(now: number) {
       ? { code: pad ? 'marker' : 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
       : { code: goal.code, distance: to.distance, bearing: to.bearing });
   }
-  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${w < W ? `  picture ${w}` : ''}`;
+  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${chosen.motion ? '' : '  steady'}${w < W ? `  picture ${w}` : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   // on an approach the needles follow the runway that lies ahead, whichever it is
   let ahead = null;
@@ -463,7 +486,9 @@ async function frame(now: number) {
   }
 
   frames++;
-  busy += performance.now() - start;
+  const work = performance.now() - start;
+  busy += work;
+  if (!menu) pacer.made(work);
   if (now - since >= 500) {
     perf.fps = (frames * 1000) / (now - since);
     perf.ms = busy / frames;
