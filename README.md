@@ -79,7 +79,7 @@ and turns are coordinated for you.
 - **Autopilot:** holds height, heading and speed; Up/Down, Left/Right and W/S change them. Press Z again (NAV) and it
   flies to the destination, climbs over mountains on the way, comes down and lines up 12 km out. Press Z a third time
   (LAND) and it also lands, brakes and stops. If it is too high it flies out and tries again. It does not land at
-  Sankt Johann (LOIJ) or Kapfenberg (LOKL), where hills stand in the approach. It can misjudge narrow valleys (the Inn
+  St. Johann in Tirol (LOIJ) or Lienz (LOKL), where hills stand in the approach. It can misjudge narrow valleys (the Inn
   valley around Innsbruck) and very high mountains with a slow aircraft, so keep an eye on it there.
 - **Glider (key 5):** on fine summer days warm air rises under small clouds. Circle there; the beeps quicken.
   Wind against a hillside lifts too.
