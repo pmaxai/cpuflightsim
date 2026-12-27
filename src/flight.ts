@@ -275,7 +275,7 @@ function applyGear(s: State, c: Controls, force: Vec3, dt: number, world: World)
 
 function touchDown(s: State, world: World, groundRate: number) {
   const sink = groundRate - s.vel[1];
-  s.autopilot = null;
+  if (s.autopilot?.mode !== 'land') s.autopilot = null; // an automatic landing rolls out by itself
   const speed = Math.hypot(s.vel[0], s.vel[2]);
   if (sink > 3) crash(s, `Crashed: touched down at ${sink.toFixed(1)} m/s sink`);
   else if (Math.abs(s.roll) > 12 * DEG) crash(s, 'Crashed: wing hit the ground');

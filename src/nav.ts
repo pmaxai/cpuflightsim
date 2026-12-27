@@ -26,10 +26,13 @@ export function guidance(s: State, airport: Airport): Guidance {
 }
 
 /** Where the autopilot steers: 12 km out on the approach, then down the runway line. */
+/** Where the final approach is joined, m before the threshold: closer in where a mountain stands further out. */
+export const finalLength = (a: Airport): number => a.code === 'LOWI' ? 7000 : 12000;
+
 export function steerTo(s: State, a: Airport): { heading: number; onFinal: boolean } {
   const p = local(a, s.x, s.z);
   if (p.along < 0 && p.along > -15000 && Math.abs(p.across) < 2500)
     return { heading: a.heading - Math.max(-0.6, Math.min(0.6, p.across / 1500)), onFinal: true };
-  const [fx, fz] = place(a, -12000, 0);
+  const [fx, fz] = place(a, -finalLength(a), 0);
   return { heading: Math.atan2(fx - s.x, fz - s.z), onFinal: false };
 }

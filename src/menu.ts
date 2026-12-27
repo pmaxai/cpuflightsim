@@ -31,7 +31,7 @@ const HELP: [string, string][] = [
   ['Fly', 'Arrows steer: Down raises the nose, Up lowers it. A and D: rudder. W and S: throttle. F and V: flaps.'],
   ['Land', 'Fly through the green hoops at the speed shown at the bottom. Touch down gently. Space brakes.'],
   ['Look around', 'C camera (J L I K turn the outside view), Enter replay, M map, G view distance, X simple or realistic look.'],
-  ['Help from the aircraft', 'Z autopilot (again: fly to the destination), P next destination, H flight assist, 0 landing hoops.'],
+  ['Help from the aircraft', 'Z autopilot (again: fly there, then land), P next destination, H flight assist, 0 landing hoops.'],
   ['More', 'U or 1 to 6 change aircraft, 7 8 9 change airfield, B afterburner, N wind, R restart, Y sound, Esc menu.'],
 ];
 

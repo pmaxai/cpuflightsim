@@ -49,7 +49,7 @@ A keyboard is needed.
 | Space | Brakes; on the jets also airbrake and spoilers |
 | B | Afterburner (jet fighter) |
 | H | Flight assist on / off (propeller planes and helicopter) |
-| Z | Autopilot (in the air): off, hold, navigate |
+| Z | Autopilot (in the air): off, hold, navigate, land |
 | P | Next destination |
 | 1 to 6, U | Change aircraft (restarts on the runway); U steps through all of them |
 | 7 / 8 / 9 | Restart at Vöslau, Schwechat or Mariazell (the first three in the list) |
@@ -76,9 +76,11 @@ and turns are coordinated for you.
 - **Land:** coming towards any runway, from either end, green hoops show the glide path, two needles follow that
   runway (fly towards the pink diamonds) and a line at the bottom says how fast to fly. The four lamps beside the
   runway show two white and two red when you are on the path. After touchdown you get a mark out of 100.
-- **Autopilot:** holds height, heading and speed; Up/Down, Left/Right and W/S change them. In NAV mode it flies to
-  the destination, climbs over mountains on the way, comes down and lines up 12 km out. **It does not land:** take
-  over (Z) on the final approach. In the high Alps it can arrive well above the glide path.
+- **Autopilot:** holds height, heading and speed; Up/Down, Left/Right and W/S change them. Press Z again (NAV) and it
+  flies to the destination, climbs over mountains on the way, comes down and lines up 12 km out. Press Z a third time
+  (LAND) and it also lands, brakes and stops. If it is too high it flies out and tries again. It does not land at
+  Sankt Johann (LOIJ) or Kapfenberg (LOKL), where hills stand in the approach. It can misjudge narrow valleys (the Inn
+  valley around Innsbruck) and very high mountains with a slow aircraft, so keep an eye on it there.
 - **Glider (key 5):** on fine summer days warm air rises under small clouds. Circle there; the beeps quicken.
   Wind against a hillside lifts too.
 - **Helicopter:** lands anywhere flat enough. W and S climb and sink, Up flies faster, Down slower (to a hover, then

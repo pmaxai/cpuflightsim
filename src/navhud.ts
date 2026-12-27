@@ -15,7 +15,7 @@ export function drawNavigation(g: CanvasRenderingContext2D, W: number, H: number
   if (ap) {
     g.fillStyle = '#7dff9b';
     const heading = Math.round(((ap.heading * 180) / Math.PI + 360) % 360) % 360;
-    g.fillText(`AUTOPILOT ${ap.mode === 'nav' ? 'NAV' : 'HOLD'}  ALT ${Math.round((ap.target ?? ap.altitude) - 2)} m  HDG ${heading}  SPEED ${Math.round(ap.speed * 3.6)} km/h`, 14, 90);
+    g.fillText(`AUTOPILOT ${ap.mode === 'nav' ? 'NAV' : ap.mode === 'land' ? 'LAND' : 'HOLD'}  ALT ${Math.round((ap.target ?? ap.altitude) - 2)} m  HDG ${heading}  SPEED ${Math.round(ap.speed * 3.6)} km/h`, 14, 90);
   }
   if (!n.ils || FLEET[s.plane].rotor) return; // the needles are for runway approaches
   const dots = (v: number, full: number) => Math.max(-1, Math.min(1, v / full));
