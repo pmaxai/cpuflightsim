@@ -3,9 +3,9 @@
  */
 import { hash, type Face, type Vec3 } from './world';
 
-export interface Route { kind: number; p: number[] } // kind 0 road, 1 railway; p: x, y, z of each point
+export interface Route { kind: number; p: number[] } // kind 0 motorway, 1 railway, 2 country road; p: x, y, z of each point
 
-const WIDTH = [22, 9], COLOUR = ['#8a8c8e', '#776658'], SEEN = [15000, 8000];
+const WIDTH = [22, 9, 8], COLOUR = ['#8a8c8e', '#776658', '#7d7f82'], SEEN = [15000, 8000, 6000];
 
 const point = (r: Route, n: number): Vec3 => [r.p[n * 3], r.p[n * 3 + 1], r.p[n * 3 + 2]];
 /** Half the width to the right of the way from a to b. */
@@ -25,7 +25,7 @@ export function roadFaces(routes: Route[]): Face[] {
       };
       strip(-WIDTH[r.kind] / 2, WIDTH[r.kind] / 2, COLOUR[r.kind], 0.003, SEEN[r.kind]);
       if (r.kind === 0) strip(-0.8, 0.8, '#c9ccc4', 0.0045, 1800); // the barrier down the middle
-      else for (const side of [-1.6, 1.6]) strip(side - 0.25, side + 0.25, '#b7bcc2', 0.0045, 900); // rails
+      else if (r.kind === 1) for (const side of [-1.6, 1.6]) strip(side - 0.25, side + 0.25, '#b7bcc2', 0.0045, 900); // rails
     }
   return faces;
 }
@@ -95,7 +95,8 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
         if (Math.hypot(t.a[0] - x, t.a[1] - y, t.a[2] - z) > reach) continue;
         // on the right of the road each way; a railway has one train now and then
         for (const way of rail ? [t.route % 2 ? 1 : -1] : [1, -1]) {
-          const speed = (rail ? 33 : 30) * way, gap = rail ? 9000 : 260, cars = rail ? 7 : 1, length = rail ? 26 : 0;
+          const lane = routes[t.route].kind === 2;
+          const speed = (rail ? 33 : lane ? 18 : 30) * way, gap = rail ? 9000 : lane ? 700 : 260, cars = rail ? 7 : 1, length = rail ? 26 : 0;
           const lo = t.from - speed * time, hi = t.to - speed * time;
           for (let n = Math.ceil(lo / gap); n * gap < hi + cars * length; n++)
             for (let k = 0; k < cars; k++) {
@@ -103,7 +104,7 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
               if (along < t.from || along >= t.to) continue;
               const f = (along - t.from) / (t.to - t.from);
               const s = (t.b[0] - t.a[0]) / (t.to - t.from), c = (t.b[2] - t.a[2]) / (t.to - t.from);
-              const off = rail ? 0 : way * 5.5;
+              const off = rail ? 0 : way * (lane ? 2 : 5.5);
               const at: Vec3 = [t.a[0] + (t.b[0] - t.a[0]) * f + c * off, t.a[1] + (t.b[1] - t.a[1]) * f, t.a[2] + (t.b[2] - t.a[2]) * f - s * off];
               const pick = hash(n, t.route * 7 + way + 3);
               if (night) {
@@ -112,7 +113,7 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
                 if (rail) lamp(way * 12, k === 0 ? '#fff4c0' : '#e8d890');
                 else { lamp(way * 2.6, '#fff4c0'); lamp(-way * 2.6, '#ff2a1a'); }
               } else if (rail) vehicle(faces, at, s, c, 24, 3.2, 4, k === 0 ? '#b3202a' : '#d9dadc', '#7d8188');
-              else if (pick > 0.78) vehicle(faces, at, s, c, 16, 3, 4, PAINT[Math.floor(pick * 40) % PAINT.length], '#e4e4e0');
+              else if (pick > (lane ? 0.93 : 0.78)) vehicle(faces, at, s, c, 16, 3, 4, PAINT[Math.floor(pick * 40) % PAINT.length], '#e4e4e0');
               else vehicle(faces, at, s, c, 5, 2.2, 1.6, PAINT[Math.floor(pick * 60) % PAINT.length], '#9aa3ad');
             }
         }

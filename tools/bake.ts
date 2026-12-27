@@ -154,7 +154,7 @@ for (const [lat, lon, above] of REGIONS.flatMap(r => r.rings)) {
   rings.push({ x, y: ground(x, z) + above, z, heading: 0 });
 }
 
-const roads = routes(roadSpec, at, grid, ground, airports);
+const roads = routes(roadSpec, at, grid, ground, airports, track?.line);
 
 const meta: Meta = {
   name: austria.name, credit: austria.credit, i0, j0, cols, rows, rock: austria.rock, snow: austria.snow,

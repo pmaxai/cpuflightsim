@@ -256,6 +256,35 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
       }
   }
 
+  // the race weekend campers on the meadows further out: tents and a few caravans
+  for (const stand of spec.stands.filter(st => st.name === 'Uphill' || st.name === 'North' || st.name === 'Turn 3')) {
+    const [a, b] = range(stand.from - 0.02, stand.to + 0.02), s = stand.side, back = half + stand.gap + stand.rows * 2.6;
+    const cloth = ['#e8552d', '#2f7fd1', '#f2c21a', '#3f9e4d', '#e9e9e9', '#8a3fa0'];
+    for (let row = 0; row < 8; row++)
+      for (let i = a; i < b; i += 2) {
+        const across = s * (back + 105 + row * 13 + (hash(i, row) - 0.5) * 6);
+        if (hash(i * 7 + row, row * 11 + 1) < 0.3 || !clear(beside(i, across), 120, i)) continue;
+        const c = cloth[Math.floor(hash(row, i * 3) * cloth.length)];
+        if (hash(i, row * 17) > 0.86) { thing(i, across, 0, 6.5, 2.6, 2.7, '#eef0f2', '#cfd4da', 1800); continue; }
+        // a ridge tent: two slopes of cloth
+        const p = pts[wrap(i)], x = p.x + p.dz * across, z = p.z - p.dx * across, y = ground(x, z);
+        const v = (u: number, w: number, h: number): Vec3 => [x + p.dx * u + p.dz * w, y + h, z + p.dz * u - p.dx * w];
+        for (const side of [-1, 1]) faces.push({ c, near: 1800, p: [v(-2.2, side * 1.9, 0), v(2.2, side * 1.9, 0), v(2.2, 0, 2.1), v(-2.2, 0, 2.1)] });
+      }
+  }
+  // the helicopter pad behind the paddock: a square of paving with a white H in a ring
+  {
+    const s = spec.pit.side, c = beside(index(0), s * (half + 110)), y = ground(c[0], c[2]) + 0.25;
+    const v = (x: number, z: number, up = 0): Vec3 => [c[0] + x, y + up, c[2] + z];
+    faces.push({ c: '#5b5e63', bias: 0.002, p: [v(-16, -16), v(16, -16), v(16, 16), v(-16, 16)] });
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, b = ((k + 1) / 24) * Math.PI * 2;
+      faces.push({ c: '#f2c21a', bias: 0.004, near: 2500, p: [v(Math.cos(a) * 12, Math.sin(a) * 12, 0.05), v(Math.cos(a) * 13.5, Math.sin(a) * 13.5, 0.05), v(Math.cos(b) * 13.5, Math.sin(b) * 13.5, 0.05), v(Math.cos(b) * 12, Math.sin(b) * 12, 0.05)] });
+    }
+    for (const [x0, x1, z0, z1] of [[-5, -3, -7, 7], [3, 5, -7, 7], [-3, 3, -1, 1]])
+      faces.push({ c: '#f4f4f4', bias: 0.005, near: 2500, p: [v(x0, z0, 0.05), v(x1, z0, 0.05), v(x1, z1, 0.05), v(x0, z1, 0.05)] });
+  }
+
   return {
     faces, boxes,
     line: pts.map(p => [p.x, p.z]),

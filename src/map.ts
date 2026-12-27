@@ -59,6 +59,7 @@ export function createMap(world: World) {
 
     // motorways and railways, as landmarks to find the way by
     for (const r of world.roads ?? []) {
+      if (r.kind === 2) continue; // too small for the map
       ctx.strokeStyle = r.kind ? '#2a2a2a' : '#d9a441';
       ctx.lineWidth = r.kind ? 1 : 1.5;
       ctx.beginPath();

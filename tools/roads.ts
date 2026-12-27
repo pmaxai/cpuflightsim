@@ -6,14 +6,14 @@ import { local, type Airport } from '../src/airports';
 import { CELL } from '../src/world';
 import type { Grid } from './bake';
 
-export interface Route { kind: number; p: number[] } // kind 0 road, 1 railway; p: x, y, z of each point
+export interface Route { kind: number; p: number[] } // kind 0 motorway, 1 railway, 2 country road; p: x, y, z of each point
 
-export function routes(spec: { road: { line: number[][] }[]; rail: { line: number[][] }[] }, at: (lat: number, lon: number) => [number, number],
-  grid: Grid, ground: (x: number, z: number) => number, airports: Airport[]): Route[] {
+export function routes(spec: { road: { line: number[][] }[]; rail: { line: number[][] }[]; lane: { line: number[][] }[] }, at: (lat: number, lon: number) => [number, number],
+  grid: Grid, ground: (x: number, z: number) => number, airports: Airport[], circuit: [number, number][] = []): Route[] {
   const { height, cover, i0, j0, cols, rows } = grid;
   const used = new Set<number>(); // cells with a road, so that the railway runs beside it and not on top
   const runways = airports.flatMap(a => [a, ...(a.also ?? [])]);
-  const blocked = (i: number, j: number) => runways.some(a => {
+  const blocked = (i: number, j: number) => circuit.some(([x, z]) => Math.hypot(i * CELL - x, j * CELL - z) < 90) || runways.some(a => {
     const p = local(a, i * CELL, j * CELL);
     return p.along > -400 && p.along < a.length + 400 && Math.abs(p.across) < a.width / 2 + 150;
   });
@@ -63,7 +63,7 @@ export function routes(spec: { road: { line: number[][] }[]; rail: { line: numbe
           const m = id(a, b);
           if (done[m]) continue;
           const d = Math.hypot(di, dj) * CELL, h = height[k(a, b)];
-          const grade = Math.abs(h - height[k(i, j)]) / d / (kind ? 0.012 : 0.022);
+          const grade = Math.abs(h - height[k(i, j)]) / d / [0.022, 0.012, 0.04][kind];
           // ground that falls away sideways is no place for a road either
           const side = Math.max(Math.abs(height[k(a + 1, b)] - height[k(a - 1, b)]), Math.abs(height[k(a, b + 1)] - height[k(a, b - 1)])) / (2 * CELL) / 0.08;
           let step = d * (1 + grade * grade + side * side);
@@ -84,7 +84,7 @@ export function routes(spec: { road: { line: number[][] }[]; rail: { line: numbe
   }
 
   const out: Route[] = [];
-  for (const [kind, list] of [spec.road, spec.rail].entries())
+  for (const [kind, list] of [spec.road, spec.rail, spec.lane].entries())
     for (const { line } of list) {
       // each waypoint moves to the lowest, flattest dry cell nearby
       const cells = line.map(([lat, lon]) => {

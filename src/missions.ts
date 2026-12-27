@@ -24,6 +24,7 @@ export interface Mission extends Conditions {
   from?: [number, number];                     // for a take-off from `at`: its threshold, to face the first ring
   hints?: string[];                            // what to do, before take-off and then after each ring
   pads?: [number, number][];                   // helicopter: latitude, longitude, to be landed on in this order
+  onward?: string;                             // what is said after the first of them
 }
 
 const day = { time: 0, weather: 0, season: 0, wind: 0 };
@@ -51,6 +52,8 @@ export const MISSIONS: Mission[] = [
   { ...day, id: 'night', name: 'Landing: night into Graz', about: 'Follow the lights and the hoops.', plane: BIZJET, at: 'LOWG', final: 6000, land: true, time: 2 },
   { ...day, id: 'deadstick', name: 'Glider: home to Zeltweg', about: 'No engine. Turn back, keep the speed near 110 km/h and land at Zeltweg.', plane: GLIDER, at: 'LOXZ',
     air: [47.24, 14.86, 1800, 90], land: true },
+  { ...day, id: 'shuttle', name: 'Race weekend: shuttle to the Ring', about: 'Fly the helicopter from Zeltweg to the Red Bull Ring, set down behind the pits, and fly back.', plane: HELI, at: 'LOXZ',
+    pads: [[47.22103, 14.76471], [47.20275, 14.7443]], onward: 'Your driver is on board. Back to Zeltweg' },
   { ...day, id: 'thermals', name: 'Glider: climb on warm air', about: 'The rings are higher than you are. Circle under the small clouds where the beeps quicken, then fly on.', plane: GLIDER, at: 'LOXZ',
     air: [47.215, 14.80, 1350, 270], rings: [[47.222, 14.76, 1650], [47.24, 14.70, 1750]] },
   { ...day, id: 'glockner', name: 'Over the Grossglockner', about: 'From Zell am See up the valley to the highest mountain of Austria.', plane: TURBOPROP, at: 'LOWZ',
@@ -176,7 +179,7 @@ export function advance(run: Run, s: State, world: World, dt: number): void {
     const pads = missionPads(m), [x, z] = pads[run.pad];
     if (s.airborne || Math.hypot(s.x - x, s.z - z) > PAD) return;
     if (++run.pad < pads.length) {
-      s.msg = 'On board. Now to the hospital';
+      s.msg = run.mission.onward ?? 'On board. Now to the hospital';
       return;
     }
     // stars for time: an unhurried but direct flight earns three
