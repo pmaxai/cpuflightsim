@@ -138,7 +138,7 @@ for (const region of REGIONS) {
   if (circuit) {
     faces.push(...circuit.faces);
     boxes.push(...circuit.boxes);
-    track = { name: region.circuit!.name, line: circuit.line };
+    track = { name: region.circuit!.name, line: circuit.line, lap: circuit.lap.map((p): [number, number, number] => [p.x, p.y, p.z]) };
     // a lap of the circuit, flown through rings
     for (const f of [0.06, 0.2, 0.31, 0.45, 0.62, 0.76, 0.86, 0.985]) {
       const p = circuit.lap[Math.floor(f * circuit.lap.length)];

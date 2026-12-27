@@ -19,6 +19,7 @@ import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rat
 import { drawFall, makeSky } from './weather';
 import { advance, drawMission, MISSIONS, missionPads, missionRings, missionState, padFaces, type Run } from './missions';
 import { cloudCaps } from './air';
+import { carFaces } from './cars';
 import { trafficState } from './traffic';
 import { papiFaces, ringFaces } from './scenery';
 import type { Touch } from './flight';
@@ -331,6 +332,7 @@ async function frame(now: number) {
   const moving = ringFaces(world, shown);
   if (guide && !replay) moving.push(...guideFaces(shown, world.airports));
   moving.push(...papiFaces(world, shown));
+  moving.push(...carFaces(world, airTime, shown.x, shown.z));
   if (run) moving.push(...padFaces(world, run));
   if (shown.plane === GLIDER) moving.push(...cloudCaps(world, shown.x, shown.z, sky.warmth));
   const others: State[] = [];

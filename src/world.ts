@@ -26,7 +26,7 @@ export interface World {
   outside: { height: number; kind: number }; // beyond the edge of a map that has no overview
   peaks: { rock: number; snow: number };     // heights where the map turns grey and white
   credit?: string;                           // whose data the map shows
-  track?: { name: string; line: [number, number][] }; // a race circuit, for the map
+  track?: { name: string; line: [number, number][]; lap?: [number, number, number][] }; // a race circuit, for the map
 }
 
 export const GROUND = {

@@ -128,3 +128,7 @@ The last aircraft (U, or in the menu) is a rescue helicopter. It lands anywhere 
 W and S climb and sink, Up flies faster and Down slower (to a hover, then backwards), Left and Right turn, A and D step
 sideways, hands off it holds height and speed. With the assist off (H) you fly the rotor yourself. Three rescue tasks
 are in the menu.
+
+## Red Bull Ring
+
+Race cars lap the circuit, braking for the corners. A ring task in the menu flies one lap above them.
