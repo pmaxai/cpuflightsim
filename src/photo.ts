@@ -120,7 +120,8 @@ function seasonal(kind: number, season: number, c: RGB, u: number, v: number): R
     if (kind === M.forest) return toward(c, RUST, Math.max(0, noise(u, v, 90, 50) - 0.35) * 1.3);
     return green ? [c[0] * 1.2, c[1] * 0.95, c[2] * 0.8] : c;
   }
-  if (kind === M.forest) return toward(c, WHITE, Math.max(0.12, Math.min(0.75, (n - 0.25) * 1.7)));
+  // snow lies on the crowns: a fine grain, a little more here than there (broad blotches looked like camouflage)
+  if (kind === M.forest) return toward(c, WHITE, Math.max(0.08, Math.min(0.7, 0.32 + (noise(u, v, 230, 52) - 0.5) * 1.5 + (noise(u, v, 26, 53) - 0.5) * 0.35)));
   if (kind === M.rock) return toward(c, WHITE, Math.max(0, Math.min(1, (n - 0.3) * 1.8)));
   if (kind === M.town || kind === M.city) return toward(c, WHITE, 0.25 + n * 0.45);
   return toward(c, WHITE, 0.72 + n * 0.25);

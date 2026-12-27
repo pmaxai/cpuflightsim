@@ -60,7 +60,7 @@ function cableCar(world: World, faces: Face[], [x0, z0, x1, z1]: number[], time:
     const x = x0 + (x1 - x0) * u + sx * side * wide, z = z0 + (z1 - z0) * u + sz * side * wide;
     return [x, world.heightAt(x, z) + 0.8, z];
   };
-  for (let n = 0; n < steps; n++) faces.push({ c: shades[(n * 7) % 3], bias: 0.012, p: [edge(n, -1), edge(n, 1), edge(n + 1, 1), edge(n + 1, -1)] });
+  for (let n = 0; n < steps; n++) faces.push({ c: shades[(n * 7) % 3], unlit: season === 2, bias: 0.012, p: [edge(n, -1), edge(n, 1), edge(n + 1, 1), edge(n + 1, -1)] });
   for (let n = 0; n <= spans; n++) {
     const x = x0 + ((x1 - x0) * n) / spans, z = z0 + ((z1 - z0) * n) / spans, ground = world.heightAt(x, z);
     const high = n === 0 || n === spans ? 9 : 32;
