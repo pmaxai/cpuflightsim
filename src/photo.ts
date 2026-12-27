@@ -59,7 +59,8 @@ const ROOF: RGB[] = [[146, 92, 74], [132, 84, 70], [126, 116, 108], [152, 146, 1
 const garden = (u: number, v: number): RGB => scale([84, 106, 62], 0.75 + noise(u, v, 150, 15) * 0.5);
 
 const PAINT: ((u: number, v: number) => RGB)[] = [
-  (u, v) => scale([44, 80, 104], 0.96 + noise(u, v, 24, 1) * 0.08),
+  // water: calm patches and darker ones ruffled by the wind, with a fine ripple
+  (u, v) => scale([44, 80, 104], 0.9 + noise(u, v, 7, 2) * 0.12 + noise(u, v * 3, 24, 1) * 0.07 + noise(u, v * 2, 110, 3) * 0.07),
   (u, v) => { // farmland: long parcels of different crops, ploughed in rows, with hedges between
     const p = patch(u, v, 9, 2.6, 2), c = CROPS[Math.floor(hash(p.id, 5) * CROPS.length)];
     if (p.edge < 1.6) return hash(p.id, 9) < 0.45 ? [62, 86, 46] : [150, 140, 112];
@@ -84,9 +85,9 @@ const PAINT: ((u: number, v: number) => RGB)[] = [
     if (front && d.a % 5 > 1.3 && hash(i + d.id * 91, j) > 0.25) return scale(ROOF[Math.floor(hash(i, j + d.id) * ROOF.length)], 0.9 + hash(j, i) * 0.2);
     return garden(u, v);
   },
-  (u, v) => { // rock: broken faces and gullies
-    const n = noise(u, v + noise(u, v, 9, 17) * 60, 40, 18), m = noise(u * 3, v, 64, 19);
-    return scale([134, 128, 120], 0.66 + n * 0.45 + m * 0.25);
+  (u, v) => { // rock: broken faces and ledges, without a direction that would show as streaks
+    const n = noise(u + noise(u, v, 9, 16) * 50, v + noise(u, v, 9, 17) * 50, 34, 18), m = noise(u, v, 140, 19);
+    return scale([134, 128, 120], 0.72 + n * 0.4 + m * 0.2);
   },
   (u, v) => scale([232, 237, 244], 0.93 + noise(u, v, 30, 20) * 0.09),
   (u, v) => { // high pasture with stones
@@ -242,7 +243,7 @@ export function createPhoto(world: World) {
         let rx = a0 * c.cy + b0 * c.sy, rz = -a0 * c.sy + b0 * c.cy, ry = up0;
         const drx = da * c.cy + db * c.sy, drz = -da * c.sy + db * c.cy, dry = dup;
         // light and haze change slowly: they are worked out every few pixels, the texture for each
-        let done = -2, until = 0, last = 0, mr = 0, mg = 0, mb = 0, ar = 0, ag = 0, ab = 0, level = 0, flat = 0, haze = 0;
+        let done = -2, until = 0, last = 0, mr = 0, mg = 0, mb = 0, tr = 0, tg = 0, tb = 0, ar = 0, ag = 0, ab = 0, level = 0, flat = 0, haze = 0;
         for (let x = 0; x < W; x++, index++, rx += drx, ry += dry, rz += drz) {
           const mark = pixels[index] >>> 24;
           if (mark === 0xff) continue;
@@ -265,7 +266,8 @@ export function createPhoto(world: World) {
             if (share > 0.38) kind = M.water;
             else if (kind === M.water) kind = beside === M.water ? M.meadow : beside;
           }
-          if (x >= until || w > last * 1.03 || w < last * 0.97) {
+          const jump = x === 0 || w > last * 1.03 || w < last * 0.97;
+          if (x >= until || jump) {
             until = x + 6;
             const far = z * Math.sqrt(rx * rx + ry * ry + rz * rz);
             // light, smoothly between the four corners
@@ -287,10 +289,13 @@ export function createPhoto(world: World) {
             // broad patches of lighter and darker, so that the repeats do not show
             const tint = (0.88 + soft[((((wz * BROAD + OFF) | 0) & 255) << 8) | (((wx * BROAD + OFF) | 0) & 255)] * 0.24) * (mark === 0xfd ? 0.6 : 1) * (1 - haze);
             const beam = sun * air.sun, dome = sky * air.ambient, k = tint;
-            mr = (1.02 * beam + 0.50 * dome) * k * light[0]; mg = (0.95 * beam + 0.55 * dome) * k * light[1]; mb = (0.82 * beam + 0.66 * dome) * k * light[2];
+            tr = (1.02 * beam + 0.50 * dome) * k * light[0]; tg = (0.95 * beam + 0.55 * dome) * k * light[1]; tb = (0.82 * beam + 0.66 * dome) * k * light[2];
+            if (jump) { mr = tr; mg = tg; mb = tb; }
             ar = HAZE[0] * haze; ag = HAZE[1] * haze; ab = HAZE[2] * haze;
           }
           last = w;
+          // towards the light found last, gently: steps of a few pixels showed as stripes on steep slopes
+          mr += (tr - mr) * 0.45; mg += (tg - mg) * 0.45; mb += (tb - mb) * 0.45;
           const n = TEX >> level, s = PER_TEXEL / (1 << level);
           // lamps in the dark: denser in the middle of towns
           if (night && (kind === M.town || kind === M.city) && lamps[((((wz / 7 + OFF) | 0) & 511) << 9) | (((wx / 7 + OFF) | 0) & 511)] < (kind === M.city ? 45 : 16)) {
@@ -304,6 +309,16 @@ export function createPhoto(world: World) {
           if (kind === M.water) { // mirrors the sky when seen flat
             const m = flat * (1 - haze);
             r += (HAZE[0] - r) * m; g += (HAZE[1] - g) * m; b += (HAZE[2] - b) * m;
+            // the sun or moon glitters on it
+            if (orb) {
+              const [ox, oy, oz] = orb.dir, toward = (rx * ox - ry * oy + rz * oz) / Math.sqrt(rx * rx + ry * ry + rz * rz);
+              if (toward > 0.93) {
+                const near = (toward - 0.93) / 0.07;
+                const spark = soft[((((wz / 2.3 + OFF) | 0) & 255) << 8) | (((wx / 2.3 + OFF) | 0) & 255)] > 0.6 ? 1 : 0.3;
+                const k = near * near * spark * orb.strength * (1 - haze);
+                r += (orb.rgb[0] - r) * k; g += (orb.rgb[1] - g) * k; b += (orb.rgb[2] - b) * k;
+              }
+            }
           }
           pixels[index] = 0xff000000 | ((b > 255 ? 255 : b) << 16) | ((g > 255 ? 255 : g) << 8) | (r > 255 ? 255 : r);
           done = x;
