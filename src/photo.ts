@@ -304,7 +304,13 @@ export function createPhoto(world: World) {
             done = -2;
             continue;
           }
-          const texel = textures[kind][level][((((wz * s + OFF) | 0) & (n - 1)) * n) + (((wx * s + OFF) | 0) & (n - 1))];
+          let tu = wx * s + OFF, tv = wz * s + OFF;
+          if (level === 0) { // close by, the texels would show as steps: shake the edges between them
+            const q = ((((wz * 1.9 + OFF) | 0) & 255) << 8) | (((wx * 1.9 + OFF) | 0) & 255);
+            tu += (soft[q] - 0.5) * 2.2;
+            tv += (soft[q ^ 0x5a5a] - 0.5) * 2.2;
+          }
+          const texel = textures[kind][level][(((tv | 0) & (n - 1)) * n) + ((tu | 0) & (n - 1))];
           let r = ((texel >> 16) & 255) * mr + ar, g = ((texel >> 8) & 255) * mg + ag, b = (texel & 255) * mb + ab;
           if (kind === M.water) { // mirrors the sky when seen flat
             const m = flat * (1 - haze);
