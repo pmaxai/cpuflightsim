@@ -52,6 +52,7 @@ The autopilot holds height, heading and speed. While it is on, Up/Down, Left/Rig
 With assist on (and always in the jets), letting go of the arrows holds your flight path, so there is no trimming. Turns are coordinated for you; the rudder is optional. The airliner will not bank past 40 degrees.
 
 - **Take off:** full throttle, hold Down briefly at the speed the message names, then let go. Raise flaps with V.
+- **Height:** ALT is above sea level, HEIGHT is above the ground under you and reads 0 on touchdown.
 - **Land:** reduce throttle, add flaps, push gently to set the descent, and ease the nose up just above the runway. Touch down at less than 3 m/s sink. The shadow shows how high you are.
 - **Unassisted (H):** trim the nose down with Q or up with E to set your speed. If STALL appears, let go of Down and add throttle.
 

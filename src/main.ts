@@ -228,7 +228,7 @@ async function frame(now: number) {
   }
   if (mode === 'cockpit') drawCockpit(g, W, H, shown);
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}`;
-  drawHud(g, W, H, shown, perf, mode);
+  drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   drawNavigation(g, W, H, shown, world.airports[destination]);
   drawMap(g, W, H, shown, destination, mapSize);
   if (waiting) {
