@@ -4,103 +4,91 @@ Written for Claude, to be read at the start of every work session. It assumes no
 
 ## 1. Goal
 
-Grow `flight-sim.html` into a more realistic and better-looking flight sim, in small playable iterations, rendering on the CPU only.
+A realistic-looking, playable flight sim that renders on the CPU only, grown in small playable iterations, to run on
+the user's own machine and on their website.
 
 ## 2. User and target machine
 
-- Debian 12, Google Chrome (or Chromium), AMD Ryzen 5800X (8 cores, 16 threads).
+- Debian 12, Google Chrome, AMD Ryzen 5800X (8 cores, 16 threads). Timezone Europe/Vienna.
 - Hardware acceleration is off and must stay off: turning it on breaks the system.
-- GeoFS with software WebGL (SwiftShader) did not run well enough, even on low graphics.
-- The user liked the first version of this sim.
+- Keyboard only (German layout: Y and Z are swapped, `src/input.ts` handles it).
+- Does not touch the repository, not even pull requests. Claude branches, commits, merges fast-forward to `main`
+  and pushes.
+- Gets the sim as a public Docker image (`docker-compose.yml`). Not interested in implementation details.
 
 ## 3. Hard constraints
 
 - **No WebGL and no WebGPU**, not even as an optional path. No instruction to enable GPU features.
-- Runs in the browser. Free, no login, no server-side service, works offline.
-- Never ask the user to run Chrome with special flags.
-- Must start by opening a local HTML file. A build step is fine for development if the built output is committed and still opens that way.
-- `file://` limits: no module workers or `fetch` of local files, and no `SharedArrayBuffer` (needs HTTP headers). If workers are used, create them from inline Blob URLs and transfer buffers.
-- No third-party code or assets without a compatible licence, recorded in the repo.
+- Runs in the browser: free, no login, no server-side service (static files only).
+- No third-party code, data or artwork without a compatible licence, recorded in the README and the Info screen.
+- No logos, sponsor artwork or mascots on a public site.
+- "Keep it efficient", "always with efficiency in mind" (user). Measure before and after anything in the render path.
 
-## 4. Baseline (version 0; split into `src/` in iteration 1, built to `dist/flight-sim.html`)
+## 4. Wishes (user, in their words)
 
-A single HTML file, Canvas 2D, no dependencies.
+- "I definitely need Zeltweg and the area around it. The red bull ring must be very well implemented as well."
+- "Step by step all of austria should follow (later other countries)."
+- "I am with the docker setup, this will also go to the website, so plan with it."
+- "Lets try this, but make sure we can revert": keep revert points (branches; tag pushes are refused).
+- Credits in a menu info section, not on the map.
 
-- Rendering: flat-coloured polygons, near-plane clipping, painter's algorithm, width capped at 1280 px.
-- World: ground, random fields, river, one runway, 50 city buildings, a tower, 24 pyramid mountains, 6 rings.
-- Flight: throttle, pitch, bank, rudder, drag, simple stall, pitch self-levelling, ground roll, brake, landing and crash checks.
-- UI: text instruments, messages, stall warning, restart.
-- Controls: W/S throttle, Down/Up nose up/down, Left/Right bank, A/D rudder, Space brake, R restart.
-- Known weaknesses: rings are not hidden by terrain; a ring vanishes when partly behind the camera; painter's sorting can misorder faces; collisions are approximate; ring check ignores direction.
+## 5. Architecture
 
-## 5. Performance budget
+TypeScript (strict), bundled by esbuild (`build.mjs`) into `dist/index.html` plus data files with hashed names,
+served by nginx. CI (`.github/workflows/publish.yml`) type-checks, tests, builds and pushes the image to ghcr.io.
 
-- Target 60 fps, floor 30 fps, at 1280x720 on the target machine.
-- Add an on-screen FPS and frame-time readout first, and ask the user for real numbers. Cloud test results do not count as their performance.
-- Each iteration reports frame time before and after on the same test scene and machine.
-- Offer quality settings (resolution, view distance) for anything costly.
+| Area | Files |
+|---|---|
+| Drawing | `raster.ts` (software rasteriser, 1/z depth), `photo.ts` (per-pixel ground, sky, sun, clouds), `look.ts`, `weather.ts`, `renderer.ts` + `worker.ts` (one worker per band of the picture) |
+| World | `world.ts`, `realworld.ts`, `stream.ts` (tiles around the aircraft), `codec.ts`, `airfield.ts`, `airports.ts`, `scenery.ts`, `cars.ts`, `traffic.ts`, `air.ts` (thermals, ridge lift) |
+| Flying | `flight.ts`, `aircraft.ts`, `heli.ts`, `autopilot.ts`, `nav.ts`, `landing.ts`, `missions.ts` |
+| Interface | `main.ts`, `menu.ts`, `input.ts`, `ui.ts`, `navhud.ts`, `cockpit.ts`, `camera.ts`, `map.ts`, `labels.ts`, `sound.ts` |
+| Models | `plane.ts`, `models.ts`, `newmodels.ts`, `helimodel.ts`, `shapes.ts` |
+| Data tools | `tools/make_terrain.py`, `tools/bake.ts`, `tools/landmarks.ts`, `tools/circuit.ts`; inputs in `places/` |
 
-Renderer test on the target machine (2026-12-26, 1280x618, 16 cores): 4 km view 6.0 ms and 9 km view 14.3 ms with 4 threads; 8 or 12 threads were slower at 9 km (24.4 ms). So the default is 4 threads, TypeScript without WebAssembly. The renderer is `src/raster.ts` with a worker per screen band (`src/renderer.ts`); terrain, level of detail and world are in `src/world.ts`.
+- One map, `data/austria/`: 75 m grid, 256-cell tiles plus an overview of every 8th point; detail within 14 km.
+- All shaping of the ground (airfields, circuit, buildings) happens in `tools/bake.ts`, not in the browser. New regions
+  extend this map; they are not separate places.
+- Fixed faces are grouped in 400 m squares and skipped when out of sight or smaller than a pixel.
+- A face may be `unlit`, `glow` (a lamp at night) or `near` (only drawn close by).
+- Scripts for the workers and the list of data files are injected by `build.mjs`.
 
-Measured on the target machine (2026-12-26, iteration 1, user report): 1280x727, 60 FPS, 0.5 ms sim code time. The time covers the JavaScript calls, not necessarily all of Chrome's rasterising.
+## 6. Performance
 
-Iteration 2 (flight model) is done: `src/aircraft.ts` holds the Cessna 172S figures, and `test/flight.test.ts` checks them. Not modelled: gusts, ground effect, spins. Air density, thrust lapse and Mach effects were added later.
+- Target 60 fps, floor 30 fps at 1280x720. The picture is drawn smaller and stretched if it cannot keep up.
+- Cloud measurements are only for comparing before and after; they are not the user's performance.
+- Measured by the user: about 14 ms per frame with the realistic look at 18 km view (2026-12-27, before the work of
+  that night). 4 threads were fastest (8 and 12 were slower), so 4 is the default.
 
-### Agreed order (2026-12-26)
+## 7. State (2026-12-27)
 
-1. Aerobatic plane (done).
-2. Renderer prototype and measurement on the user's machine (`src/bench/`, plain TypeScript, Blob-URL workers). WebAssembly only if the numbers call for it.
-3. Bigger low-poly world (hills, light and shadow, haze, trees) on the new renderer, using a heightmap that real elevation data can replace later.
-4. (Done) Jet fighter and a small Boeing-style airliner (needs a longer runway). The user also accepts a blocky look if easier; low-poly was chosen.
+Done: flight model checked against Cessna 172S handbook figures (other aircraft are approximations); 10 aircraft
+including a helicopter; all of Austria with 16 airfields; Red Bull Ring; landmarks; day/evening/night, weather,
+seasons, wind with gusts; landing aids and marks; tasks; sound; cockpit, chase and flyby views, replay; thermals
+and other traffic; names in the view; help page for first visitors.
 
-The full cockpit instrument set comes after these: it is the next open item. Fly-by-wire for the jets and all aircraft figures are in `src/aircraft.ts`; they are approximations, not handbook data, except for the trainer.
+Not verified: nobody has flown the features of the 2026-12-27 night session by hand yet; the sound has never been
+listened to; no browser other than headless Chromium has been tried.
 
-Handling and models (2026-12-26): assist (flight-path hold) is on by default for the propeller planes and can be switched off for realistic flying; turns are auto-coordinated; the chase camera is smoothed and can orbit. Aircraft models are built in code in `src/plane.ts`; gear retraction is visual only.
+Known limits: airfield layouts are invented; no roads, railways or small rivers outside towns; the autopilot does not
+land and can arrive high in the Alps; the straight final into Innsbruck from the west and into Zell am See from the
+reversed end run into mountains; rings and buildings have simple collision shapes.
 
-Airports and navigation (2026-12-26): three fictional airports in `src/airports.ts` on a 154 km map, moving map, destination, ILS-style needles and a hold/NAV autopilot. The user chose fictional first; real places later.
+## 8. Ideas for later
 
-Real places (2026-12-26): the default world is now Vienna and the eastern Alps (`src/vienna.ts`, `data/vienna.bin`, built by `tools/make_terrain.py`; heights from Sonny's LiDAR DTM, CC BY 4.0, rivers, lakes and towns from Natural Earth). Airports LOAV, LOWW, LOGM. The fictional world stays (key 0). Credit must stay visible in the game and the README.
+- Motorways and railways from a source accurate enough for valleys (Natural Earth is too coarse).
+- A full autoland, and an autopilot that follows valleys.
+- Gamepad or joystick (ask first).
+- More countries: the map's origin and projection are for Austria; a second map would be a second place.
 
-Menu (2026-12-26): the user will extend this to many places. Menu in `src/menu.ts` (keyboard first, Esc pauses), places listed in `src/places.ts`, each real one described by `places/<id>.json` plus `data/<id>.bin`. Every place adds about 3.5 MB to the single file; if that gets too big, decide with the user whether the Docker image should serve places separately.
+## 9. Working rules
 
-Website and Austria (2026-12-26, supersedes the single-file delivery): the user runs the Docker image and will put it on a website, so the build is `dist/index.html` plus one hashed data file per place, fetched on demand; `dist/` is not committed. Roadmap: all of Austria region by region, later other countries. Done: Vienna, Styria/Carinthia. The Red Bull Ring must be very well done (`src/circuit.ts`, outline in `places/styria.json`). No logos or sponsor artwork on a public site; keep data credits visible. 
-
-## 6. Iterations
-
-Each one ends playable. Order can change with user feedback.
-
-| # | Iteration | Done when |
-|---|-----------|-----------|
-| 1 | Foundations: split code (flight model, world, renderer, input, UI), FPS readout, headless tests, fixed-step physics | Plays like version 0; tests pass; the user has sent FPS figures |
-| 2 | Flight model: lift, drag, thrust, weight, angle of attack, stall, trim, flaps, wind | Takeoff, cruise, stall recovery and landing are tested with stated reference values for one light aircraft |
-| 3 | Cockpit: airspeed, attitude, altimeter, heading, vertical speed, engine gauges | Readable at 1280x720; values match the simulation |
-| 4 | Renderer: per-pixel depth buffer, lighting, fog; evaluate Web Workers and WebAssembly (SIMD) with a prototype and measurements | No sorting errors; choice is backed by numbers; budget met |
-| 5 | World: heightmap terrain, level of detail, water, trees, more airports | Terrain collision matches what is drawn; budget met |
-| 6 | Atmosphere and sound: sky, clouds, time of day, engine and wind audio | Each can be switched off; budget met |
-| 7 | Gameplay: missions, landing score, gamepad, settings saved locally | Works after a restart; still playable if storage is unavailable |
-
-## 7. Working rules
-
-- Start each session by reading this file, the README and recent git history. If the repo differs from this document, say so.
-- Do one iteration at a time and agree its scope first.
-- Make small commits on a branch, then merge to `main` once tests pass (see Decisions).
+- Start by reading this file, the README and recent git history. If the repo differs from this document, say so.
+- Small commits on a branch, merge to `main` when type check and tests pass.
 - Test with GPU and WebGL disabled, look at screenshots, and say what was not tested.
-- After each iteration, give the user a short list of things to try and update this file.
+- Give the user a short list of things to try, and update this file.
 
-## 8. Decisions (2026-12-26)
+## 10. Revert points (branches on the remote)
 
-- Priority: flight realism, then looks and missions.
-- One light aircraft first.
-- Fictional terrain now; real places (from open elevation data) later. Keep world data behind an interface so it can be swapped. Real-world data must be bundled or served by the container, with its licence recorded.
-- Stack: Claude's choice. TypeScript, bundled by esbuild into one HTML file.
-- Delivery: a single HTML file, or a public Docker image with a `docker-compose.yml`. The user does not work in the repo and does not review pull requests, so Claude merges to `main` after tests pass.
-
-## 9. Open question
-
-- Keyboard only, or a gamepad or joystick too?
-
-Seamless map (2026-12-26, user: yes, keep it efficient): one map in `data/austria/` (overview plus 19 km tiles, streamed around the aircraft). All shaping is done by `tools/bake.ts`, not in the browser. New regions extend this map (`places/austria.json` bounds); they are not separate places. `src/circuit.ts` moved to `tools/circuit.ts`.
-
-Graphics (2026-12-27): relief lighting and calmer ground colours are on; key X adds per-pixel ground, clouds and water reflections (off by default, about 2.5x the render time, user wants to try it and be able to revert). Version before this: branch `before-realistic`.
-
-Graphics round 2 (2026-12-27, user: "make it default and work more on the graphics, always with efficiency in mind"): realistic is on by default; towns have streets and blocks; fewer polygons for trees and houses. Credits are in the menu under Info and credits, not on the map (user request). Version before this round: branch `before-graphics-2`.
+`before-realistic`, `before-graphics-2`, `before-airports`, `before-all-austria`, `before-planes`, and
+`first-version` (the state before the unattended session of 2026-12-27).
