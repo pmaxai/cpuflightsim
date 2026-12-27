@@ -1,0 +1,18 @@
+{
+  "name": "Smaller airfields",
+  "airports": [
+    { "code": "LOAN", "name": "Wiener Neustadt", "note": "1.1 km, flat country", "short": true, "width": 23,
+      "runway": [[47.8439, 16.2531], [47.8428, 16.2672]], "field": { "kind": "club", "side": 1, "apron": [300, 640] } },
+    { "code": "LOLW", "name": "Wels", "note": "1.4 km, near the Traun", "short": true, "width": 23,
+      "middle": [48.1827, 14.0398], "heading": 86, "length": 1390, "field": { "kind": "club", "side": -1, "apron": [450, 850] } },
+    { "code": "LOIJ", "name": "St. Johann in Tirol", "note": "750 m, under the Wilder Kaiser", "short": true, "width": 23,
+      "runway": [[47.5225, 12.4457], [47.5183, 12.4528]], "field": { "kind": "club", "side": 1, "apron": [200, 430] } },
+    { "code": "LOKL", "name": "Lienz", "note": "620 m, in the Drau valley", "short": true, "width": 18,
+      "middle": [46.7981, 12.8783], "heading": 124, "length": 620, "field": { "kind": "club", "side": 1, "apron": [170, 400] } },
+    { "code": "LOGG", "name": "Punitz-Güssing", "note": "820 m, in the hill country", "short": true, "width": 18,
+      "middle": [47.1467, 16.3171], "heading": 151, "length": 820, "field": { "kind": "club", "side": 1, "apron": [220, 520] } }
+  ],
+  "landmarks": [],
+  "towns": [],
+  "rings": []
+}

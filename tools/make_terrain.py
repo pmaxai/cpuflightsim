@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw
 
 CELL, TILE = 75.0, 256
 config = json.loads(Path('places/austria.json').read_text())
-regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west')]
+regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south')]
 (LAT0, LON0), ((south, west), (north, east)) = config['origin'], config['bounds']
 M_LAT = 111200.0
 M_LON = 111320.0 * math.cos(math.radians(LAT0))
