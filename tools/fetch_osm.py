@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Turns OpenStreetMap extracts into the few things the map needs. Runs on GitHub (see
+.github/workflows/mapdata.yml), which can reach the extracts.
+
+  fetch_osm.py OUT_DIR FILE.osm.pbf...
+
+Only what lies inside Austria or South Tyrol is kept. Writes into OUT_DIR:
+
+lines.json.gz     [[kind, lon, lat, lon, lat, ...], ...] in 1e-5 degrees; kind 0 motorway,
+                  1 railway, 2 main road, 3 lesser road, 4 river. Tunnels are left out.
+buildings.bin.gz  per building 12 bytes, little endian: lon, lat (int32, 1e-7 degrees),
+                  length, width (metres), direction of the length (0..179 degrees from north),
+                  levels (0: not mapped)
+ground.bin.gz     a JSON line {"i0","j0","cols","rows"}, then one byte per 75 m cell of the
+                  game's grid, south row first: 0 outside, 1 open, 2 forest, 3 residential,
+                  4 industry and commerce, 5 water, 6 farmland, 7 meadow and grass, 8 rock, 9 ice
+
+Data (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0.
+"""
+import gzip, json, math, struct, sys
+from pathlib import Path
+import numpy as np
+import osmium
+from PIL import Image, ImageDraw
+
+CELL, I0, J0, COLS, ROWS = 75.0, -4096, -2048, 8192, 4352
+LAT0, LON0 = 47.6, 13.35
+M_LAT, M_LON = 111200.0, 111320.0 * math.cos(math.radians(LAT0))
+ROADS = {'motorway': 0, 'trunk': 0, 'primary': 2, 'secondary': 2, 'tertiary': 3}
+LANDUSE = {'forest': 2, 'residential': 3, 'industrial': 4, 'commercial': 4, 'retail': 4,
+           'farmland': 6, 'orchard': 6, 'vineyard': 6, 'meadow': 7, 'grass': 7, 'reservoir': 5, 'basin': 5}
+NATURAL = {'wood': 2, 'water': 5, 'bare_rock': 8, 'scree': 8, 'glacier': 9, 'grassland': 7}
+
+def metres(lon, lat):
+    return (lon - LON0) * M_LON, (lat - LAT0) * M_LAT
+
+def thin(points, far):
+    """Douglas-Peucker: drop the points that lie within `far` metres of the line."""
+    if len(points) < 3:
+        return points
+    xy = np.array([metres(*p) for p in points])
+    keep = np.zeros(len(points), bool)
+    keep[0] = keep[-1] = True
+    todo = [(0, len(points) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        d, p = xy[b] - xy[a], xy[a + 1:b] - xy[a]
+        length = math.hypot(*d)
+        away = np.abs(p[:, 0] * d[1] - p[:, 1] * d[0]) / length if length > 0 else np.hypot(p[:, 0], p[:, 1])
+        n = int(away.argmax())
+        if away[n] > far:
+            keep[a + 1 + n] = True
+            todo += [(a, a + 1 + n), (a + 1 + n, b)]
+    return [p for p, k in zip(points, keep) if k]
+
+class Read(osmium.SimpleHandler):
+    def __init__(self):
+        super().__init__()
+        self.lines, self.buildings, self.seen = [], [], set()
+        self.ground = Image.new('L', (COLS, ROWS), 1)
+        self.borders = Image.new('1', (COLS, ROWS))
+        self.areas = []  # (class, outer, inners), drawn largest first
+
+    def way(self, w):
+        tags = w.tags
+        kind = ROADS.get(tags.get('highway'))
+        if tags.get('railway') == 'rail' and 'service' not in tags:
+            kind = 1
+        if tags.get('waterway') == 'river':
+            kind = 4
+        building = 'building' in tags and w.is_closed()
+        if (kind is None and not building) or ('w', w.id) in self.seen:
+            return
+        self.seen.add(('w', w.id))
+        try:
+            points = [(n.lon, n.lat) for n in w.nodes]
+        except osmium.InvalidLocationError:
+            return
+        if building:
+            self.building(points, tags.get('building:levels'))
+        elif tags.get('tunnel') not in ('yes', 'culvert'):
+            self.lines.append((kind, thin(points, 8)))
+
+    def building(self, points, levels):
+        if len(points) < 4:
+            return
+        xy = np.array([metres(*p) for p in points[:-1]])
+        edges = np.roll(xy, -1, axis=0) - xy
+        e = edges[np.hypot(edges[:, 0], edges[:, 1]).argmax()]
+        turn = math.atan2(e[0], e[1])  # from north
+        c, s = math.cos(turn), math.sin(turn)
+        along, across = xy[:, 0] * s + xy[:, 1] * c, xy[:, 0] * c - xy[:, 1] * s
+        length, width = np.ptp(along), np.ptp(across)
+        if length * width < 25:
+            return
+        u, v = (along.max() + along.min()) / 2, (across.max() + across.min()) / 2
+        x, z = u * s + v * c, u * c - v * s
+        if width > length:
+            length, width, turn = width, length, turn + math.pi / 2
+        try:
+            high = min(255, max(0, int(float(levels or 0))))
+        except ValueError:
+            high = 0
+        self.buildings.append((round((LON0 + x / M_LON) * 1e7), round((LAT0 + z / M_LAT) * 1e7),
+                               min(255, round(length)), min(255, round(width)), round(math.degrees(turn)) % 180, high))
+
+    def area(self, a):
+        tags = a.tags
+        country = tags.get('boundary') == 'administrative' and (
+            tags.get('ISO3166-1') == 'AT' or tags.get('ISO3166-2') == 'IT-BZ')
+        value = LANDUSE.get(tags.get('landuse')) or NATURAL.get(tags.get('natural'))
+        if not value and not country or ('a', a.id) in self.seen:
+            return
+        self.seen.add(('a', a.id))
+        def cells(ring):
+            return [((x / CELL) - I0, (z / CELL) - J0) for x, z in (metres(n.lon, n.lat) for n in ring)]
+        for outer in a.outer_rings():
+            o, holes = cells(outer), [cells(r) for r in a.inner_rings(outer)]
+            if country:
+                draw = ImageDraw.Draw(self.borders)
+                draw.polygon(o, fill=1)
+                for h in holes:
+                    draw.polygon(h, fill=0)
+            else:
+                xs, ys = [p[0] for p in o], [p[1] for p in o]
+                size = (max(xs) - min(xs)) * (max(ys) - min(ys))
+                if size > 0.3:  # smaller than a cell: not to be seen
+                    self.areas.append((size, value, o, holes))
+
+def main():
+    out = Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    read = Read()
+    for f in sys.argv[2:]:
+        read.apply_file(f, locations=True, idx='flex_mem')
+    inside = np.array(read.borders)
+    if not inside.any():
+        raise SystemExit('neither boundary was found')
+    def within(lon, lat):
+        x, z = metres(lon, lat)
+        i, j = int(x // CELL) - I0, int(z // CELL) - J0
+        return 0 <= i < COLS and 0 <= j < ROWS and bool(inside[j, i])
+
+    lines = []
+    for kind, points in read.lines:
+        if any(within(*p) for p in points):
+            lines.append([kind] + [round(v * 1e5) for p in points for v in p])
+    with gzip.open(out / 'lines.json.gz', 'wt') as f:
+        json.dump(lines, f, separators=(',', ':'))
+
+    # sorted by place, so that it packs well
+    buildings = sorted((b for b in read.buildings if within(b[0] / 1e7, b[1] / 1e7)),
+                       key=lambda b: (b[1] // 100000, b[0]))
+    with gzip.open(out / 'buildings.bin.gz', 'wb') as f:
+        for b in buildings:
+            f.write(struct.pack('<iiBBBB', *b))
+
+    ground = read.ground
+    draw = ImageDraw.Draw(ground)
+    # large areas first, so that a clearing or a pond inside them stays
+    for _, value, outer, holes in sorted(read.areas, key=lambda a: -a[0]):
+        if holes:
+            mask = Image.new('1', (COLS, ROWS))
+            m = ImageDraw.Draw(mask)
+            m.polygon(outer, fill=1)
+            for h in holes:
+                m.polygon(h, fill=0)
+            box = mask.getbbox()
+            if box:
+                ground.paste(value, box, mask.crop(box))
+        else:
+            draw.polygon(outer, fill=value)
+    cells = np.array(ground, np.uint8)
+    cells[~inside] = 0
+    with gzip.open(out / 'ground.bin.gz', 'wb') as f:
+        f.write((json.dumps({'i0': I0, 'j0': J0, 'cols': COLS, 'rows': ROWS}) + '\n').encode())
+        f.write(cells.tobytes())
+    print(f'{len(lines)} lines, {len(buildings)} buildings, {int(inside.sum())} cells inside')
+
+main()

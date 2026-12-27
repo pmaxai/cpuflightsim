@@ -1,0 +1,41 @@
+# Fetches OpenStreetMap extracts, cuts them down to what the map needs, and puts the result
+# on the branch "mapdata". Run it by pushing to the branch "fetch-mapdata".
+name: fetch map data
+on:
+  push:
+    branches: [fetch-mapdata]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: sudo apt-get update && sudo apt-get install -y osmium-tool
+      - run: pip install osmium numpy pillow
+      - name: Download
+        run: |
+          curl -fsSL --retry 3 -o austria.osm.pbf https://download.geofabrik.de/europe/austria-latest.osm.pbf
+          curl -fsSL --retry 3 -o nordest.osm.pbf https://download.geofabrik.de/europe/italy/nord-est-latest.osm.pbf
+      - name: Keep what is needed
+        run: |
+          osmium extract -b 10.35,46.2,12.5,47.12 -s smart nordest.osm.pbf -o south-tyrol.osm.pbf
+          for f in austria south-tyrol; do
+            osmium tags-filter -o $f.small.osm.pbf $f.osm.pbf \
+              w/highway=motorway,trunk,primary,secondary,tertiary w/railway=rail w/waterway=river w/building \
+              wr/landuse wr/natural=wood,water,bare_rock,scree,glacier,grassland r/boundary=administrative
+          done
+          python tools/fetch_osm.py out austria.small.osm.pbf south-tyrol.small.osm.pbf
+      - name: Publish on the branch "mapdata"
+        run: |
+          printf 'Data (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright\nMade by tools/fetch_osm.py from the extracts of download.geofabrik.de, %s.\n' "$(date -I)" > out/README.md
+          cd out
+          ls -l
+          git init -q -b mapdata
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Map data from OpenStreetMap"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" mapdata
