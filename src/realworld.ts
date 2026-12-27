@@ -1,6 +1,7 @@
 import type { Airport } from './airports';
 import { local, nearRunway, onRunway, runwayHeight } from './airports';
 import { decodeGrid } from './codec';
+import { roadCells, roadFaces, type Route } from './roads';
 import { CELL, COARSE, GROUND, hash, sample, TILE, type Box, type Face, type Ring, type Terrain, type Tile, type World } from './world';
 
 /*
@@ -13,6 +14,7 @@ export interface Meta {
   i0: number; j0: number; cols: number; rows: number; rock: number; snow: number;
   airports: Airport[]; places: World['places']; rings: Ring[]; faces: Face[]; boxes: Box[];
   track?: World['track'];
+  roads?: Route[];
 }
 export interface Base { meta: Meta; height: Int16Array; cover: Uint8Array } // the overview
 
@@ -55,9 +57,11 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
     for (let i = -2; i <= 2; i++)
       for (let j = -2; j <= 2; j++) track.add(`${Math.floor(x / 40) + i},${Math.floor(z / 40) + j}`);
 
+  roadCells(meta.roads ?? [], track);
+
   return {
     name: meta.name, credit: meta.credit, track: meta.track, airports: meta.airports, places: meta.places,
-    faces: meta.faces, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
+    faces: meta.faces.concat(roadFaces(meta.roads ?? [])), roads: meta.roads, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
     // on a runway, what one stands on is the paving: the stored land is in whole metres, just below it
     heightAt(x, z) {
       for (const a of runways) { // the runway and, beside it, the rest of the field

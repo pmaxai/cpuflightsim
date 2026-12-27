@@ -70,14 +70,15 @@ and other traffic; names in the view; help page for first visitors.
 Not verified: nobody has flown the features of the 2026-12-27 night session by hand yet; the sound has never been
 listened to; no browser other than headless Chromium has been tried.
 
-Known limits: airfield layouts are invented; no roads, railways or small rivers outside towns; the autopilot lands
+Known limits: airfield layouts are invented; main roads and railways are routed over the height grid (places/roads.json, tools/roads.ts), so
+approximate; no small roads or rivers; the autopilot lands
 (not at LOIJ and LOKL) but goes round or circles when it arrives too high, and in the narrow Inn valley it can fly
 into a wall on the way to Innsbruck; a slow aircraft may not out-climb a mountain range; the straight final into Innsbruck from the west and into Zell am See from the
 reversed end run into mountains; rings and buildings have simple collision shapes.
 
 ## 8. Ideas for later
 
-- Motorways and railways from a source accurate enough for valleys (Natural Earth is too coarse).
+- Motorways and railways from surveyed data (they are routed by the game's own tool now).
 - An autopilot that follows valleys and can circle to gain height.
 - Gamepad or joystick (ask first).
 - More countries: the map's origin and projection are for Austria; a second map would be a second place.

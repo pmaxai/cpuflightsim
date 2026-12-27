@@ -57,6 +57,15 @@ export function createMap(world: World) {
     const [x0, y0] = at(shown.cx - shown.width / 2, shown.cz + shown.tall / 2);
     ctx.drawImage(shown.canvas, x0, y0, shown.width * k, shown.tall * k);
 
+    // motorways and railways, as landmarks to find the way by
+    for (const r of world.roads ?? []) {
+      ctx.strokeStyle = r.kind ? '#2a2a2a' : '#d9a441';
+      ctx.lineWidth = r.kind ? 1 : 1.5;
+      ctx.beginPath();
+      for (let n = 0; n < r.p.length; n += 3) (n ? ctx.lineTo(...at(r.p[n], r.p[n + 2])) : ctx.moveTo(...at(r.p[n], r.p[n + 2])));
+      ctx.stroke();
+    }
+
     const [px, py] = at(s.x, s.z);
     const goal = world.airports[destination];
     ctx.strokeStyle = '#ff4fd8';
