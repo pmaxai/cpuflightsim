@@ -2,6 +2,7 @@ import type { View } from './raster';
 import type { Face } from './world';
 import type { Detail, Done, Init, Job } from './worker';
 import type { Base } from './realworld';
+import { pack } from './pack';
 
 declare const WORKER_SOURCE: string; // filled in by build.mjs
 
@@ -25,7 +26,7 @@ export function createPool(threads: number, place: string, base: Base | null) {
         y = y1;
         return { y0, y1 };
       });
-      const results: (Done | undefined)[] = [];
+      const results: (Done | undefined)[] = [], packed = pack(moving);
       let waiting = threads;
       return new Promise((resolve, reject) => {
         workers.forEach((worker, n) => {
@@ -44,7 +45,7 @@ export function createPool(threads: number, place: string, base: Base | null) {
             share = share.map((s, i) => s * 0.7 + (speed[i] / total) * 0.3);
             resolve();
           };
-          const job: Job = { view, moving, W, H, y0, y1, buffer: new ArrayBuffer(W * Math.max(0, y1 - y0) * 4) };
+          const job: Job = { view, moving: packed, W, H, y0, y1, buffer: new ArrayBuffer(W * Math.max(0, y1 - y0) * 4) };
           worker.postMessage(job, [job.buffer]);
         });
       });

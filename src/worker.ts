@@ -1,13 +1,14 @@
 import { createRenderer, type View } from './raster';
 import { placeById } from './places';
 import type { Base, RealWorld } from './realworld';
-import type { Face, Tile } from './world';
+import { unpack, type Packed } from './pack';
+import type { Tile } from './world';
 
 /** Sent once, first: which world to draw, and its data if it is a real one. */
 export interface Init { init: true; place: string; base: Base | null }
 /** Detailed terrain that has arrived, or (without data) is to be forgotten. */
 export interface Detail { ti: number; tj: number; tile: Tile | null; extra: Uint8Array | null } // extra: lines and buildings
-export interface Job { view: View; moving: Face[]; W: number; H: number; y0: number; y1: number; buffer: ArrayBuffer }
+export interface Job { view: View; moving: Packed; W: number; H: number; y0: number; y1: number; buffer: ArrayBuffer }
 export interface Done { y0: number; ms: number; buffer: ArrayBuffer }
 
 let render: ReturnType<typeof createRenderer>;
@@ -35,6 +36,6 @@ scope.onmessage = ({ data: message }) => {
   const { view, moving, W, H, y0, y1, buffer } = message;
   const start = performance.now();
   if (depth.length < W * (y1 - y0)) depth = new Float32Array(W * H);
-  render(view, moving, W, H, y0, y1, new Uint32Array(buffer), depth);
+  render(view, unpack(moving), W, H, y0, y1, new Uint32Array(buffer), depth);
   scope.postMessage({ y0, ms: performance.now() - start, buffer }, [buffer]);
 };

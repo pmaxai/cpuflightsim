@@ -283,13 +283,13 @@ export function createRenderer(world: World, look: Look = FULL) {
       const ti = Math.floor(ci / PER), tj = Math.floor(cj / PER), detail = world.details?.get(`${ti},${tj}`);
       if (!detail) return;
       const chunk = (cj - tj * PER) * PER + ci - ti * PER, data = detail.buildings;
-      const most = slant < 900 ? 700 : slant < 1800 ? 260 : 90;
+      const most = slant < 900 ? 420 : slant < 1800 ? 130 : 40;
       const end = Math.min(detail.start[chunk + 1], detail.start[chunk] + most);
       for (let n = detail.start[chunk]; n < end; n++) {
         const at = n * BUILDING;
         const x = detail.x + data.getUint16(at, true) * STEP, z = detail.z + data.getUint16(at + 2, true) * STEP;
         const long = data.getUint8(at + 4), wide = data.getUint8(at + 5), d = Math.hypot(x - px, z - pz);
-        if (long * F < d * 3.5) continue; // too small to make out
+        if (long * F < d * 5 || d > 2400) continue; // too small to make out
         const y = world.heightAt(x, z), levels = data.getUint8(at + 7), pick = (x * 7 + z * 3) & 1023;
         const h = levels ? levels * 3 + 0.5 : long * wide < 60 ? 3 : long * wide < 300 ? 5.5 + (pick % 3) : 8 + (pick % 4);
         const top = y + h + wide * 0.3;
@@ -307,10 +307,14 @@ export function createRenderer(world: World, look: Look = FULL) {
         // only the walls turned to the viewer
         if ((px - x) * bx + (pz - z) * bz < 0) face(0.86, wall, [x0, low, z0, x1, low, z1, x1, h1, z1, x0, h1, z0]);
         else face(1.04, wall, [x3, low, z3, x2, low, z2, x2, h1, z2, x3, h1, z3]);
+        if (d > 1000) { // far off: the long wall and the roof are all that shows
+          face(1, roof, [x0, h1, z0, x1, h1, z1, x2, h1, z2, x3, h1, z3]);
+          continue;
+        }
         const fore = (px - x) * ax + (pz - z) * az > 0;
         if (fore) face(0.72, wall, [x1, low, z1, x2, low, z2, x2, h1, z2, x1, h1, z1]);
         else face(0.78, wall, [x0, low, z0, x3, low, z3, x3, h1, z3, x0, h1, z0]);
-        if (long > 45 || levels > 4 || d > 1500) { // flat
+        if (long > 45 || levels > 4 || d > 650) { // flat
           face(1, roof, [x0, h1, z0, x1, h1, z1, x2, h1, z2, x3, h1, z3]);
           continue;
         }

@@ -5,7 +5,7 @@ import { hash, type Face, type Vec3 } from './world';
 
 export interface Route { kind: number; p: number[]; oneway?: boolean } // kind 0 motorway, 1 railway, 2 country road, 3 to 5 rivers; p: x, y, z of each point
 
-export const SEEN = [15000, 8000, 6000, 7000, 11000, 15000, 3500];
+export const SEEN = [13000, 8000, 4500, 7000, 11000, 15000, 2000];
 const WIDTH = [22, 9, 8, 12, 22, 36, 6];
 const COLOUR = ['#8a8c8e', '#776658', '#7d7f82', '#41708c', '#3d6b8a', '#3a6786', '#85868a'];
 export const isRiver = (r: Route) => r.kind >= 3 && r.kind <= 5;
@@ -111,11 +111,15 @@ function vehicle(faces: Face[], at: Vec3, s: number, c: number, long: number, wi
   faces.push({ c: roof, bias: 0.007, p: [p(-w, high, -l), p(w, high, -l), p(w, high, l), p(-w, high, l)] });
 }
 
-/** Cars, lorries and trains near the viewer. */
+/** Most cars, lorries and railway carriages at once: every face of them is sent to every thread each frame. */
+export const MOST_VEHICLES = 48;
+
+/** Cars, lorries and trains near the viewer: the nearest of them. */
 export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: number, y: number, z: number, night = false): Face[] {
   const faces: Face[] = [];
   if (!routes) return faces;
   const { squares } = indexOf(routes);
+  const found: { away: number; faces: () => void }[] = [];
   const ci = Math.floor(x / SQUARE), cj = Math.floor(z / SQUARE);
   // at night their lamps are seen from much further off
   const around = night ? 2 : 1;
@@ -123,12 +127,13 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
     for (let j = cj - around; j <= cj + around; j++)
       for (const t of squares.get(`${i},${j}`) ?? []) {
         const rail = routes[t.route].kind === 1;
-        const reach = night ? 6000 : rail ? 4500 : 2200;
-        if (Math.hypot(t.a[0] - x, t.a[1] - y, t.a[2] - z) > reach) continue;
+        // a car further off than this is hardly a dot; on lesser roads none are shown
+        const reach = night ? 4000 : rail ? 3000 : 1200;
+        if (routes[t.route].kind === 6 || Math.hypot(t.a[0] - x, t.a[1] - y, t.a[2] - z) > reach) continue;
         // on the right of the road each way; a railway has one train now and then
         const oneway = routes[t.route].oneway;
         for (const way of rail ? [t.route % 2 ? 1 : -1] : oneway ? [1] : [1, -1]) {
-          const lane = routes[t.route].kind === 2 || routes[t.route].kind === 6;
+          const lane = routes[t.route].kind === 2;
           const speed = (rail ? 33 : lane ? 18 : 30) * way, gap = rail ? 9000 : lane ? 700 : 260, cars = rail ? 7 : 1, length = rail ? 26 : 0;
           const lo = t.from - speed * time, hi = t.to - speed * time;
           for (let n = Math.ceil(lo / gap); n * gap < hi + cars * length; n++)
@@ -139,17 +144,20 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
               const s = (t.b[0] - t.a[0]) / (t.to - t.from), c = (t.b[2] - t.a[2]) / (t.to - t.from);
               const off = rail || oneway ? 0 : way * (lane ? 2 : 5.5);
               const at: Vec3 = [t.a[0] + (t.b[0] - t.a[0]) * f + c * off, t.a[1] + (t.b[1] - t.a[1]) * f, t.a[2] + (t.b[2] - t.a[2]) * f - s * off];
-              const pick = hash(n, t.route * 7 + way + 3);
-              if (night) {
-                // head lamps to the front, red to the back; nothing else is seen of them
-                const lamp = (u: number, colour: string) => faces.push({ c: colour, glow: true, bias: 0.008, p: [[at[0] + s * u - c * 0.9, at[1] + 1, at[2] + c * u + s * 0.9], [at[0] + s * u + c * 0.9, at[1] + 1, at[2] + c * u - s * 0.9], [at[0] + s * u + c * 0.9, at[1] + 1.8, at[2] + c * u - s * 0.9], [at[0] + s * u - c * 0.9, at[1] + 1.8, at[2] + c * u + s * 0.9]] });
-                if (rail) lamp(way * 12, k === 0 ? '#fff4c0' : '#e8d890');
-                else { lamp(way * 2.6, '#fff4c0'); lamp(-way * 2.6, '#ff2a1a'); }
-              } else if (rail) vehicle(faces, at, s, c, 24, 3.2, 4, k === 0 ? '#b3202a' : '#d9dadc', '#7d8188');
-              else if (pick > (lane ? 0.93 : 0.78)) vehicle(faces, at, s, c, 16, 3, 4, PAINT[Math.floor(pick * 40) % PAINT.length], '#e4e4e0');
-              else vehicle(faces, at, s, c, 5, 2.2, 1.6, PAINT[Math.floor(pick * 60) % PAINT.length], '#9aa3ad');
+              found.push({ away: Math.hypot(at[0] - x, at[1] - y, at[2] - z), faces: () => {
+                const pick = hash(n, t.route * 7 + way + 3);
+                if (night) {
+                  // head lamps to the front, red to the back; nothing else is seen of them
+                  const lamp = (u: number, colour: string) => faces.push({ c: colour, glow: true, bias: 0.008, p: [[at[0] + s * u - c * 0.9, at[1] + 1, at[2] + c * u + s * 0.9], [at[0] + s * u + c * 0.9, at[1] + 1, at[2] + c * u - s * 0.9], [at[0] + s * u + c * 0.9, at[1] + 1.8, at[2] + c * u - s * 0.9], [at[0] + s * u - c * 0.9, at[1] + 1.8, at[2] + c * u + s * 0.9]] });
+                  if (rail) lamp(way * 12, k === 0 ? '#fff4c0' : '#e8d890');
+                  else { lamp(way * 2.6, '#fff4c0'); lamp(-way * 2.6, '#ff2a1a'); }
+                } else if (rail) vehicle(faces, at, s, c, 24, 3.2, 4, k === 0 ? '#b3202a' : '#d9dadc', '#7d8188');
+                else if (pick > (lane ? 0.93 : 0.78)) vehicle(faces, at, s, c, 16, 3, 4, PAINT[Math.floor(pick * 40) % PAINT.length], '#e4e4e0');
+                else vehicle(faces, at, s, c, 5, 2.2, 1.6, PAINT[Math.floor(pick * 60) % PAINT.length], '#9aa3ad');
+              } });
             }
         }
       }
+  for (const v of found.sort((p, q) => p.away - q.away).slice(0, night ? MOST_VEHICLES * 2 : MOST_VEHICLES)) v.faces();
   return faces;
 }
