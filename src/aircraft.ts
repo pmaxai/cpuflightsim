@@ -201,8 +201,24 @@ const HELICOPTER: Aircraft = {
   brakeGrip: 1, lapse: 1, rotor: true,
 };
 
+/** Supersonic airliner: Concorde. A slender delta with no flaps, so it comes in nose high and fast. */
+const CONCORDE: Aircraft = {
+  name: 'Concorde',
+  mass: 130000, wingArea: 358, aspectRatio: 1.83, oswald: 0.8,
+  cd0: 0.0095, cdIdle: 0.008, cl0: 0.02, clAlpha: 3,
+  flapDegrees: [0], flapCl: [0], flapCd: [0],
+  clMax: [1.4], clMin: -0.8,   // the vortex over a slender wing keeps it flying at steep angles
+  thrust: () => 568000,
+  rollRate: 0.6, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 5, pitchDamping: 4,
+  trim: 0, maxTouchdown: 120, long: true,
+  takeoffHint: 'At 340 km/h hold Down arrow to lift off. B lights the afterburners',
+  refSpeed: 85, groundPitch: 13, rotateRate: 4, startFlaps: 0, chase: 80, dial: 2600,
+  maxBank: 45, fbw: { maxG: 2.5, minG: 0 }, afterburner: 1.19, dragRise: { from: 0.9, over: 0.25, amount: 0.012, fade: 1.2 }, airbrake: 0.06,
+  brakeGrip: 0.5, liftDump: 0.6, lapse: 0.7, ram: 0.5,
+};
+
 // in the order of the models in src/plane.ts; new ones go at the end, as the choice is remembered by number
-export const FLEET = [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, INTERCEPTOR, TRANSPORT, HELICOPTER];
+export const FLEET = [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, INTERCEPTOR, TRANSPORT, HELICOPTER, CONCORDE];
 export const RHO = 1.225;
 export const G = 9.81;
 

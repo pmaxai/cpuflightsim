@@ -78,7 +78,7 @@ test('every airport can be taken off from', () => {
     const jets = !PLACES[0].airports[home].short;
     for (const plane of [...FLEET.keys()].filter(n => jets || !FLEET[n].long)) {
       const s = Object.assign(createState(world, 0, plane, home), { assist: true });
-      const rotate = [30, 34, 90, 72, 28, 62, 68, 85, 62][plane];
+      const rotate = [30, 34, 90, 72, 28, 62, 68, 85, 62, 0, 95][plane];
       for (let i = 0; i < 40 / STEP; i++) step(s, { ...neutral(), throttle: 1, pitch: !s.airborne && s.airspeed > rotate ? 1 : 0 }, world, STEP);
       assert.ok(!s.crashed && s.airborne, `plane ${plane} from ${a.code}: ${s.msg}`);
     }

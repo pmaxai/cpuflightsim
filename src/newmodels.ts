@@ -156,3 +156,54 @@ export function transport(out: Part[], m: Moves) {
     for (const dx of [-0.3, 0.3]) wheel(out, [dx, drop - 0.05, 9.5], 0.45, 0.25);
   }
 }
+
+/** Concorde: a needle of a fuselage, an ogival wing, four engines in two boxes and a nose that droops. */
+export function concorde(out: Part[], m: Moves) {
+  const white = '#f4f5f7', shade = '#d5d9df', belly = '#c3c8cf', blue = '#1f3f7a';
+  const start = out.length;
+  loft(out, [[31, 0.04, 0.04, -0.15], [28, 0.45, 0.45, -0.05], [24, 1.05, 1.1, 0.1], [19, 1.4, 1.55, 0.2], [-14, 1.4, 1.55, 0.2], [-22, 0.9, 1, 0.45], [-31, 0.08, 0.12, 0.85]], 14,
+    (s, a) => (s === 0 ? '#3a3f46' : Math.sin(a) < -0.5 ? belly : Math.sin(a) > 0.3 ? white : shade));
+  // the windscreen
+  for (const x of [-1, 1]) out.push({ c: '#1d2b36', bias: 0.006, p: [[x * 0.08, 1.33, 24.4], [x * 0.85, 0.95, 24], [x * 0.8, 1.35, 22.6], [x * 0.08, 1.72, 22.9]] });
+  // the nose is lowered for take-off and landing, so that the pilots can see the runway
+  const droop = Math.tan(0.21 * m.gear);
+  for (const part of out.slice(start)) part.p = part.p.map(([r, u, f]): P => [r, f > 22.5 ? u - (f - 22.5) * droop : u, f]);
+  windows(out, 1.42, 0.45, 18, -14, 1.3);
+  for (const x of [-1, 1]) out.push({ c: blue, bias: 0.005, p: [[x * 1.42, -0.1, 19], [x * 1.42, -0.1, -14], [x * 1.42, -0.4, -14], [x * 1.42, -0.4, 19]] });
+  // the wing: from a long narrow strake to the broad delta, piece by piece
+  const wing: [number, number, number][] = [[1.2, 15, 34], [2.6, 5, 24.2], [4.8, -2.5, 16.8], [8.2, -8.8, 10.6], [11.2, -13.2, 6.2], [12.8, -16.4, 2.6]]; // out, leading edge, chord
+  for (let i = 0; i + 1 < wing.length; i++) {
+    const [x0, f0, c0] = wing[i], [x1, f1, c1] = wing[i + 1], u = (x: number) => -0.75 - x * 0.03;
+    const at = { root: [x0, u(x0), f0] as P, tip: [x1, u(x1), f1] as P, rootChord: c0, tipChord: c1, thick: 0.55 - i * 0.09, top: white, under: belly };
+    if (i < 1) pair(out, at);
+    else pair(out, { ...at, hinge: { chord: 2.2 / c0, from: 0, to: 1, angle: -m.aileron * 0.6 - m.elevator * 0.5, color: shade } }, m.aileron * 0.6 - m.elevator * 0.5);
+  }
+  surface(out, { root: [0, 1.5, -13], tip: [0, 8.8, -25.5], rootChord: 13, tipChord: 3.6, thick: 0.4, top: white, under: white, vertical: true, hinge: { chord: 0.25, from: 0.05, to: 0.9, angle: m.rudder * 0.7, color: shade } });
+  surface(out, { root: [0, 3.4, -18.5], tip: [0, 8.2, -25.6], rootChord: 3, tipChord: 2.4, thick: 0.44, top: blue, under: blue, vertical: true }); // a flash of colour on the fin
+  engines(out, [[-4.7, 0], [4.7, 0]], () => {
+    loft(out, [[-4, 1.55, 0.3, -1.15], [-7, 1.75, 0.85, -1.65], [-17, 1.75, 0.85, -1.7], [-20, 1.5, 0.65, -1.55]], 8, s => (s === 0 ? shade : '#b4bac2'));
+    for (const x of [-0.8, 0.8]) {
+      intake(out, [-6.9, 0.62, 0.62, -1.65], '#17191c');
+      for (const part of out.slice(-1)) part.p = part.p.map(([r, u, f]): P => [r + x, u, f + 0.3]);
+      intake(out, [-20.02, 0.6, 0.55, -1.55], '#2a2d31');
+      for (const part of out.slice(-1)) part.p = part.p.map(([r, u, f]): P => [r + x, u, f]);
+      for (let i = 0; i < 3 && m.flame > 0; i++) {
+        const r = 0.55 - i * 0.15, from = -20 - i * 1.4, to = from - 2.4 - 0.7 * Math.abs(Math.sin(m.turn * 3 + i));
+        for (const a of [-1, 1]) out.push({ c: ['#8fc4ff', '#ffb02e', '#ff6a1a'][i], p: [[x - r, -1.55, from], [x, -1.55 + a * r, from], [x + r, -1.55, from], [x, -1.55, to]] });
+      }
+    }
+  });
+  light(out, [-12.9, -1.15, -18.5], '#ff2a2a', 0.25);
+  light(out, [12.9, -1.15, -18.5], '#2aff5a', 0.25);
+  if (m.gear > 0) {
+    const drop = -1.5 - 3.3 * m.gear;
+    for (const x of [-1, 1]) {
+      strut(out, [x * 3.3, -1, -8], [x * 3.6, drop, -8], 0.2);
+      for (const f of [-7.3, -8.7]) wheel(out, [x * 3.65, drop, f], 0.62, 0.5);
+    }
+    strut(out, [0, -1.1, 13], [0, drop, 13.4], 0.14);
+    for (const x of [-0.35, 0.35]) wheel(out, [x, drop - 0.05, 13.4], 0.45, 0.25);
+  }
+  // it stands high on its legs, or the tail would touch at take-off; main wheels just behind the middle
+  for (const part of out) part.p = part.p.map(([r, u, f]): P => [r, u + 3.2, f + 6]);
+}

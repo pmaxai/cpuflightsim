@@ -34,7 +34,7 @@ const HELP: [string, string][] = [
   ['Helicopter', 'W and S climb and sink. Up flies faster, Down slower, then backwards. Left and Right turn, A and D step sideways.'],
   ['Look around', 'C camera (J L I K turn the outside view, O resets it), Enter replay, M map, G view distance, X simple or realistic look.'],
   ['Help from the aircraft', 'Z autopilot in the air (not for the helicopter); press again to fly to the destination, once more to land there too. P next destination, H flight assist (propeller planes, helicopter), 0 landing hoops.'],
-  ['More', 'U or 1 to 6 change aircraft. 7 8 9 restart at Vöslau, Schwechat or Mariazell. B afterburner (jet fighter, interceptor), N wind, R restart, Y sound, Esc menu. A task fixes aircraft, airfield and wind.'],
+  ['More', 'U or 1 to 6 change aircraft. 7 8 9 restart at Vöslau, Schwechat or Mariazell. B afterburner (jet fighter, interceptor, Concorde), N wind, R restart, Y sound, Esc menu. A task fixes aircraft, airfield and wind.'],
 ];
 
 /** A stored or half-valid choice made safe to use. */

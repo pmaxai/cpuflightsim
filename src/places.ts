@@ -1,5 +1,6 @@
 import austria from '../places/austria.json';
 import south from '../places/south.json';
+import southtyrol from '../places/southtyrol.json';
 import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
 import west from '../places/west.json';
@@ -17,7 +18,7 @@ export interface Place {
 export const PLACES: Place[] = [
   {
     id: austria.id, name: austria.name, about: austria.about, credit: austria.credit, real: true,
-    airports: [...vienna.airports, ...styria.airports, ...west.airports, ...south.airports], // in the order of tools/bake.ts
+    airports: [...vienna.airports, ...styria.airports, ...west.airports, ...south.airports, ...southtyrol.airports], // in the order of tools/bake.ts
     create: base => createRealWorld(base!),
   },
   {

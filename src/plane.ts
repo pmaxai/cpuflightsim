@@ -1,12 +1,12 @@
 import { helicopter } from './helimodel';
 import type { State } from './flight';
 import { airliner, aerobatic, fighter, highWing } from './models';
-import { bizjet, delta, glider, transport, turboprop } from './newmodels';
+import { bizjet, concorde, delta, glider, transport, turboprop } from './newmodels';
 import type { P, Part } from './shapes';
 import type { Face, Vec3, World } from './world';
 import { SUN } from './look';
 
-const MODELS = [highWing, aerobatic, fighter, airliner, glider, turboprop, bizjet, delta, transport, helicopter]; // as FLEET
+const MODELS = [highWing, aerobatic, fighter, airliner, glider, turboprop, bizjet, delta, transport, helicopter, concorde]; // as FLEET
 
 const hex = (v: number) => Math.min(255, Math.max(0, Math.round(v))).toString(16).padStart(2, '0');
 

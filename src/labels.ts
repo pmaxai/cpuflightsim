@@ -4,6 +4,7 @@
  */
 import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
+import southtyrol from '../places/southtyrol.json';
 import west from '../places/west.json';
 import austria from '../places/austria.json';
 import type { World } from './world';
@@ -20,6 +21,8 @@ const PEAKS: [string, number, number, number][] = [
   ['Untersberg', 47.7222, 13.0083, 1973], ['Gerlitzen', 46.6964, 13.9139, 1909], ['Ötscher', 47.8617, 15.2033, 1893],
   ['Schafberg', 47.7767, 13.4339, 1782], ['Traunstein', 47.8722, 13.8367, 1691], ['Schöckl', 47.1989, 15.4664, 1445],
   ['Gaisberg', 47.8036, 13.1117, 1287], ['Pfänder', 47.5081, 9.7797, 1064],
+  ['Ortler', 46.509, 10.545, 3905], ['Drei Zinnen', 46.6187, 12.3022, 2999], ['Langkofel', 46.525, 11.7333, 3181],
+  ['Schlern', 46.5061, 11.5697, 2563], ['Marmolada', 46.4347, 11.8517, 3343],
 ];
 
 export interface Label { name: string; x: number; z: number; summit?: number; height?: number; range: number }
@@ -29,7 +32,7 @@ const at = (lat: number, lon: number) =>
 
 export const LABELS: Label[] = [
   ...PEAKS.map(([name, lat, lon, summit]) => ({ name, ...at(lat, lon), summit, range: 45000 })),
-  ...[vienna, styria, west].flatMap(r => r.landmarks as (string | number)[][])
+  ...[vienna, styria, west, southtyrol].flatMap(r => r.landmarks as (string | number)[][])
     .map(([name, lat, lon, , height]) => ({ name: String(name), ...at(+lat, +lon), height: +height, range: 8000 })),
 ];
 

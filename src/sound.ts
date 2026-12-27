@@ -6,8 +6,8 @@ import { stalled, type State } from './flight';
  * next to no work for the processor. Browsers only allow sound after a key or a click.
  */
 type Engine = 'piston' | 'turboprop' | 'jet' | 'rotor';
-const ENGINES: Engine[] = ['piston', 'piston', 'jet', 'jet', 'piston', 'turboprop', 'jet', 'jet', 'turboprop', 'rotor']; // as FLEET
-const SIZE = [1, 1.25, 1, 1, 0.8, 1, 1.4, 0.9, 0.75, 1]; // pitch of the engine's note
+const ENGINES: Engine[] = ['piston', 'piston', 'jet', 'jet', 'piston', 'turboprop', 'jet', 'jet', 'turboprop', 'rotor', 'jet']; // as FLEET
+const SIZE = [1, 1.25, 1, 1, 0.8, 1, 1.4, 0.9, 0.75, 1, 0.85]; // pitch of the engine's note
 
 export interface Sound {
   wake(): void;                                   // call from a key or click

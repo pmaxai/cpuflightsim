@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import austria from '../places/austria.json';
 import roadSpec from '../places/roads.json';
 import south from '../places/south.json';
+import southtyrol from '../places/southtyrol.json';
 import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
 import west from '../places/west.json';
@@ -23,7 +24,7 @@ import { packRoutes } from '../src/roads';
 import { routes } from './roads';
 import { streams } from './streams';
 
-const REGIONS = [vienna, styria, west, south] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
+const REGIONS = [vienna, styria, west, south, southtyrol] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
 const OUT = `data/${austria.id}`;
 
 /** Metres east and north of the map's origin (the same formula as in the Python tool). */
