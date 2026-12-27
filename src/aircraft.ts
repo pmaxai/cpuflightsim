@@ -20,6 +20,7 @@ export interface Aircraft {
   dial: number;              // top of the airspeed dial, km/h
   maxBank?: number;          // degrees
   long?: boolean;            // needs a long runway
+  rotor?: boolean;           // a helicopter: src/heli.ts, not the wing figures
   /** Fly-by-wire: the stick asks for g, and letting go holds the flight path. */
   fbw?: { maxG: number; minG: number };
   /** The same as an optional helper for the propeller planes (H). */
@@ -185,8 +186,23 @@ const TRANSPORT: Aircraft = {
   brakeGrip: 0.5, liftDump: 0.8, lapse: 0.8,
 };
 
+/** Light twin rescue helicopter in the class of the H135. The wing figures are not used. */
+const HELICOPTER: Aircraft = {
+  name: 'Rescue helicopter',
+  mass: 2800, wingArea: 16, aspectRatio: 6, oswald: 0.8,
+  cd0: 0.1, cdIdle: 0, cl0: 0.5, clAlpha: 5,
+  flapDegrees: [0], flapCl: [0], flapCd: [0],
+  clMax: [1.5], clMin: -1,
+  thrust: () => 0,
+  rollRate: 1, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 1, pitchDamping: 1,
+  trim: 0, maxTouchdown: 7,
+  takeoffHint: 'Hold W to lift off. Up arrow: faster, Down: slow to a hover, A and D: step sideways',
+  refSpeed: 25, groundPitch: 0, rotateRate: 0, startFlaps: 0, chase: 24, dial: 300,
+  brakeGrip: 1, lapse: 1, rotor: true,
+};
+
 // in the order of the models in src/plane.ts; new ones go at the end, as the choice is remembered by number
-export const FLEET = [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, INTERCEPTOR, TRANSPORT];
+export const FLEET = [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, INTERCEPTOR, TRANSPORT, HELICOPTER];
 export const RHO = 1.225;
 export const G = 9.81;
 

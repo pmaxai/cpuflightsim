@@ -7,6 +7,7 @@ import { airport, world } from './austria';
 test('every aircraft climbs, then flies on hands off without stalling or diving', () => {
   for (const [plane, craft] of FLEET.entries()) {
     const s = Object.assign(createState(world, 0, plane, airport('LOWW')), { assist: true });
+    if (craft.rotor) continue; // see heli.test.ts
     const run = (seconds: number, pull = false, throttle = 1) => {
       for (let i = 0; i < seconds / STEP; i++)
         step(s, { ...neutral(), throttle, pitch: pull && !s.airborne && s.airspeed > craft.refSpeed * (craft.refSpeed < 40 ? 0.9 : 1.1) ? 1 : 0 }, world, STEP);

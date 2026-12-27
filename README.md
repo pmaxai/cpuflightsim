@@ -121,3 +121,10 @@ they are cyan dots on the map.
 
 The scenery is drawn smaller, and the instruments kept sharp, if a machine cannot keep up. The menu's "Picture" row
 fixes the size instead.
+
+## Helicopter
+
+The last aircraft (U, or in the menu) is a rescue helicopter. It lands anywhere that is flat enough. With the assist on:
+W and S climb and sink, Up flies faster and Down slower (to a hover, then backwards), Left and Right turn, A and D step
+sideways, hands off it holds height and speed. With the assist off (H) you fly the rotor yourself. Three rescue tasks
+are in the menu.

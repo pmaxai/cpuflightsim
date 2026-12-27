@@ -8,7 +8,7 @@ import { place, runwayHeight } from './airports';
 import { createState, setAttitude, type State } from './flight';
 import { aimPoint, approachSpeed, rate, type Rating } from './landing';
 import type { Conditions } from './weather';
-import type { Ring, World } from './world';
+import type { Face, Ring, Vec3, World } from './world';
 
 const [lat0, lon0] = austria.origin;
 const spot = (lat: number, lon: number): [number, number] => [(lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (lat - lat0) * 111200];
@@ -21,10 +21,11 @@ export interface Mission extends Conditions {
   air?: [number, number, number, number];      // or: latitude, longitude, altitude, heading
   rings?: [number, number, number][];          // latitude, longitude, altitude; flown in this order
   land?: boolean;                              // done only once landed at `at`
+  pads?: [number, number][];                   // helicopter: latitude, longitude, to be landed on in this order
 }
 
 const day = { time: 0, weather: 0, season: 0, wind: 0 };
-const [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET] = [0, 1, 2, 3, 4, 5, 6];
+const [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, , , HELI] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export const MISSIONS: Mission[] = [
   { ...day, id: 'first', name: 'Landing: first steps', about: 'A fine day, the runway ahead. Put the trainer down at Voslau.', plane: TRAINER, at: 'LOAV', final: 2500, land: true },
@@ -44,6 +45,12 @@ export const MISSIONS: Mission[] = [
     air: [47.33, 12.79, 2100, 195], season: 1, rings: [[47.27, 12.765, 2300], [47.20, 12.735, 3000], [47.12, 12.715, 3800], [47.0742, 12.6947, 4050]] },
   { ...day, id: 'danube', name: 'Low along the Danube', about: 'The Wachau from Melk to Krems, fast and low.', plane: FIGHTER, at: 'LOAV',
     air: [48.205, 15.27, 600, 45], time: 1, season: 1, rings: [[48.235, 15.345, 420], [48.310, 15.405, 420], [48.366, 15.420, 420], [48.398, 15.465, 420], [48.392, 15.530, 420], [48.405, 15.600, 420]] },
+  { ...day, id: 'rescue-zell', name: 'Rescue: above Kaprun', about: 'A climber is waiting high on the mountain. Set down by the marker, then take him to hospital in Zell am See.', plane: HELI, at: 'LOWZ',
+    pads: [[47.20458, 12.69322], [47.31837, 12.79494]] },
+  { ...day, id: 'rescue-innsbruck', name: 'Rescue: Patscherkofel', about: 'Fetch a skier from the summit of the Patscherkofel and fly him to the clinic in Innsbruck.', plane: HELI, at: 'LOWI',
+    pads: [[47.20839, 11.46073], [47.26, 11.385]], season: 2 },
+  { ...day, id: 'rescue-rax', name: 'Rescue: night on the Rax', about: 'A hiker is lost on the plateau of the Rax. Bring her down to Wiener Neustadt. It is dark.', plane: HELI, at: 'LOAV',
+    air: [47.74, 15.83, 1800, 230], pads: [[47.71764, 15.774], [47.8135, 16.235]], time: 2 },
 ];
 
 export const RING_RADIUS = 45;
@@ -59,6 +66,13 @@ export function missionState(world: World, m: Mission, assist: boolean): State {
   const home = world.airports.findIndex(a => a.code === m.at), craft = FLEET[m.plane];
   const s = createState(world, m.wind, m.plane, home);
   let heading: number, speed: number, path = 0;
+  if (m.pads && !m.air) { // a helicopter waits at the airfield, turned towards the job
+    const [px, pz] = spot(...m.pads[0]);
+    setAttitude(s, Math.atan2(px - s.x, pz - s.z), 0, 0);
+    s.msg = m.about;
+    s.assist = true;
+    return s;
+  }
   if (m.final) {
     const a = world.airports[home], along = aimPoint(a) - m.final, angle = (a.glide * Math.PI) / 180;
     [s.x, s.z] = place(a, along, 0);
@@ -80,6 +94,10 @@ export function missionState(world: World, m: Mission, assist: boolean): State {
   setAttitude(s, heading, path + (craft.fbw ? 2 : 3) * Math.PI / 180, 0);
   s.vel = [Math.sin(heading) * Math.cos(path) * speed, Math.sin(path) * speed, Math.cos(heading) * Math.cos(path) * speed];
   s.airspeed = speed;
+  if (craft.rotor) {
+    s.heli = { forward: speed, side: 0, turn: 0 };
+    s.vel = [Math.sin(heading) * speed, 0, Math.cos(heading) * speed];
+  }
   s.airborne = true;
   s.flown = 100;
   s.gear = m.final ? 1 : 0;
@@ -88,7 +106,29 @@ export function missionState(world: World, m: Mission, assist: boolean): State {
   return s;
 }
 
-export interface Run { mission: Mission; time: number; done?: Done }
+export interface Run { mission: Mission; time: number; pad: number; done?: Done }
+
+const PAD = 14; // metres from the middle that still count
+export const missionPads = (m: Mission): [number, number][] => (m.pads ?? []).map(p => spot(...p));
+
+/** The landing places still to go: a ring of paint with an H, and a column of light or smoke to find it by. */
+export function padFaces(world: World, run: Run): Face[] {
+  return missionPads(run.mission).flatMap(([x, z], n): Face[] => {
+    if (n < run.pad) return [];
+    const at = (dx: number, dz: number, up = 0.15): Vec3 => [x + dx, world.heightAt(x + dx, z + dz) + up, z + dz];
+    const faces: Face[] = [], round = (r: number, k: number, up: number) => at(Math.cos((k / 16) * Math.PI * 2) * r, Math.sin((k / 16) * Math.PI * 2) * r, up);
+    for (let k = 0; k < 16; k++) {
+      faces.push({ c: '#63666a', bias: 0.004, p: [at(0, 0), round(PAD, k, 0.15), round(PAD, k + 1, 0.15)] });
+      faces.push({ c: '#f2c200', bias: 0.006, p: [round(PAD - 2, k, 0.2), round(PAD, k, 0.2), round(PAD, k + 1, 0.2), round(PAD - 2, k + 1, 0.2)] });
+    }
+    for (const [x0, x1, z0, z1] of [[-5, -3, -6, 6], [3, 5, -6, 6], [-3, 3, -1, 1]])
+      faces.push({ c: '#ffffff', bias: 0.008, p: [at(x0, z0, 0.25), at(x1, z0, 0.25), at(x1, z1, 0.25), at(x0, z1, 0.25)] });
+    if (n === run.pad) // the one to go to: seen from far away
+      for (const [dx, dz] of [[1.2, 0], [0, 1.2]])
+        faces.push({ c: '#ff5a1f', unlit: true, glow: true, p: [at(-dx - PAD, -dz, 0), at(dx - PAD, dz, 0), at(dx * 2.5 - PAD, dz * 2.5, 70), at(-dx * 2.5 - PAD, -dz * 2.5, 70)] });
+    return faces;
+  });
+}
 export interface Done { stars: number; text: string; rating?: Rating; best: string }
 
 const STORE = 'cpuflightsim.missions';
@@ -115,6 +155,23 @@ export function advance(run: Run, s: State, world: World, dt: number): void {
   if (run.done || s.crashed) return;
   const m = run.mission;
   run.time += dt;
+  if (m.pads) {
+    const pads = missionPads(m), [x, z] = pads[run.pad];
+    if (s.airborne || Math.hypot(s.x - x, s.z - z) > PAD) return;
+    if (++run.pad < pads.length) {
+      s.msg = 'On board. Now to the hospital';
+      return;
+    }
+    // stars for time: an unhurried but direct flight earns three
+    let length = 0, from = m.air ? spot(m.air[0], m.air[1]) : [world.airports.find(a => a.code === m.at)!.x, world.airports.find(a => a.code === m.at)!.z];
+    for (const p of pads) { length += Math.hypot(p[0] - from[0], p[1] - from[1]); from = p; }
+    const par = length / 50 + pads.length * 45;
+    const stars = run.time < par ? 3 : run.time < par * 1.4 ? 2 : 1;
+    const best = bestText(m);
+    keep(m.id, { stars, time: run.time });
+    run.done = { stars, text: `Patient delivered in ${clock(run.time)}`, best };
+    return;
+  }
   if (s.passed.some(p => !p)) return;
   if (!m.land) {
     // three stars for the pace of a brisk, clean run
@@ -146,12 +203,13 @@ export function drawMission(g: CanvasRenderingContext2D, W: number, H: number, r
   g.font = 'bold 18px monospace';
   if (!run.done) {
     g.fillStyle = '#ffe070';
-    const n = s.passed.indexOf(false), next = rings[n];
+    const pads = missionPads(run.mission), n = pads.length ? run.pad : s.passed.indexOf(false);
+    const next = pads.length ? { x: pads[n][0], z: pads[n][1], y: s.y } : rings[n];
     let line = `${run.mission.name}  ${clock(run.time)}`;
     if (next) {
       const turn = Math.atan2(next.x - s.x, next.z - s.z) - s.yaw, off = Math.round((Math.atan2(Math.sin(turn), Math.cos(turn)) * 180) / Math.PI);
       const up = Math.round((next.y - s.y) / 10) * 10;
-      line += `   ring ${n + 1}/${rings.length}: ${(Math.hypot(next.x - s.x, next.z - s.z) / 1000).toFixed(1)} km, ${Math.abs(off) < 5 ? 'ahead' : `${Math.abs(off)} deg ${off > 0 ? 'right' : 'left'}`}${Math.abs(up) > 30 ? `, ${Math.abs(up)} m ${up > 0 ? 'higher' : 'lower'}` : ''}`;
+      line += `   ${pads.length ? 'marker' : 'ring'} ${n + 1}/${pads.length || rings.length}: ${(Math.hypot(next.x - s.x, next.z - s.z) / 1000).toFixed(1)} km, ${Math.abs(off) < 5 ? 'ahead' : `${Math.abs(off)} deg ${off > 0 ? 'right' : 'left'}`}${Math.abs(up) > 30 ? `, ${Math.abs(up)} m ${up > 0 ? 'higher' : 'lower'}` : ''}`;
     }
     g.fillText(line, W / 2, 112);
     return;

@@ -17,7 +17,7 @@ import { createPool } from './renderer';
 import { planeFaces, shadowFaces, standOn } from './plane';
 import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
 import { drawFall, makeSky } from './weather';
-import { advance, drawMission, MISSIONS, missionRings, missionState, type Run } from './missions';
+import { advance, drawMission, MISSIONS, missionPads, missionRings, missionState, padFaces, type Run } from './missions';
 import { cloudCaps } from './air';
 import { trafficState } from './traffic';
 import { papiFaces, ringFaces } from './scenery';
@@ -115,7 +115,7 @@ const restart = (plane: number) => {
 };
 /** Sets up a task from its beginning: its rings, weather and aircraft. */
 function fly(mission: Run['mission']) {
-  run = { mission, time: 0 };
+  run = { mission, time: 0, pad: 0 };
   const rings = missionRings(mission);
   world.rings = rings;
   world.ordered = true;
@@ -331,6 +331,7 @@ async function frame(now: number) {
   const moving = ringFaces(world, shown);
   if (guide && !replay) moving.push(...guideFaces(shown, world.airports));
   moving.push(...papiFaces(world, shown));
+  if (run) moving.push(...padFaces(world, run));
   if (shown.plane === GLIDER) moving.push(...cloudCaps(world, shown.x, shown.z, sky.warmth));
   const others: State[] = [];
   for (const a of world.airports) {
@@ -361,17 +362,18 @@ async function frame(now: number) {
   drawFall(g, W, H, now / 1000, shown.airspeed, conditions.weather);
   if (inside) drawFlightPath(g, W, H, shown, eye);
   if (mode === 'cockpit') {
-    const next = run && world.rings[shown.passed.indexOf(false)], goal = world.airports[destination];
+    const pad = run && missionPads(run.mission)[run.pad];
+    const next = pad ? { x: pad[0], z: pad[1] } : run && world.rings[shown.passed.indexOf(false)], goal = world.airports[destination];
     const to = guidance(shown, goal);
     drawCockpit(g, W, H, shown, world.heightAt(shown.x, shown.z), next
-      ? { code: 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
+      ? { code: pad ? 'marker' : 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
       : { code: goal.code, distance: to.distance, bearing: to.bearing });
   }
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}${w < W ? `  picture ${w}` : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   // on an approach the needles follow the runway that lies ahead, whichever it is
   let ahead = null;
-  for (const a of world.airports) if (shown.airborne && (ahead = approach(shown, a))) break;
+  for (const a of world.airports) if (shown.airborne && !FLEET[shown.plane].rotor && (ahead = approach(shown, a))) break;
   drawNavigation(g, W, H, shown, ahead ?? world.airports[destination]);
   if (ahead) {
     g.fillStyle = '#9fffc0';

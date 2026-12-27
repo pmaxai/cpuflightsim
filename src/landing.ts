@@ -27,7 +27,7 @@ export function approach(s: State, a: Airport): Airport | null {
 
 /** Square hoops along the glide path: fly through them and the runway is where you arrive. */
 export function guideFaces(s: State, airports: Airport[]): Face[] {
-  if (!s.airborne) return [];
+  if (!s.airborne || FLEET[s.plane].rotor) return [];
   for (const airport of airports) {
     const a = approach(s, airport);
     if (!a) continue;
@@ -56,6 +56,7 @@ export interface Rating {
 
 /** Marks out of 100 for a touchdown, or null if it was not on an airfield's runway. */
 export function rate(t: Touch, plane: number, airports: Airport[]): Rating | null {
+  if (FLEET[plane].rotor) return null; // runway marks mean nothing to a helicopter
   for (const airport of airports) {
     for (const strip of [airport, ...(airport.also ?? [])]) {
       const p = local(strip, t.x, t.z);

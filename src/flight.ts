@@ -1,4 +1,5 @@
 import { lift } from './air';
+import { stepHeli, type HeliMemory } from './heli';
 import { place, runwayHeight } from './airports';
 import type { Autopilot } from './autopilot';
 import { airDensity, dragCoefficient, engineThrust, FLEET, G, liftCoefficient, RHO, speedOfSound, stallAlpha, stallSpeed, waveDrag } from './aircraft';
@@ -45,6 +46,7 @@ export interface State {
   airborne: boolean; crashed: boolean; touch?: Touch; flown?: number;
   warmth?: number;                   // how good the day is for rising air; unset: the air stands still
   lift?: number;                     // how fast the air around the aircraft rises, m/s
+  heli?: HeliMemory;
   msg: string;
   passed: boolean[];
   home: number;                       // airport the flight started from
@@ -99,6 +101,11 @@ function crash(s: State, why: string) {
 export function step(s: State, c: Controls, world: World, dt: number): void {
   if (s.crashed) return;
   const craft = FLEET[s.plane];
+  if (craft.rotor) {
+    stepHeli(s, c, world, dt);
+    collide(s, world);
+    return;
+  }
   s.thr = clamp(s.thr + c.throttle * dt * 0.5, 0, 1);
   s.trim = clamp(s.trim + c.trim * 2 * DEG * dt, -3 * DEG, 14 * DEG);
   s.elevator = toward(s.elevator, c.pitch, (c.pitch ? 1.5 : 3) * dt);

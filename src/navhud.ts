@@ -1,3 +1,4 @@
+import { FLEET } from './aircraft';
 import type { Airport } from './airports';
 import type { State } from './flight';
 import { guidance } from './nav';
@@ -16,7 +17,7 @@ export function drawNavigation(g: CanvasRenderingContext2D, W: number, H: number
     const heading = Math.round(((ap.heading * 180) / Math.PI + 360) % 360) % 360;
     g.fillText(`AUTOPILOT ${ap.mode === 'nav' ? 'NAV' : 'HOLD'}  ALT ${Math.round(ap.altitude - 2)} m  HDG ${heading}  SPEED ${Math.round(ap.speed * 3.6)} km/h`, 14, 90);
   }
-  if (!n.ils) return;
+  if (!n.ils || FLEET[s.plane].rotor) return; // the needles are for runway approaches
   const dots = (v: number, full: number) => Math.max(-1, Math.min(1, v / full));
   const span = 90, y = H * 0.5 + 130, x = W * 0.5 + 190;
   g.strokeStyle = '#fff';

@@ -5,9 +5,9 @@ import { stalled, type State } from './flight';
  * Everything heard is made on the spot by the browser's audio engine: no files to download and
  * next to no work for the processor. Browsers only allow sound after a key or a click.
  */
-type Engine = 'piston' | 'turboprop' | 'jet';
-const ENGINES: Engine[] = ['piston', 'piston', 'jet', 'jet', 'piston', 'turboprop', 'jet', 'jet', 'turboprop']; // as FLEET
-const SIZE = [1, 1.25, 1, 1, 0.8, 1, 1.4, 0.9, 0.75]; // pitch of the engine's note
+type Engine = 'piston' | 'turboprop' | 'jet' | 'rotor';
+const ENGINES: Engine[] = ['piston', 'piston', 'jet', 'jet', 'piston', 'turboprop', 'jet', 'jet', 'turboprop', 'rotor']; // as FLEET
+const SIZE = [1, 1.25, 1, 1, 0.8, 1, 1.4, 0.9, 0.75, 1]; // pitch of the engine's note
 
 export interface Sound {
   wake(): void;                                   // call from a key or click
@@ -45,7 +45,14 @@ export function createSound(volume: () => number): Sound {
       osc.start();
       return { osc, filter, gain };
     };
-    return { master, noise, wind: loop('bandpass', 500), rumble: loop('lowpass', 160), roar: loop('lowpass', 900), low: tone('sawtooth'), high: tone('square'), whine: tone('sine'), horn: tone('square') };
+    // the thump of rotor blades: noise made louder and softer fourteen times a second
+    const chop = loop('lowpass', 420), beat = c.createOscillator(), depth = c.createGain();
+    beat.type = 'sawtooth';
+    beat.frequency.value = 14;
+    depth.gain.value = 0;
+    beat.connect(depth).connect(chop.gain.gain);
+    beat.start();
+    return { chop, depth, master, noise, wind: loop('bandpass', 500), rumble: loop('lowpass', 160), roar: loop('lowpass', 900), low: tone('sawtooth'), high: tone('square'), whine: tone('sine'), horn: tone('square') };
   }
 
   /** A short burst of noise or a tone, fading away. */
@@ -110,17 +117,25 @@ export function createSound(volume: () => number): Sound {
         high = 0.03 + thr * 0.05;
         whine = 0.008 + thr * 0.012;
         roar = 0.15 + thr * 0.35;
+      } else if (kind === 'rotor') {
+        to(nodes.whine.osc.frequency, 1150 + thr * 250);
+        whine = 0.012;
+        roar = 0.15;
+        to(nodes.roar.filter.frequency, 500);
       } else {
         to(nodes.whine.osc.frequency, (420 + thr * 1500) * note);
         roar = 0.2 + thr * 0.9 + (s.afterburner && thr > 0.9 ? 0.8 : 0);
         whine = 0.012 + thr * 0.02;
         to(nodes.roar.filter.frequency, 300 + thr * 1100 + (s.afterburner ? 700 : 0));
       }
-      if (kind !== 'jet') to(nodes.roar.filter.frequency, 250 + thr * 500);
+      if (kind !== 'jet' && kind !== 'rotor') to(nodes.roar.filter.frequency, 250 + thr * 500);
       to(nodes.low.gain.gain, low * cabin * alive);
       to(nodes.high.gain.gain, high * cabin * alive);
       to(nodes.whine.gain.gain, whine * cabin * alive);
       to(nodes.roar.gain.gain, roar * cabin * alive);
+      const beat = kind === 'rotor' && alive ? (s.airborne ? 0.6 + thr * 0.8 : 0.4) * cabin : 0;
+      to(nodes.chop.gain.gain, beat);
+      to(nodes.depth.gain, beat * 0.9);
       // the air rushing past, louder with speed and with everything that hangs out
       const drag = 1 + s.flaps * 0.25 + (s.gear > 0.5 && craft.long ? 0.3 : 0) + (s.braking ? 0.5 : 0);
       to(nodes.wind.gain.gain, alive * Math.min(1.2, (s.airspeed / 130) ** 2 * drag) * (inside ? 0.8 : 1));

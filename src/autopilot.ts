@@ -1,4 +1,5 @@
 import type { Airport } from './airports';
+import { FLEET } from './aircraft';
 import { neutral, type Controls, type State } from './flight';
 import { steerTo } from './nav';
 import type { World } from './world';
@@ -14,7 +15,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Off, then hold, then navigate to the destination, then off. Only in the air. */
 export function cycleAutopilot(s: State): void {
-  if (!s.autopilot) {
+  if (FLEET[s.plane].rotor) s.msg = 'No autopilot: with the assist on (H) the helicopter holds height and speed';
+  else if (!s.autopilot) {
     if (s.airborne && !s.crashed) s.autopilot = { mode: 'hold', altitude: s.y, heading: s.yaw, speed: s.airspeed, climbAngle: 0 };
   } else if (s.autopilot.mode === 'hold') s.autopilot.mode = 'nav';
   else s.autopilot = null;

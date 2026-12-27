@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { local } from '../src/airports';
 import { neutral, step, STEP, createState } from '../src/flight';
 import { checked, rows } from '../src/menu';
-import { advance, MISSIONS, missionRings, missionState, RING_RADIUS, type Run } from '../src/missions';
+import { advance, MISSIONS, missionPads, missionRings, missionState, RING_RADIUS, type Run } from '../src/missions';
 import { airport, world } from './austria';
 
 const free = world.rings;
@@ -19,7 +19,7 @@ test('every task starts clear of the ground and stays clear for the first second
   for (const m of MISSIONS) {
     set(m.id);
     const s = missionState(world, m, true);
-    assert.ok(s.y - world.heightAt(s.x, s.z) > 60, `${m.id} starts ${s.y - world.heightAt(s.x, s.z)} m up`);
+    assert.ok(!s.airborne || s.y - world.heightAt(s.x, s.z) > 60, `${m.id} starts ${s.y - world.heightAt(s.x, s.z)} m up`);
     for (let i = 0; i < 6 / STEP; i++) step(s, neutral(), world, STEP);
     assert.ok(!s.crashed, `${m.id}: ${s.msg}`);
     done();
@@ -33,7 +33,7 @@ test('rings hang clear of the ground', () => {
 });
 
 test('rings count in their order only, and the course ends at the last one', () => {
-  const m = set('vienna'), s = missionState(world, m, true), run: Run = { mission: m, time: 0 };
+  const m = set('vienna'), s = missionState(world, m, true), run: Run = { mission: m, time: 0, pad: 0 };
   const through = (n: number) => {
     const r = world.rings[n];
     Object.assign(s, { x: r.x, y: r.y, z: r.z });
@@ -48,7 +48,7 @@ test('rings count in their order only, and the course ends at the last one', () 
 });
 
 test('a landing task is done once the aircraft has slowed down on its runway', () => {
-  const m = set('first'), s = missionState(world, m, true), run: Run = { mission: m, time: 0 };
+  const m = set('first'), s = missionState(world, m, true), run: Run = { mission: m, time: 0, pad: 0 };
   const a = world.airports[airport(m.at)];
   s.touch = { x: a.x + Math.sin(a.heading) * 320, z: a.z + Math.cos(a.heading) * 320, yaw: a.heading, sink: 0.5, speed: 30, crashed: false };
   advance(run, s, world, STEP);
@@ -73,4 +73,23 @@ test('choosing a task leaves only the choices that still matter', () => {
   assert.ok(!rows({ choice: c, row: 'start', flying: false }).includes('plane'));
   assert.ok(rows({ choice: checked(null), row: 'start', flying: false }).includes('plane'));
   assert.equal(checked({ mission: 99 }).mission, 0);
+});
+
+test('rescue markers lie where one can set down, and reaching them in turn finishes the task', () => {
+  for (const m of MISSIONS.filter(m => m.pads)) {
+    set(m.id);
+    for (const [x, z] of missionPads(m)) {
+      const slope = Math.hypot(world.heightAt(x + 4, z) - world.heightAt(x - 4, z), world.heightAt(x, z + 4) - world.heightAt(x, z - 4)) / 8;
+      assert.ok(slope < 0.2 && !world.isWater(x, z), `${m.id}: slope ${slope}`);
+    }
+    const s = missionState(world, m, true), run: Run = { mission: m, time: 0, pad: 0 };
+    for (const [x, z] of [...missionPads(m)].reverse().concat(missionPads(m).slice(1))) {
+      // arriving from above and settling, the way it is flown
+      Object.assign(s, { x, z, y: world.heightAt(x, z) + 6, airborne: true, flown: 100, vel: [0, 0, 0], heli: { forward: 0, side: 0, turn: 0 } });
+      for (let i = 0; i < 12 / STEP; i++) { step(s, { ...neutral(), throttle: -1 }, world, STEP); advance(run, s, world, STEP); }
+      assert.ok(!s.crashed, `${m.id}: ${s.msg}`);
+    }
+    assert.ok((run as Run).done, `${m.id}: ${run.pad}`);
+    done();
+  }
 });
