@@ -1,4 +1,4 @@
-import { around, door, light, loft, pair, propeller, registration, skinOf, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
+import { around, door, flame, light, loft, pair, propeller, registration, skinOf, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
 
 /** Builds something once on each side, `x` metres out. */
 function engines(out: Part[], places: [number, number][], build: () => void) {
@@ -115,12 +115,7 @@ export function delta(out: Part[], m: Moves) {
     out.push({ c: '#ffffff', bias: 0.006, p: [[x * 3.0, -0.03, -3.3], [x * 3.25, -0.03, -3.45], [x * 3.0, -0.03, -3.6], [x * 2.75, -0.03, -3.45]] });
     light(out, [x * 5.5, -0.15, -4.4], x < 0 ? '#ff2a2a' : '#2aff5a');
   }
-  for (const x of [-0.52, 0.52])
-    for (let i = 0; i < 3 && m.flame > 0; i++) {
-      const r = 0.32 - i * 0.09, from = -7 - i * 0.8, to = from - 1.2 - 0.4 * Math.abs(Math.sin(m.turn * 3 + i));
-      const c = ['#8fc4ff', '#ffb02e', '#ff6a1a'][i];
-      for (const a of [-1, 1]) out.push({ c, p: [[x - r, 0, from], [x, a * r, from], [x + r, 0, from], [x, 0, to]] });
-    }
+  if (m.flame > 0) for (const x of [-0.52, 0.52]) flame(out, [x, 0, -7.05], 0.37, 5.5);
   if (m.brake) out.push({ c: '#c0392b', p: [[-0.5, 0.75, 0], [0.5, 0.75, 0], [0.5, 1.9, -1.5], [-0.5, 1.9, -1.5]] });
   if (m.gear > 0) {
     const drop = -0.6 - 1.15 * m.gear;
@@ -198,10 +193,7 @@ export function concorde(out: Part[], m: Moves) {
       for (const part of out.slice(-1)) part.p = part.p.map(([r, u, f]): P => [r + x, u, f + 0.3]);
       intake(out, [-20.02, 0.6, 0.55, -1.55], '#2a2d31');
       for (const part of out.slice(-1)) part.p = part.p.map(([r, u, f]): P => [r + x, u, f]);
-      for (let i = 0; i < 3 && m.flame > 0; i++) {
-        const r = 0.55 - i * 0.15, from = -20 - i * 1.4, to = from - 2.4 - 0.7 * Math.abs(Math.sin(m.turn * 3 + i));
-        for (const a of [-1, 1]) out.push({ c: ['#8fc4ff', '#ffb02e', '#ff6a1a'][i], p: [[x - r, -1.55, from], [x, -1.55 + a * r, from], [x + r, -1.55, from], [x, -1.55, to]] });
-      }
+      if (m.flame > 0) flame(out, [x, -1.55, -20.06], 0.6, 10);
     }
   });
   light(out, [-12.9, -1.15, -18.5], '#ff2a2a', 0.25);

@@ -7,7 +7,7 @@ import type { Face, Vec3 } from './world';
 export interface Packed { numbers: Float64Array; colours: string[] }
 
 // per face: corners, colour, flags, bias, near, mist; then x, y, z of each corner and, if smooth, their colours
-const HEAD = 6, SHADOW = 1, UNLIT = 2, GLOW = 4, FLOOD = 8, AIR = 16, SMOOTH = 32;
+const HEAD = 6, SHADOW = 1, UNLIT = 2, GLOW = 4, FLOOD = 8, AIR = 16, SMOOTH = 32, FLARE = 64;
 
 export function pack(faces: Face[]): Packed {
   let size = 0;
@@ -19,7 +19,7 @@ export function pack(faces: Face[]): Packed {
     if (colour === undefined) known.set(f.c, colour = colours.push(f.c) - 1);
     numbers[at++] = f.p.length;
     numbers[at++] = colour;
-    numbers[at++] = (f.shadow ? SHADOW : 0) | (f.unlit ? UNLIT : 0) | (f.glow ? GLOW : 0) | (f.flood ? FLOOD : 0) | (f.air ? AIR : 0) | (f.v ? SMOOTH : 0);
+    numbers[at++] = (f.shadow ? SHADOW : 0) | (f.unlit ? UNLIT : 0) | (f.glow ? GLOW : 0) | (f.flood ? FLOOD : 0) | (f.air ? AIR : 0) | (f.v ? SMOOTH : 0) | (f.flare ? FLARE : 0);
     numbers[at++] = f.bias ?? NaN;
     numbers[at++] = f.near ?? NaN;
     numbers[at++] = f.mist ?? NaN;
@@ -42,6 +42,7 @@ export function unpack({ numbers, colours }: Packed): Face[] {
     if (near === near) face.near = near;
     if (mist === mist) face.mist = mist;
     if (flags & AIR) face.air = true;
+    if (flags & FLARE) face.flare = true;
     for (let k = 0; k < n; k++, at += 3) face.p[k] = [numbers[at], numbers[at + 1], numbers[at + 2]];
     if (flags & SMOOTH) face.v = Array.from(numbers.subarray(at, at += n));
     faces.push(face);

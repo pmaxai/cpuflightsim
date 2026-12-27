@@ -3,7 +3,7 @@
 /** Model coordinates: metres right, up and forward of the centre. */
 export type P = [number, number, number];
 /** n: which way the surface faces at each corner, for smooth shading. mist: see-through, 0..1. */
-export interface Part { c: string; p: P[]; bias?: number; n?: P[]; mist?: number }
+export interface Part { c: string; p: P[]; bias?: number; n?: P[]; mist?: number; flame?: { radius: number; length: number } }
 
 export const mix = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -202,6 +202,8 @@ export function door(out: Part[], skin: (u: number, f: number) => number, low: n
     line(low, low + t, front, front - wide);
   }
 }
+/** An afterburner flame from the nozzle at `at`, pointing aft. */
+export const flame = (out: Part[], at: P, radius: number, length: number) => out.push({ c: '#ff8c32', p: [at], flame: { radius, length } });
 export const light = (out: Part[], [x, y, z]: P, c: string, size = 0.14) =>
   out.push({ c, bias: 0.004, p: [[x, y + size, z], [x, y, z + size], [x, y - size, z], [x, y, z - size]] });
 

@@ -16,7 +16,7 @@ const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208
 const CALM_WALLS = [[170, 164, 152], [156, 140, 120], [146, 150, 154], [176, 172, 166]], CALM_ROOFS = [[134, 88, 72], [120, 90, 76], [100, 100, 104]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
-interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number; glow: boolean; flood: boolean; v?: number[]; air?: boolean; mist?: number }
+interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number; glow: boolean; flood: boolean; v?: number[]; air?: boolean; mist?: number; flare?: boolean }
 /** Colours of lamps: they shine by themselves. */
 const LAMPS = new Set(['#fff4c0', '#e8d890', '#ff2a2a', '#2aff5a', '#ff2a1a']);
 /** A square of 16 x 16 cells, sampled every `res` cells: 1 from a tile, COARSE from the overview. */
@@ -32,7 +32,7 @@ function lit(face: Face, sun = SUN): Flat {
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
   const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
-  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c), flood: !!face.flood, v: face.v, air: face.air, mist: face.mist };
+  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c), flood: !!face.flood, v: face.v, air: face.air, mist: face.mist, flare: face.flare };
 }
 
 // the alpha byte that says a pixel is part of an aircraft, until its edges have been smoothed
@@ -236,7 +236,7 @@ export function createRenderer(world: World, look: Look = FULL) {
     };
 
     // corners of a smoothly shaded face on the screen: place, depth and colour
-    const ax = new Float64Array(20), ay = new Float64Array(20), aw = new Float64Array(20), ar = new Float64Array(20), ag = new Float64Array(20), ab = new Float64Array(20);
+    const ax = new Float64Array(20), ay = new Float64Array(20), aw = new Float64Array(20), ar = new Float64Array(20), ag = new Float64Array(20), ab = new Float64Array(20), aa = new Float64Array(20);
 
     const blend = (i: number, j: number, k: number) => {
       const x0 = ax[i], yy0 = ay[i], x1 = ax[j], yy1 = ay[j], x2 = ax[k], yy2 = ay[k];
@@ -332,6 +332,63 @@ export function createRenderer(world: World, look: Look = FULL) {
           if (wlo + ((whi - wlo) * (x + 0.5 - lo)) / (hi - lo || 1) <= depth[index]) continue;
           const c = pixels[index], keep = 256 - k;
           pixels[index] = (c & 0xff000000) | (((((c >>> 16) & 255) * keep + b) >> 8) << 16) | (((((c >>> 8) & 255) * keep + g) >> 8) << 8) | (((c & 255) * keep + r) >> 8);
+        }
+      }
+    };
+
+    /**
+     * Light from a flame: each corner has its own colour and cover, blended between them and laid
+     * over what is there. It shines by itself, so night does not dim it, and it hides nothing.
+     */
+    const flare = (f: Flat) => {
+      count = 0;
+      for (const p of f.p) vertex(p[0], p[1], p[2]);
+      let haze = Math.min(1, Math.hypot(cx[0], cyy[0], cz[0]) / view.distance);
+      haze *= haze;
+      const lit = 1 - haze * haze;
+      let n = 0;
+      for (let e = 0; e < count; e++) {
+        if (cz[e] <= NEAR) return;
+        const w = 1 / cz[e], v = f.v![e];
+        ax[n] = W / 2 + cx[e] * F * w; ay[n] = H / 2 - cyy[e] * F * w; aw[n] = w;
+        ar[n] = ((v >>> 16) & 255) * lit; ag[n] = ((v >>> 8) & 255) * lit; ab[n] = (v & 255) * lit; aa[n] = (v >>> 24) * lit;
+        n++;
+      }
+      for (let k = 1; k + 1 < n; k++) shineThrough(0, k, k + 1);
+    };
+    const shineThrough = (i: number, j: number, k: number) => {
+      const x0 = ax[i], yy0 = ay[i], x1 = ax[j], yy1 = ay[j], x2 = ax[k], yy2 = ay[k];
+      const area = (x1 - x0) * (yy2 - yy0) - (yy1 - yy0) * (x2 - x0);
+      if (Math.abs(area) < 0.01) return;
+      const top = Math.max(y0, Math.ceil(Math.min(yy0, yy1, yy2) - 0.5)), bottom = Math.min(y1 - 1, Math.floor(Math.max(yy0, yy1, yy2) - 0.5));
+      const across = (v: Float64Array) => ((v[j] - v[i]) * (yy2 - yy0) - (v[k] - v[i]) * (yy1 - yy0)) / area;
+      const down = (v: Float64Array) => ((v[k] - v[i]) * (x1 - x0) - (v[j] - v[i]) * (x2 - x0)) / area;
+      const wx = across(aw), wy = down(aw), rx = across(ar), ry = down(ar), gx = across(ag), gy = down(ag), bx = across(ab), by = down(ab), ox = across(aa), oy = down(aa);
+      for (let y = top; y <= bottom; y++) {
+        const row = y + 0.5;
+        // the two places where the row crosses the outline; each edge counts its upper end only, so that
+        // neighbours never light the same pixel twice
+        let lo = Infinity, hi = -Infinity;
+        for (let e = 0; e < 3; e++) {
+          const p = e === 0 ? i : e === 1 ? j : k, q = e === 0 ? j : e === 1 ? k : i;
+          if ((ay[p] <= row) === (ay[q] <= row)) continue;
+          const [high, low] = ay[p] < ay[q] ? [p, q] : [q, p];
+          const x = ax[high] + ((ax[low] - ax[high]) * (row - ay[high])) / (ay[low] - ay[high]);
+          if (x < lo) lo = x;
+          if (x > hi) hi = x;
+        }
+        const from = Math.max(0, Math.ceil(lo - 0.5)), to = Math.min(W - 1, Math.ceil(hi - 0.5) - 1);
+        if (to < from) continue;
+        const dx = from + 0.5 - x0, dy = row - yy0;
+        let w = aw[i] + wx * dx + wy * dy, r = ar[i] + rx * dx + ry * dy, g = ag[i] + gx * dx + gy * dy, b = ab[i] + bx * dx + by * dy, a = aa[i] + ox * dx + oy * dy;
+        for (let x = from, index = (y - y0) * W + from; x <= to; x++, index++, w += wx, r += rx, g += gx, b += bx, a += ox) {
+          if (w * 1.002 <= depth[index]) continue;
+          const c = pixels[index], keep = 1 - a / 255;
+          let red = (c & 255) * keep + r, green = ((c >>> 8) & 255) * keep + g, blue = ((c >>> 16) & 255) * keep + b;
+          red = red > 255 ? 255 : red < 0 ? 0 : red;
+          green = green > 255 ? 255 : green < 0 ? 0 : green;
+          blue = blue > 255 ? 255 : blue < 0 ? 0 : blue;
+          pixels[index] = (c & 0xff000000) | (blue << 16) | (green << 8) | red;
         }
       }
     };
@@ -606,7 +663,7 @@ export function createRenderer(world: World, look: Look = FULL) {
         }
     }
     photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear, sky: air }, W, H, y0, y1, pixels, depth);
-    for (const f of misty) mist(f);
+    for (const f of misty) f.flare ? flare(f) : mist(f);
     soften();
   }
 }

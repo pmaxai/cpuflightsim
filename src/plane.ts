@@ -1,3 +1,4 @@
+import { flameFaces } from './flame';
 import { helicopter } from './helimodel';
 import type { State } from './flight';
 import { airliner, aerobatic, fighter, highWing } from './models';
@@ -113,7 +114,10 @@ export function planeFaces(s: State, time = 0, eye?: Vec3): Face[] {
     const l = Math.hypot(x, y, z) || 1;
     return [x / l, y / l, z / l];
   };
-  return parts.map(part => {
+  const back: Vec3 = [-s.fwd[0], -s.fwd[1], -s.fwd[2]];
+  return parts.flatMap((part, n): Face | Face[] => {
+    if (part.flame) // without a viewer, as for a shadow, there is nothing to turn towards
+      return eye ? flameFaces({ at: world(part.p[0]), back, right: s.right, up: s.up, ...part.flame }, eye, time + n) : [];
     const face: Face = { c: part.c, bias: part.bias, p: part.p.map(world) };
     if (part.mist) return { ...face, unlit: true, mist: part.mist, air: true };
     // lamps shine by themselves

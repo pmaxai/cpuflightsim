@@ -1,4 +1,4 @@
-import { around, door, light, loft, pair, propeller, registration, skinOf, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
+import { around, door, flame, light, loft, pair, propeller, registration, skinOf, strut, surface, wheel, type Moves, type P, type Part, type Section } from './shapes';
 
 export function highWing(out: Part[], m: Moves) {
   const white = '#f4f6f8', trim = '#c0392b';
@@ -64,12 +64,7 @@ export function fighter(out: Part[], m: Moves) {
     for (const part of out.slice(-12)) part.p = part.p.map(([r, u, f]): P => [r + x, u, f]);
     light(out, [x * 1.02, 0.03, -2.3], x < 0 ? '#ff2a2a' : '#2aff5a');
   }
-  for (const a of [-1, 1])
-    for (let i = 0; i < 3 && m.flame > 0; i++) {
-      const r = 0.38 - i * 0.1, from = -6.4 - i * 0.9, to = from - 1.3 - 0.4 * Math.abs(Math.sin(m.turn * 3 + i));
-      const c = ['#8fc4ff', '#ffb02e', '#ff6a1a'][i];
-      out.push({ c, p: [[-r, 0, from], [0, a * r, from], [r, 0, from], [0, 0, to]] });
-    }
+  if (m.flame > 0) flame(out, [0, 0, -6.45], 0.44, 6.5);
   if (m.brake) // airbrake petals beside the nozzle
     for (const x of [-1, 1])
       for (const y of [-1, 1])

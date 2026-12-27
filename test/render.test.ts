@@ -78,3 +78,21 @@ test('an aircraft has smooth, shaded skin and leaves no pixel see-through', () =
   createRenderer(world)(view, craft, W, H, 0, H, pixels, depth);
   assert.equal(pixels.filter(p => p >>> 24 !== 0xff).length, 0);
 });
+
+test('an afterburner gives light from the nozzles, and casts no shadow', () => {
+  const s = createState(world, 0, 2, 0);
+  Object.assign(s, { y: 500, airborne: true, thr: 1, afterburner: false });
+  const pos: [number, number, number] = [s.x + 9, s.y + 3, s.z - 14];
+  const view = { pos, yaw: -0.57, pitch: -0.17, roll: 0, distance: 8000 };
+  const brightness = () => {
+    const faces = planeFaces(s, 0.4, pos), pixels = new Uint32Array(W * H);
+    render(view, faces, W, H, 0, H, pixels, new Float32Array(W * H));
+    assert.equal(pixels.filter(p => p >>> 24 !== 0xff).length, 0);
+    return pixels.reduce((sum, p) => sum + (p & 255), 0);
+  };
+  const dry = brightness();
+  s.afterburner = true;
+  assert.ok(planeFaces(s, 0.4, pos).some(f => f.flare));
+  assert.ok(!planeFaces(s, 0.4).some(f => f.flare), 'no flame without a viewer');
+  assert.ok(brightness() > dry);
+});
