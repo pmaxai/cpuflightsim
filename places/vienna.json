@@ -1,7 +1,7 @@
 {
   "name": "Vienna and the eastern Alps",
   "airports": [
-    { "code": "LOAV", "name": "Voslau", "note": "955 m, flat", "short": true, "width": 30,
+    { "code": "LOAV", "name": "Vöslau", "note": "955 m, flat", "short": true, "width": 30,
       "runway": [[47.96183, 16.26583], [47.96733, 16.256]], "takeoffReversed": true,
       "field": {"kind": "club", "side": 1, "apron": [280, 520]} },
     { "code": "LOWW", "name": "Vienna Schwechat", "note": "two runways, 3.6 km", "width": 60,
@@ -20,8 +20,8 @@
     ["Rathaus", 48.2108, 16.3573, 30, 60, "church"],
     ["AKH", 48.2206, 16.347, 45, 85, "terminal"],
     ["Bratislava Castle", 48.1421, 17.1, 40, 40, "castle"],
-    ["Schoenbrunn", 48.1845, 16.3122, 70, 34, "abbey"], ["Belvedere", 48.1915, 16.3809, 40, 30, "abbey"],
-    ["Melk Abbey", 48.2279, 15.3331, 55, 65, "abbey"], ["Goettweig Abbey", 48.3669, 15.6122, 55, 55, "abbey"],
+    ["Schönbrunn", 48.1845, 16.3122, 70, 34, "abbey"], ["Belvedere", 48.1915, 16.3809, 40, 30, "abbey"],
+    ["Melk Abbey", 48.2279, 15.3331, 55, 65, "abbey"], ["Göttweig Abbey", 48.3669, 15.6122, 55, 55, "abbey"],
     ["Klosterneuburg", 48.3071, 16.3256, 45, 55, "abbey"], ["Liechtenstein Castle", 48.0857, 16.2661, 25, 45, "castle"]
   ],
   "towns": [

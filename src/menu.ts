@@ -5,17 +5,17 @@ import { SEASONS, TIMES, WEATHERS } from './weather';
 import { bestText, MISSIONS } from './missions';
 
 /** What the next flight will be. */
-export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number }
-export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'sound' | 'picture' | 'start' | 'help' | 'info';
+export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number; names: number }
+export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'sound' | 'picture' | 'names' | 'start' | 'help' | 'info';
 export interface Menu { choice: Choice; row: Row; flying: boolean; info?: boolean; help?: boolean } // flying: there is a flight to go back to
 
-export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0, picture: 0 };
+export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0, picture: 0, names: 0 };
 /** Width in pixels the scenery is drawn at; 0: chosen by how fast the machine is. */
 export const PICTURES = [['automatic', 0], ['full', 1280], ['medium', 960], ['fast', 640]] as const;
 export const SOUNDS = [['off', 0], ['quiet', 0.15], ['normal', 0.4], ['loud', 0.9]] as const;
 /** A set task decides everything but the sound. */
 export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'mission',
-  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season'] as const), 'sound', 'picture', 'start', 'help', 'info'];
+  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season'] as const), 'sound', 'picture', 'names', 'start', 'help', 'info'];
 
 /** Whose work the sim shows: title, text, link. The licences ask for these to be given. */
 const INFO: [string, string, string?][] = [
@@ -52,6 +52,7 @@ export function checked(c: Partial<Choice> | null): Choice {
     weather: index(out.weather, WEATHERS.length, 0),
     season: index(out.season, SEASONS.length, 0),
     picture: index(out.picture, PICTURES.length, 0),
+    names: index(out.names, 2, 0),
   };
 }
 
@@ -87,6 +88,7 @@ export function menuKey(m: Menu, code: string): { menu: Menu; action?: 'start' |
   if (m.row === 'weather') c.weather = next(c.weather, WEATHERS.length);
   if (m.row === 'season') c.season = next(c.season, SEASONS.length);
   if (m.row === 'picture') c.picture = next(c.picture, PICTURES.length);
+  if (m.row === 'names') c.names = next(c.names, 2);
   if (m.row === 'sound') c.sound = next(c.sound, SOUNDS.length);
   return { menu: { ...m, choice: checked(c) } };
 }
@@ -165,6 +167,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   }
   field('sound', 'Sound', SOUNDS[c.sound][0], 'Y mutes in flight');
   field('picture', 'Picture', PICTURES[c.picture][0], c.picture ? '' : 'Drawn coarser only if the machine cannot keep up');
+  field('names', 'Names', c.names ? 'off' : 'on', c.names ? '' : 'Summits and sights are named in the view');
   button('start', m.flying ? 'Start new flight' : 'Fly');
   add(box, 'div', busy || 'Arrows choose, Enter confirms' + (m.flying ? ', Esc continues' : '. Esc opens this menu in flight'), 'font-size:13px;margin-top:6px;color:#cde');
   button('help', 'How to fly');

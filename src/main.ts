@@ -1,6 +1,7 @@
 import { FLEET } from './aircraft';
 import { autopilot, cycleAutopilot } from './autopilot';
 import { createMap } from './map';
+import { drawLabels, labelsInView } from './labels';
 import { drawNavigation } from './navhud';
 import { guidance } from './nav';
 import { createChase, createFlyby, eyeCamera, VIEWS } from './camera';
@@ -89,6 +90,7 @@ const GLIDER = 4; // place of the glider in the fleet
 // the scenery can be drawn smaller than the screen and stretched; the instruments stay sharp
 const scene = document.createElement('canvas'), sg = scene.getContext('2d', { alpha: false })!;
 const WIDTHS = [1280, 1024, 854, 640];
+let names = first.names === 0;
 let picture = first.picture, level = 0, slow = 0, quick = 0;
 /** In automatic mode: a smaller picture if drawing takes too long for a while, a larger one again if there is time. */
 function adapt(ms: number): void {
@@ -155,6 +157,7 @@ async function start(choice: Choice) {
   chosen = choice;
   volume = choice.sound;
   picture = choice.picture;
+  names = choice.names === 0;
   muted = false;
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
   if (task) choice = { ...choice, place: 'austria', airport: 0 };
@@ -209,6 +212,7 @@ function pressMenu(code: string) {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
       picture = menu.choice.picture;
+      names = menu.choice.names === 0;
       if (!run) setSky(menu.choice);
       redraw = true;
       menu = null;
@@ -362,6 +366,7 @@ async function frame(now: number) {
     show();
   }
   drawFall(g, W, H, now / 1000, shown.airspeed, conditions.weather);
+  if (names && here.id === 'austria') drawLabels(g, labelsInView(world, eye, W, H, reach));
   if (inside) drawFlightPath(g, W, H, shown, eye);
   if (mode === 'cockpit') {
     const pad = run && missionPads(run.mission)[run.pad];

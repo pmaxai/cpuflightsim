@@ -122,112 +122,18 @@
   }
  ],
  "landmarks": [
-  [
-   "Hohensalzburg",
-   47.795,
-   13.0477,
-   60,
-   40,
-   "castle"
+    ["Hohensalzburg", 47.795, 13.0477, 60, 40, "castle"],
+    ["Salzburger Dom", 47.7978, 13.047, 25, 70, "church"],
+    ["Innsbrucker Dom", 47.2698, 11.3941, 18, 55, "church"],
+    ["Bergisel", 47.2492, 11.3996, 7, 50, "jump"],
+    ["Mariendom Linz", 48.3009, 14.2868, 22, 130, "church"],
+    ["Pöstlingberg", 48.3238, 14.2583, 14, 40, "church"],
+    ["Stift Kremsmünster", 48.0549, 14.1308, 50, 45, "church"],
+    ["Festung Kufstein", 47.5834, 12.1718, 35, 45, "castle"],
+    ["Hohenwerfen", 47.4829, 13.1891, 35, 45, "castle"],
+    ["Ambras Castle", 47.2565, 11.4337, 35, 35, "castle"]
   ],
-  [
-   "Salzburger Dom",
-   47.7978,
-   13.047,
-   25,
-   70,
-   "church"
-  ],
-  [
-   "Innsbrucker Dom",
-   47.2698,
-   11.3941,
-   18,
-   55,
-   "church"
-  ],
-  [
-   "Bergisel",
-   47.2492,
-   11.3996,
-   7,
-   50,
-   "jump"
-  ],
-  [
-   "Mariendom Linz",
-   48.3009,
-   14.2868,
-   22,
-   130,
-   "church"
-  ],
-  [
-   "Poestlingberg",
-   48.3238,
-   14.2583,
-   14,
-   40,
-   "church"
-  ],
-  [
-   "Stift Melk",
-   48.2281,
-   15.334,
-   60,
-   50,
-   "castle"
-  ],
-  [
-   "Stift Kremsmuenster",
-   48.0549,
-   14.1308,
-   50,
-   45,
-   "church"
-  ],
-  [
-   "Festung Kufstein",
-   47.5834,
-   12.1718,
-   35,
-   45,
-   "castle"
-  ],
-  [
-   "Festung Kufstein",
-   47.5839,
-   12.1736,
-   45,
-   40,
-   "castle"
-  ],
-  [
-   "Poestlingberg",
-   48.3246,
-   14.2586,
-   14,
-   55,
-   "church"
-  ],
-  [
-   "Hohenwerfen",
-   47.4829,
-   13.1891,
-   35,
-   45,
-   "castle"
-  ],
-  [
-   "Ambras Castle",
-   47.2565,
-   11.4337,
-   35,
-   35,
-   "castle"
-  ]
- ],
- "towns": [
+  "towns": [
   [
    "Salzburg",
    47.8,
@@ -294,7 +200,7 @@
    11.708
   ],
   [
-   "Woergl",
+   "Wörgl",
    47.488,
    12.066
   ],
@@ -304,7 +210,7 @@
    12.17
   ],
   [
-   "Kitzbuehel",
+   "Kitzbühel",
    47.447,
    12.392
   ],
@@ -349,7 +255,7 @@
    13.799
   ],
   [
-   "Voecklabruck",
+   "Vöcklabruck",
    48.009,
    13.656
   ],

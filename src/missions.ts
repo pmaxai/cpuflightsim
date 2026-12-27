@@ -28,8 +28,8 @@ const day = { time: 0, weather: 0, season: 0, wind: 0 };
 const [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, , , HELI] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export const MISSIONS: Mission[] = [
-  { ...day, id: 'first', name: 'Landing: first steps', about: 'A fine day, the runway ahead. Put the trainer down at Voslau.', plane: TRAINER, at: 'LOAV', final: 2500, land: true },
-  { ...day, id: 'vienna', name: 'Sightseeing: Vienna', about: 'Schoenbrunn, the cathedral, the Danube tower and the Kahlenberg, against the clock.', plane: TRAINER, at: 'LOAV',
+  { ...day, id: 'first', name: 'Landing: first steps', about: 'A fine day, the runway ahead. Put the trainer down at Vöslau.', plane: TRAINER, at: 'LOAV', final: 2500, land: true },
+  { ...day, id: 'vienna', name: 'Sightseeing: Vienna', about: 'Schönbrunn, the cathedral, the Danube tower and the Kahlenberg, against the clock.', plane: TRAINER, at: 'LOAV',
     air: [48.11, 16.29, 650, 5], rings: [[48.150, 16.305, 600], [48.185, 16.312, 520], [48.2085, 16.373, 520], [48.240, 16.41, 520], [48.272, 16.345, 720]] },
   { ...day, id: 'ring', name: 'Red Bull Ring from above', about: 'One lap of the circuit through the rings, in the aerobatic plane.', plane: AEROBATIC, at: 'LOXZ',
     air: [47.213, 14.735, 830, 70], rings: [[47.2200, 14.7651, 770], [47.2225, 14.7580, 790], [47.2263, 14.7545, 820], [47.2259, 14.7620, 820], [47.2243, 14.7600, 800], [47.2229, 14.7640, 780], [47.2208, 14.7702, 760]] },
