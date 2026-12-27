@@ -62,6 +62,7 @@ function remembered(): Choice {
 
 const first = remembered();
 let conditions = first, sky = makeSky(first);
+let chosen = first; // what was last asked for in the menu; a task does not change the choices for free flight
 let volume = first.sound, muted = false;
 const sound = createSound(() => (muted ? 0 : SOUNDS[volume][1]));
 for (const event of ['keydown', 'pointerdown']) addEventListener(event, () => sound.wake());
@@ -108,6 +109,7 @@ function fly(mission: Run['mission']) {
   world.ordered = true;
   sky = makeSky(mission);
   conditions = { ...conditions, time: mission.time, weather: mission.weather, season: mission.season };
+  tape.length = 0;
   home = destination = world.airports.findIndex(a => a.code === mission.at);
   rating = seen = undefined;
   return missionState(world, mission, assist);
@@ -136,10 +138,11 @@ const setSky = (choice: Choice) => { conditions = choice; sky = makeSky(choice);
 
 async function start(choice: Choice) {
   const task = MISSIONS[choice.mission - 1];
-  if (task) choice = { ...choice, place: 'austria', airport: 0, plane: task.plane };
+  chosen = choice;
   volume = choice.sound;
   muted = false;
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
+  if (task) choice = { ...choice, place: 'austria', airport: 0 };
   const changed = choice.place !== here.id;
   loading = true;
   if (changed) show('Downloading and building the world...');
@@ -213,7 +216,9 @@ const controls = createInput(window, key => {
     return;
   }
   if (key === 'Escape') { // pause and choose
-    menu = { choice: { mission: run ? MISSIONS.indexOf(run.mission) + 1 : 0, place: here.id, airport: home, destination, plane: state.plane, wind: state.wind, sound: volume, time: conditions.time, weather: conditions.weather, season: conditions.season }, row: 'continue', flying: true };
+    // in free flight the menu shows what is being flown now; during a task, what was chosen before it
+    const now: Partial<Choice> = run ? {} : { place: here.id, airport: home, destination, plane: state.plane, wind: state.wind };
+    menu = { choice: { ...chosen, ...now, mission: run ? MISSIONS.indexOf(run.mission) + 1 : 0, sound: volume }, row: 'continue', flying: true };
     show();
     return;
   }

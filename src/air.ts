@@ -29,7 +29,7 @@ export function lift(world: World, x: number, y: number, z: number, windX: numbe
         const t = thermal(world, i + di, j + dj);
         if (!t) continue;
         const r = Math.hypot(x - t.x, z - t.z) / RADIUS;
-        if (r < 1) up += t.strength * warmth * (1 - r * r) * Math.max(0, Math.min(1, (t.top - y) / 150)) * Math.min(1, above / 100);
+        if (r < 1) up += t.strength * warmth * (1 - r * r) * Math.max(0, Math.min(1, (t.top - y) / 150)) * Math.max(0, Math.min(1, (above - 60) / 200)); // calm where one lands
       }
   }
   return up;
