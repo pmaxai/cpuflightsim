@@ -149,7 +149,7 @@ export function drawMission(g: CanvasRenderingContext2D, W: number, H: number, r
       const up = Math.round((next.y - s.y) / 10) * 10;
       line += `   ring ${n + 1}/${rings.length}: ${(Math.hypot(next.x - s.x, next.z - s.z) / 1000).toFixed(1)} km, ${Math.abs(off) < 5 ? 'ahead' : `${Math.abs(off)} deg ${off > 0 ? 'right' : 'left'}`}${Math.abs(up) > 30 ? `, ${Math.abs(up)} m ${up > 0 ? 'higher' : 'lower'}` : ''}`;
     }
-    g.fillText(line, W / 2, 44);
+    g.fillText(line, W / 2, 112);
     return;
   }
   const w = 440, h = 118, x = (W - w) / 2, y = H - 260;
