@@ -28,12 +28,13 @@ const INFO: [string, string, string?][] = [
 
 /** How to fly, in the order one needs it. */
 const HELP: [string, string][] = [
-  ['Take off', 'Hold W for power. When fast enough (the top line says how fast), hold the Down arrow for a moment.'],
-  ['Fly', 'Arrows steer: Down raises the nose, Up lowers it. A and D: rudder. W and S: throttle. F and V: flaps.'],
-  ['Land', 'Fly through the green hoops at the speed shown at the bottom. Touch down gently. Space brakes.'],
-  ['Look around', 'C camera (J L I K turn the outside view), Enter replay, M map, G view distance, X simple or realistic look.'],
-  ['Help from the aircraft', 'Z autopilot (again: fly there, then land), P next destination, H flight assist, 0 landing hoops.'],
-  ['More', 'U or 1 to 6 change aircraft, 7 8 9 change airfield, B afterburner, N wind, R restart, Y sound, Esc menu.'],
+  ['Take off', 'Hold W for power. When fast enough (the line at the top says how fast), hold the Down arrow for a moment.'],
+  ['Fly', 'Arrows steer: Down raises the nose, Up lowers it, Left and Right bank. A and D: rudder. W and S: throttle. F and V: flaps.'],
+  ['Land', 'Coming towards a runway, fly through the green hoops at the speed named near the bottom. Touch down gently. Space brakes.'],
+  ['Helicopter', 'W and S climb and sink. Up flies faster, Down slower, then backwards. Left and Right turn, A and D step sideways.'],
+  ['Look around', 'C camera (J L I K turn the outside view, O resets it), Enter replay, M map, G view distance, X simple or realistic look.'],
+  ['Help from the aircraft', 'Z autopilot in the air (not for the helicopter); press again to fly to the destination, once more to land there too. P next destination, H flight assist (propeller planes, helicopter), 0 landing hoops.'],
+  ['More', 'U or 1 to 6 change aircraft. 7 8 9 restart at Vöslau, Schwechat or Mariazell. B afterburner (jet fighter, interceptor), N wind, R restart, Y sound, Esc menu. A task fixes aircraft, airfield and wind.'],
 ];
 
 /** A stored or half-valid choice made safe to use. */
