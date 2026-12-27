@@ -67,7 +67,7 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
   for (const [k, { d, y }] of nearest) {
     const w = Math.max(0, Math.min(1, (d - level) / (reach - level)));
     height[k] = (y - 1) * (1 - w) + height[k] * w;
-    cover[k] = 3; // open meadow around the circuit
+    if (d < 135) cover[k] = 3; // mown beside the track; further out the fields and woods stay
   }
   // then lower whatever would still show through the asphalt
   const half = spec.width / 2;
