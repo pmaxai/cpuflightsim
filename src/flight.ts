@@ -23,6 +23,8 @@ export interface Controls {
   orbit?: number;   // outside camera, not used by the flight model
   tilt?: number;
 }
+/** The moment the wheels met the ground. */
+export interface Touch { x: number; z: number; yaw: number; sink: number; speed: number; crashed: boolean }
 export const neutral = (): Controls => ({ throttle: 0, pitch: 0, roll: 0, rudder: 0, trim: 0, brake: false });
 
 export interface State {
@@ -39,7 +41,7 @@ export interface State {
   gear: number;                       // 1 down, 0 up (looks only)
   airspeed: number; alpha: number; mach: number;
   braking: boolean;
-  airborne: boolean; crashed: boolean;
+  airborne: boolean; crashed: boolean; touch?: Touch; flown?: number;
   msg: string;
   passed: boolean[];
   home: number;                       // airport the flight started from
@@ -103,6 +105,7 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   const clear = s.y - Math.max(0, world.heightAt(s.x, s.z));
   const down = !s.airborne || clear < 25 || (clear < 250 && s.vel[1] < -0.5 && s.airspeed < craft.refSpeed * 1.6);
   s.gear = toward(s.gear, down ? 1 : 0, dt / 2);
+  s.flown = s.airborne ? (s.flown ?? 0) + dt : 0;
 
   const air = add(s.vel, windVector(s.wind), -1);
   const V = Math.hypot(...air);
@@ -253,6 +256,8 @@ function touchDown(s: State, world: World, groundRate: number) {
     const grade = sink < 1 ? 'Smooth' : sink < 2 ? 'Good' : 'Hard';
     s.msg = world.onRunway(s.x, s.z) ? `${grade} landing (${sink.toFixed(1)} m/s). Space brakes` : `${grade} landing, off the runway`;
   }
+  // a hop just after lifting off is not a landing
+  if ((s.flown ?? 0) > 5) s.touch = { x: s.x, z: s.z, yaw: s.yaw, sink, speed, crashed: s.crashed };
   s.airborne = false;
   s.vel[1] = 0;
   setAttitude(s, s.yaw, Math.max(0, s.pitch), 0);

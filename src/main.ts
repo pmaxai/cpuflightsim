@@ -13,7 +13,9 @@ import { createSound } from './sound';
 import { createStream, unzip } from './stream';
 import { createPool } from './renderer';
 import { planeFaces, shadowFaces, standOn } from './plane';
+import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
 import { papiFaces, ringFaces } from './scenery';
+import type { Touch } from './flight';
 import { drawHud, type Perf } from './ui';
 
 declare const FILES: Record<string, Record<string, string>>; // where each place's data is, filled in by build.mjs
@@ -70,6 +72,10 @@ const cores = navigator.hardwareConcurrency || 4;
 const THREADS = [...new Set([4, 6, 8, 1, 2].filter(n => n <= Math.max(2, cores)))]; // first is the default
 const DISTANCES = [12000, 18000, 7000];
 let threads = 0, distance = 0, assist = true;
+const GUIDE = 'cpuflightsim.guide';
+let guide = true; // key 0: the hoops along the glide path; remembered
+try { guide = localStorage.getItem(GUIDE) !== 'off'; } catch { /* private window */ }
+let seen: Touch | undefined, rating: { r: Rating; best: number; until: number; plane: number } | undefined;
 const chase = createChase();
 let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
@@ -157,6 +163,10 @@ const controls = createInput(window, key => {
     return;
   }
   if (key === 'KeyY') muted = !muted;
+  if (key === 'Digit0') {
+    guide = !guide;
+    try { localStorage.setItem(GUIDE, guide ? 'on' : 'off'); } catch { /* private window */ }
+  }
   if (key === 'KeyR') state = restart(state.plane);
   const field = ['Digit7', 'Digit8', 'Digit9'].indexOf(key);
   if (field >= 0) {
@@ -229,6 +239,7 @@ async function frame(now: number) {
   const mode = VIEWS[view], W = canvas.width, H = canvas.height;
   const shown = state; // a restart while the workers draw must not mix two states
   const moving = ringFaces(world, shown);
+  if (guide) moving.push(...guideFaces(shown, world.airports));
   moving.push(...papiFaces(world, shown));
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
   const craft = planeFaces(shown, now / 1000, eye.pos);
@@ -244,7 +255,24 @@ async function frame(now: number) {
   if (mode === 'cockpit') drawCockpit(g, W, H, shown);
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
-  drawNavigation(g, W, H, shown, world.airports[destination]);
+  // on an approach the needles follow the runway that lies ahead, whichever it is
+  let ahead = null;
+  for (const a of world.airports) if (shown.airborne && (ahead = approach(shown, a))) break;
+  drawNavigation(g, W, H, shown, ahead ?? world.airports[destination]);
+  if (ahead) {
+    g.fillStyle = '#9fffc0';
+    g.font = '14px monospace';
+    g.textAlign = 'center';
+    g.fillText(`APPROACH ${ahead.code}  fly about ${Math.round(approachSpeed(shown.plane) * 3.6 / 5) * 5} km/h${guide ? '  through the hoops' : ''}`, W / 2, H - 100);
+    g.textAlign = 'left';
+  }
+  if (shown.touch !== seen) {
+    seen = shown.touch;
+    const r = seen && rate(seen, shown.plane, world.airports);
+    if (r) rating = { r, best: record(r, shown.plane), until: now + 9000, plane: shown.plane };
+  }
+  if (rating && (now > rating.until || (shown.airborne && (shown.flown ?? 0) > 5))) rating = undefined;
+  if (rating) drawRating(g, W, H, rating.r, rating.best);
   drawMap(g, W, H, shown, destination, mapSize);
   if (waiting) {
     g.fillStyle = '#fff';

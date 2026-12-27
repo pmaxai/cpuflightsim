@@ -33,6 +33,7 @@ The game starts in a menu: place, start and destination airport, aircraft and wi
 | R | Restart |
 | 7 / 8 / 9 | Restart at the first, second or third airport in the menu's list |
 | Y | Sound off and on (volume: in the menu) |
+| 0 | Landing hoops off and on |
 | Esc | Pause and open the menu |
 | P | Next destination |
 | M | Map: corner, whole map, off |
@@ -92,3 +93,9 @@ The game shows these credits under **Info and credits** in its menu.
     python3 -m http.server -d dist    # then open http://localhost:8000
 
 `dist/` is built by the Dockerfile and not committed. Plans are in [`REQUIREMENTS.md`](REQUIREMENTS.md).
+
+## Landing
+
+Coming towards any runway, from either end, green hoops show the glide path, the two needles follow that runway and a
+line at the bottom says how fast to fly. After touchdown you get a mark out of 100 for sink rate, centreline, touchdown
+point, speed and heading. The best mark per airfield and aircraft is kept in the browser.
