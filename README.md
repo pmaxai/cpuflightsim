@@ -78,6 +78,8 @@ Buildings, woods and fields are generated, apart from a few Vienna and Bratislav
 
 Changes to airports, buildings or the circuit need `npm run bake` again, as the ground is shaped there.
 
+The game shows these credits under **Info and credits** in its menu.
+
 ## Develop
 
     npm ci

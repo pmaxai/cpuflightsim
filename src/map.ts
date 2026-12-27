@@ -112,11 +112,5 @@ export function createMap(world: World) {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
     ctx.strokeRect(left, top, side, side);
-    if (world.credit) { // the licence of the terrain data asks for it
-      ctx.font = '10px monospace';
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#000';
-      ctx.fillText(world.credit, left + side - 4, top + side - 4);
-    }
   };
 }

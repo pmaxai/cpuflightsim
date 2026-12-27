@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { place, runwayHeight } from '../src/airports';
 import { autopilot, cycleAutopilot } from '../src/autopilot';
 import { createState, neutral, step, STEP } from '../src/flight';
 import { createRenderer } from '../src/raster';
 import type { RealWorld } from '../src/realworld';
 import { createStream } from '../src/stream';
 import { PLACES } from '../src/places';
-import { CELL, TILE } from '../src/world';
+import { CELL, sample, TILE } from '../src/world';
 import { airport, at, base, tileFiles, world } from './austria';
 
 test('neighbouring tiles share their edges, and the overview agrees with them', () => {
@@ -92,4 +93,15 @@ test('each lake lies at its own level', () => {
     const h = world.heightAt(...at(lat, lon));
     assert.ok(world.isWater(...at(lat, lon)) && Math.abs(h - level) < 8, `${name}: ${h.toFixed(0)} m`);
   }
+});
+
+test('planes stand on the paving, and the land under it stays just below', () => {
+  for (const a of world.airports.flatMap(a => [a, ...(a.also ?? [])]))
+    for (let along = 0; along <= a.length; along += 20)
+      for (const across of [-a.width / 2 + 1, 0, a.width / 2 - 1]) {
+        const [x, z] = place(a, along, across), paving = runwayHeight(a, along);
+        assert.ok(Math.abs(world.heightAt(x, z) - paving) < 0.01, `${a.code} ${along}`);
+        const under = paving - sample(world.terrain, x, z);
+        assert.ok(under > -0.05 && under < 1.1, `${a.code} ${along}: land ${under.toFixed(2)} m below`);
+      }
 });

@@ -7,7 +7,7 @@ const press = (m: Menu, ...codes: string[]) => codes.reduce((state, code) => men
 const fresh: Menu = { choice: DEFAULT_CHOICE, row: 'start', flying: false };
 
 test('the whole menu works with arrows, Enter and Esc', () => {
-  const m = press(fresh, 'ArrowDown', 'ArrowRight'); // wraps to the place
+  const m = press(fresh, 'ArrowDown', 'ArrowDown', 'ArrowRight'); // past Info, wraps to the place
   assert.equal(m.row, 'place');
   assert.equal(m.choice.place, PLACES[1].id);
   const plane = press(m, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft');
@@ -36,4 +36,12 @@ test('a stored choice that no longer fits is repaired', () => {
 
 test('every place lists the airports its world has', () => {
   for (const p of PLACES.filter(p => !p.real)) assert.deepEqual(p.create(null).airports.map(a => a.code), p.airports.map(a => a.code));
+});
+
+test('the credits open from the menu and close again', () => {
+  let m = menuKey({ choice: checked(null), row: 'info', flying: false }, 'Enter').menu;
+  assert.ok(m.info);
+  assert.ok(menuKey(m, 'ArrowDown').menu.info);
+  m = menuKey(m, 'Escape').menu;
+  assert.ok(!m.info && m.row === 'info');
 });

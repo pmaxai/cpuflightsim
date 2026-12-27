@@ -4,11 +4,19 @@ import { placeById, PLACES } from './places';
 
 /** What the next flight will be. */
 export interface Choice { place: string; airport: number; destination: number; plane: number; wind: number }
-export type Row = 'continue' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'start';
-export interface Menu { choice: Choice; row: Row; flying: boolean } // flying: there is a flight to go back to
+export type Row = 'continue' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'start' | 'info';
+export interface Menu { choice: Choice; row: Row; flying: boolean; info?: boolean } // flying: there is a flight to go back to
 
 export const DEFAULT_CHOICE: Choice = { place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0 };
-export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'place', 'airport', 'destination', 'plane', 'wind', 'start'];
+export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'place', 'airport', 'destination', 'plane', 'wind', 'start', 'info'];
+
+/** Whose work the sim shows: title, text, link. The licences ask for these to be given. */
+const INFO: [string, string, string?][] = [
+  ['Heights', "Sonny's LiDAR Digital Terrain Models of Europe, licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changed: resampled to 75 m; water, airports and the circuit levelled.", 'https://sonny.4lima.de'],
+  ['Rivers, lakes and built-up areas', 'Natural Earth, public domain.', 'https://www.naturalearthdata.com'],
+  ['Circuit outline', 'bacinger/f1-circuits, Copyright (c) 2019-2025 Tomislav Bacinger, MIT License. The sim is not affiliated with the circuit or its owner.', 'https://github.com/bacinger/f1-circuits'],
+  ['The sim', 'CPU Flight Sim, Apache License 2.0. Fields, woods, streets and most buildings are invented. Not for real navigation.', 'https://github.com/pmaxai/cpuflightsim'],
+];
 
 /** A stored or half-valid choice made safe to use. */
 export function checked(c: Partial<Choice> | null): Choice {
@@ -26,11 +34,14 @@ export function checked(c: Partial<Choice> | null): Choice {
 
 /** One key press: the menu afterwards, and what to do. */
 export function menuKey(m: Menu, code: string): { menu: Menu; action?: 'start' | 'continue' } {
+  const enter = code === 'Enter' || code === 'NumpadEnter';
+  if (m.info) return { menu: enter || code === 'Escape' ? { ...m, info: false } : m };
+  if (enter && m.row === 'info') return { menu: { ...m, info: true } };
   const list = rows(m), at = Math.max(0, list.indexOf(m.row));
   const step = (code === 'ArrowDown' ? 1 : code === 'ArrowUp' ? -1 : 0);
   if (step) return { menu: { ...m, row: list[(at + step + list.length) % list.length] } };
   if (code === 'Escape') return { menu: m, action: m.flying ? 'continue' : undefined };
-  if (code === 'Enter' || code === 'NumpadEnter') return { menu: m, action: m.row === 'continue' ? 'continue' : 'start' };
+  if (enter) return { menu: m, action: m.row === 'continue' ? 'continue' : 'start' };
   const turn = code === 'ArrowRight' ? 1 : code === 'ArrowLeft' ? -1 : 0;
   if (!turn) return { menu: m };
   const c = { ...m.choice }, airports = placeById(c.place).airports.length;
@@ -63,7 +74,23 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     return e;
   };
   const box = add(root, 'div', '', 'background:rgba(12,20,32,.92);border:1px solid #567;border-radius:8px;padding:18px 24px;width:min(600px,92vw);max-height:96vh;overflow:auto');
-  add(box, 'div', 'CPU Flight Sim', 'font-size:24px;margin-bottom:12px');
+  add(box, 'div', m.info ? 'Info' : 'CPU Flight Sim', 'font-size:24px;margin-bottom:12px');
+  if (m.info) {
+    for (const [title, text, link] of INFO) {
+      add(box, 'div', title, 'color:#9bd;margin-top:10px');
+      add(box, 'div', text, 'font-size:13px;line-height:1.5');
+      if (link) {
+        const a = add(box, 'a', link, 'font-size:12px;color:#8ab4f8') as HTMLAnchorElement;
+        a.href = link;
+        a.target = '_blank';
+        a.rel = 'noopener';
+      }
+    }
+    const back = add(box, 'div', 'Back', 'text-align:center;padding:8px;margin-top:14px;border-radius:4px;cursor:pointer;background:#2d8a4e');
+    back.onclick = () => press('info', 'Enter');
+    add(box, 'div', 'Enter or Esc goes back', 'font-size:13px;margin-top:6px;color:#cde');
+    return;
+  }
   const field = (row: Row, label: string, value: string, note: string) => {
     const on = m.row === row;
     const line = add(box, 'div', '', `display:flex;gap:10px;padding:5px 8px;border-radius:4px;cursor:pointer;background:${on ? '#2d5f9a' : 'transparent'}`);
@@ -91,5 +118,5 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   field('wind', 'Wind', WINDS[c.wind].speed ? `${Math.round(WINDS[c.wind].speed * 3.6)} km/h from ${WINDS[c.wind].from}` : 'calm', '');
   button('start', m.flying ? 'Start new flight' : 'Fly');
   add(box, 'div', busy || 'Arrows choose, Enter confirms' + (m.flying ? ', Esc continues' : '. Esc opens this menu in flight'), 'font-size:13px;margin-top:6px;color:#cde');
-  if (place.credit) add(box, 'div', place.credit, 'font-size:11px;margin-top:6px;color:#789');
+  button('info', 'Info and credits');
 }

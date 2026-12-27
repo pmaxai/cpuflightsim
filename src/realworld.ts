@@ -1,5 +1,5 @@
 import type { Airport } from './airports';
-import { nearRunway, onRunway } from './airports';
+import { local, nearRunway, onRunway, runwayHeight } from './airports';
 import { decodeGrid } from './codec';
 import { CELL, COARSE, GROUND, hash, sample, TILE, type Box, type Face, type Ring, type Terrain, type Tile, type World } from './world';
 
@@ -46,6 +46,7 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
     return inside(i, j) ? coverOf(i, j) : 0;
   };
   const ground = (x: number, z: number) => sample(terrain, x, z);
+  const runways = meta.airports.flatMap(a => [a, ...(a.also ?? [])]);
   const wooded = (i: number, j: number, h: number, slope: number) =>
     h < rock && (slope > 0.16 || (slope > 0.07 && hash(i >> 4, j >> 4) < 0.5) || hash(i >> 3, j >> 3) < 0.07);
   // nothing grows or is built within reach of a circuit
@@ -57,7 +58,14 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
   return {
     name: meta.name, credit: meta.credit, track: meta.track, airports: meta.airports, places: meta.places,
     faces: meta.faces, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
-    heightAt: ground,
+    // on a runway, what one stands on is the paving: the stored land is in whole metres, just below it
+    heightAt(x, z) {
+      for (const a of runways) {
+        const p = local(a, x, z);
+        if (p.along >= -0.5 && p.along <= a.length + 0.5 && a.runways.some(o => Math.abs(p.across - o) <= a.width / 2)) return runwayHeight(a, p.along);
+      }
+      return ground(x, z);
+    },
     onRunway: (x, z) => onRunway(meta.airports, x, z),
     isWater: (x, z) => cell(x, z) === 1,
     groundKind(i, j, h, slope) {

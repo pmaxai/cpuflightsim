@@ -160,7 +160,7 @@ const save = (name: string, bytes: Uint8Array) => {
   writeFileSync(`${OUT}/${name}.bin`, packed);
 };
 const overview = cut(i0, j0, cols / COARSE + 1, rows / COARSE + 1, COARSE, COARSE / 2);
-save('base', Buffer.concat([Buffer.from(JSON.stringify(meta, (_, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v) + '\n'), overview]));
+save('base', Buffer.concat([Buffer.from(JSON.stringify(meta, (_, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v) + '\n'), overview]));
 for (let tj = j0 / TILE; tj < (j0 + rows) / TILE; tj++)
   for (let ti = i0 / TILE; ti < (i0 + cols) / TILE; ti++) save(`${ti}_${tj}`, cut(ti * TILE, tj * TILE, TILE + 1, TILE + 1, 1, 0));
 console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces`);
