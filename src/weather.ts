@@ -10,8 +10,18 @@ export interface Sky {
   visibility: number; // metres; how far one can see at most
   night: boolean;
   season: number;     // index into SEASONS
+  orb: Orb | null;    // the sun or the moon, if the sky is open enough to show it
   warmth: number;     // for thermals, 0..1
 }
+
+/** A disc in the sky: direction, colour, size of the disc and of its glow (radians), strength of the glow. */
+export interface Orb { dir: [number, number, number]; rgb: RGB; size: number; glow: number; strength: number }
+// south-west as the light falls (see SUN in look.ts); in the evening just above the horizon
+const ORBS: Orb[] = [
+  { dir: [-0.64, 0.57, -0.52], rgb: [255, 250, 224], size: 0.01, glow: 0.14, strength: 0.75 },
+  { dir: [-0.775, 0.075, -0.63], rgb: [255, 196, 110], size: 0.016, glow: 0.32, strength: 0.85 },
+  { dir: [0.55, 0.28, 0.79], rgb: [226, 232, 244], size: 0.011, glow: 0.05, strength: 0.35 },
+];
 
 export const TIMES = ['day', 'evening', 'night'] as const;
 export const WEATHERS = ['fine', 'clear', 'overcast', 'haze', 'rain', 'snowfall'] as const;
@@ -45,6 +55,7 @@ export function makeSky({ time, weather, season }: Conditions): Sky {
     top: dull(light.top, bright * (grey > 0.8 ? 0.95 : 1)), haze: dull(light.haze), cloudRgb: dull(light.cloud, bright * (1 - grey * 0.2)),
     tint: light.tint.map(v => v * bright) as RGB, sun: time === 2 ? sun * 0.5 : sun, ambient, cloud, visibility, night: time === 2,
     season: weather === 5 ? 2 : season, // it does not snow onto summer meadows
+    orb: cloud > 0.4 ? { ...ORBS[time], strength: ORBS[time].strength * (weather === 3 ? 0.6 : 1) } : null,
     warmth: [1, 0.35, 0][time] * [1, 1, 0.25, 0.4, 0, 0][weather] * [1, 0.7, weather === 5 ? 0 : 0.3][season],
   };
 }

@@ -223,6 +223,17 @@ export function createPhoto(world: World) {
       const { px, py, pz, F, sky: air } = c, HAZE = air.haze, { tint: light, night, cloud: threshold, cloudRgb } = air;
       const textures = (seasons[air.season] ??= paintTextures(air.season));
       let index = 0;
+      // where the sun or moon falls on the picture, if it is ahead
+      let orb = air.orb, orbX = 0, orbY = 0;
+      if (orb) {
+        const [ox, oy, oz] = orb.dir, a = ox * c.cy - oz * c.sy, b = ox * c.sy + oz * c.cy;
+        const up = oy * c.cp - b * c.sp, ahead = oy * c.sp + b * c.cp;
+        if (ahead > 0.3) {
+          orbX = W / 2 + (F * (a * c.cr - up * c.sr)) / ahead;
+          orbY = H / 2 - (F * (a * c.sr + up * c.cr)) / ahead;
+        } else orb = null;
+      }
+      const discR = orb ? orb.size * F : 0, glowR = orb ? orb.glow * F : 0;
       for (let y = y0; y < y1; y++) {
         // the ray through the first pixel of the row, and its change from pixel to pixel (at distance 1 ahead)
         const v = (H / 2 - y - 0.5) / F, u0 = (0.5 - W / 2) / F;
@@ -297,9 +308,21 @@ export function createPhoto(world: World) {
           pixels[index] = 0xff000000 | ((b > 255 ? 255 : b) << 16) | ((g > 255 ? 255 : g) << 8) | (r > 255 ? 255 : r);
           done = x;
         }
-        // clouds at 3500 m, seen from below
-        if (py >= 3300) continue;
         index -= W;
+        if (orb) {
+          const dy = y + 0.5 - orbY;
+          if (Math.abs(dy) < glowR)
+            for (let x = Math.max(0, Math.floor(orbX - glowR)), end = Math.min(W, orbX + glowR); x < end; x++) {
+              if (depth[index + x] !== 0) continue;
+              const r = Math.hypot(x + 0.5 - orbX, dy);
+              if (r >= glowR) continue;
+              const fade = 1 - r / glowR, k = Math.max(Math.min(1, discR + 0.5 - r), fade * fade * fade * orb.strength);
+              const p = pixels[index + x], red = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
+              pixels[index + x] = 0xff000000 | ((b + (orb.rgb[2] - b) * k) << 16) | ((g + (orb.rgb[1] - g) * k) << 8) | (red + (orb.rgb[0] - red) * k);
+            }
+        }
+        // clouds at 3500 m, seen from below
+        if (py >= 3300) { index += W; continue; }
         let cx = a0 * c.cy + b0 * c.sy, cz = -a0 * c.sy + b0 * c.cy, cu = up0;
         for (let x = 0; x < W; x++, index++, cx += drx, cu += dry, cz += drz) {
           if (depth[index] !== 0 || cu <= 0.012) continue;
