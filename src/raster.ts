@@ -146,6 +146,7 @@ export function createRenderer(world: World, look: Look = FULL) {
       cr = Math.cos(view.roll), sr = Math.sin(view.roll);
     const [px, py, pz] = view.pos;
     const air = view.sky ?? FINE, { haze: HAZE, top: SKY_TOP, tint } = air;
+    photo?.clouds(air);
     const clear = look.air ? Math.max(0, Math.min(1, (py - 1500) / 6000)) : 0;
     depth.fill(0);
 

@@ -95,6 +95,9 @@ and turns are coordinated for you.
   backwards), Left and Right turn, A and D step sideways; hands off it holds height and speed. With the assist off
   you fly the rotor yourself.
 
+In the realistic look the clouds throw shadows on the land, woods throw them along their edges, and the distance turns
+bluish and soft.
+
 The top right shows canvas size, frames per second, the time the sim's own code takes per frame, thread count and
 view distance.
 

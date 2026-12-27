@@ -193,6 +193,14 @@ export function createPhoto(world: World) {
     for (let u = 0; u < WARP; u++)
       for (let k = 0; k < 2; k++)
         bend[(v * WARP + u) * 2 + k] = (noise(u, v, 24, 40 + k) - 0.5) * 210 + (noise(u, v, 80, 42 + k) - 0.5) * 80 + (noise(u, v, 210, 44 + k) - 0.5) * 30;
+  /** How much cloud stands at a spot of the cloud deck, up to 1 (nothing or less: clear sky). */
+  const cloudAt = (wx: number, wz: number, threshold: number) => {
+    const gx = wx / 130, gz = wz / 130, i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
+    const a = i & 255, b = (i + 1) & 255, c = (j & 255) << 8, d = ((j + 1) & 255) << 8;
+    const big = (soft[c | a] * (1 - fx) + soft[c | b] * fx) * (1 - fz) + (soft[d | a] * (1 - fx) + soft[d | b] * fx) * fz;
+    const wisps = soft[((((wz / 31) | 0) & 255) << 8) | (((wx / 31) | 0) & 255)];
+    return Math.min(1, (big * 0.8 + wisps * 0.2 - threshold) * 4);
+  };
   const coverAt = (i: number, j: number) => {
     const ti = Math.floor(i / TILE), tj = Math.floor(j / TILE), tile = world.terrain.tile(ti, tj);
     return tile ? tile.cover[(j - tj * TILE) * (TILE + 1) + i - ti * TILE] : world.terrain.coarse?.cover(i, j);
@@ -213,7 +221,16 @@ export function createPhoto(world: World) {
     return h > 850 || slope > 0.18 ? M.meadow : M.farm;
   };
 
+  let overhead = 1e9; // the cloud cover whose shadows are in the map; 1e9: none
+
   return {
+    /** Tells which clouds throw shadows. A change of weather has the map filled afresh. */
+    clouds(air: Sky) {
+      const now = !air.night && air.sun > 0.5 ? air.cloud : 1e9;
+      if (now !== overhead) filled.fill(-1);
+      overhead = now;
+    },
+
     /** Writes a chunk of 16 x 16 cells into the map, unless it is there already. */
     add(ci: number, cj: number, res: number, h: Float32Array, version: number) {
       const slot = (cj & (SIZE / 16 - 1)) * (SIZE / 16) + (ci & (SIZE / 16 - 1));
@@ -236,7 +253,12 @@ export function createPhoto(world: World) {
           const mix = (f: Float32Array) => (f[m] * (1 - u) + f[m + 1] * u) * (1 - v) + (f[m + n + 1] * (1 - u) + f[m + n + 2] * u) * v;
           const p = h[m], q = h[m + 1], r = h[m + n + 1], s = h[m + n + 2];
           const slope = Math.hypot(q - p + s - r, r - p + s - q) / (2 * res * CELL);
-          const kind = material(ci * 16 + i, cj * 16 + j, mix(h), slope), d = mix(sun) * 255, o = mix(sky) * 200;
+          const y = mix(h), kind = material(ci * 16 + i, cj * 16 + j, y, slope), o = mix(sky) * 200;
+          let d = mix(sun) * 255;
+          // is there a cloud between here and the sun? (the clouds stand still, so this is worked out once)
+          const t = (3500 - y) / SUN[1];
+          // airfields are left in the sun: runway and buildings are not drawn with shadows, so the grass would not match
+          if (overhead < 1e9 && t > 0 && coverAt(ci * 16 + i, cj * 16 + j) !== 3) d *= 1 - 0.7 * Math.max(0, cloudAt((ci * 16 + i) * CELL + SUN[0] * t, (cj * 16 + j) * CELL + SUN[2] * t, overhead));
           const k = (((cj * 16 + j) & MASK) * SIZE) + ((ci * 16 + i) & MASK);
           kinds[k] = kind;
           direct[k] = d;
@@ -259,6 +281,9 @@ export function createPhoto(world: World) {
           orbY = H / 2 - (F * (a * c.sr + up * c.cr)) / ahead;
         } else orb = null;
       }
+      // clouds throw shadows when the sun is out; water and air take on the colour of the sky above
+      const shade = !night && air.sun > 0.5;
+      const BLUE = [0, 1, 2].map(n => HAZE[n] * 0.45 + air.top[n] * 0.55);
       const discR = orb ? orb.size * F : 0, glowR = orb ? orb.glow * F : 0;
       for (let y = y0; y < y1; y++) {
         // the ray through the first pixel of the row, and its change from pixel to pixel (at distance 1 ahead)
@@ -268,7 +293,7 @@ export function createPhoto(world: World) {
         let rx = a0 * c.cy + b0 * c.sy, rz = -a0 * c.sy + b0 * c.cy, ry = up0;
         const drx = da * c.cy + db * c.sy, drz = -da * c.sy + db * c.cy, dry = dup;
         // light and haze change slowly: they are worked out every few pixels, the texture for each
-        let done = -2, until = 0, last = 0, mr = 0, mg = 0, mb = 0, tr = 0, tg = 0, tb = 0, ar = 0, ag = 0, ab = 0, level = 0, flat = 0, haze = 0;
+        let done = -2, until = 0, last = 0, mr = 0, mg = 0, mb = 0, tree = 0, tr = 0, tg = 0, tb = 0, ar = 0, ag = 0, ab = 0, level = 0, flat = 0, haze = 0;
         for (let x = 0; x < W; x++, index++, rx += drx, ry += dry, rz += drz) {
           const mark = pixels[index] >>> 24;
           if (mark === 0xff) continue;
@@ -283,12 +308,13 @@ export function createPhoto(world: World) {
           // narrow rivers must not be bent to pieces: near water, go by how much water the four cells around hold
           const qx = wx * PER_CELL + OFF, qz = wz * PER_CELL + OFF;
           const beside = kinds[((((qz + 0.5) | 0) & MASK) * SIZE) + (((qx + 0.5) | 0) & MASK)];
+          let shallow = 0;
           if (kind === M.water || beside === M.water) {
             const i = qx | 0, j = qz | 0, fx = qx - i + (soft[k >> 3 & 65535] - 0.5) * 0.3, fz = qz - j;
             const r0 = (j & MASK) * SIZE, r1 = ((j + 1) & MASK) * SIZE, c0 = i & MASK, c1 = (i + 1) & MASK;
             const share = (kinds[r0 + c0] === M.water ? (1 - fx) * (1 - fz) : 0) + (kinds[r0 + c1] === M.water ? fx * (1 - fz) : 0)
               + (kinds[r1 + c0] === M.water ? (1 - fx) * fz : 0) + (kinds[r1 + c1] === M.water ? fx * fz : 0);
-            if (share > 0.38) kind = M.water;
+            if (share > 0.38) { kind = M.water; shallow = share < 0.9 ? (0.9 - share) * 1.9 : 0; }
             else if (kind === M.water) kind = beside === M.water ? M.meadow : beside;
           }
           const jump = x === 0 || w > last * 1.03 || w < last * 0.97;
@@ -301,6 +327,9 @@ export function createPhoto(world: World) {
             const w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
             const sun = (direct[r0 + c0i] * w00 + direct[r0 + c1i] * w10 + direct[r1 + c0i] * w01 + direct[r1 + c1i] * w11) / 255;
             const sky = (open[r0 + c0i] * w00 + open[r0 + c1i] * w10 + open[r1 + c0i] * w01 + open[r1 + c1i] * w11) / 200;
+            const up = py + ry * z; // height of the ground here
+            // the air between is bluish, more of it the further and the lower one looks
+            const veil = far / (far + 22000) * (up < 600 ? 0.8 : 0.8 * Math.max(0, 1 - (up - 600) / 2500));
             // the texture's size that suits the distance; flat views need a smaller one
             const steep = Math.abs(ry) * z / far;
             const texels = (far / F) / (TEXEL * Math.sqrt(Math.max(0.1, steep)));
@@ -312,11 +341,13 @@ export function createPhoto(world: World) {
             haze *= haze;
             haze += (haze * haze - haze) * c.clear;
             // broad patches of lighter and darker, so that the repeats do not show
-            const tint = (0.88 + soft[((((wz * BROAD + OFF) | 0) & 255) << 8) | (((wx * BROAD + OFF) | 0) & 255)] * 0.24) * (mark === 0xfd ? 0.6 : 1) * (1 - haze);
+            const tint = (0.88 + soft[((((wz * BROAD + OFF) | 0) & 255) << 8) | (((wx * BROAD + OFF) | 0) & 255)] * 0.24) * (mark === 0xfd ? 0.6 : 1) * (1 - haze) * (1 - veil);
             const beam = sun * air.sun, dome = sky * air.ambient, k = tint;
             tr = (1.02 * beam + 0.50 * dome) * k * light[0]; tg = (0.95 * beam + 0.55 * dome) * k * light[1]; tb = (0.82 * beam + 0.66 * dome) * k * light[2];
             if (jump) { mr = tr; mg = tg; mb = tb; }
-            ar = HAZE[0] * haze; ag = HAZE[1] * haze; ab = HAZE[2] * haze;
+            const scatter = veil * (1 - haze);
+            ar = HAZE[0] * haze + BLUE[0] * scatter; ag = HAZE[1] * haze + BLUE[1] * scatter; ab = HAZE[2] * haze + BLUE[2] * scatter;
+            tree = shade && far < 9000 ? sun * (1 - far / 9000) : 0; // how strongly woods show their height
           }
           last = w;
           // towards the light found last, gently: steps of a few pixels showed as stripes on steep slopes
@@ -330,6 +361,14 @@ export function createPhoto(world: World) {
           }
           const texel = textures[kind][level][(((tv | 0) & (n - 1)) * n) + ((tu | 0) & (n - 1))];
           let r = ((texel >> 16) & 255) * mr + ar, g = ((texel >> 8) & 255) * mg + ag, b = (texel & 255) * mb + ab;
+          // woods stand up: they throw a shadow on the open land, and their sunny edge catches the light
+          if (tree > 0.05 && (kind === M.farm || kind === M.meadow || kind === M.forest || kind === M.alp)) {
+            const sunward = kinds[(((((wz + bend[k + 1] + SUN[2] * 34) * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + ((((wx + bend[k] + SUN[0] * 34) * PER_CELL + OFF + 0.5) | 0) & MASK)];
+            if ((sunward === M.forest) !== (kind === M.forest)) {
+              const by = kind === M.forest ? 1 + 0.35 * tree : 1 - 0.45 * tree;
+              r = (r - ar) * by + ar; g = (g - ag) * by + ag; b = (b - ab) * by + ab;
+            }
+          }
           if (night && (kind === M.town || kind === M.city)) {
             // far off the single lamps average out: made brighter there, so that towns still glow
             const lit = (glow ??= paintLamps())[kind === M.city ? 1 : 0][level][(((tv | 0) & (n - 1)) * n) + ((tu | 0) & (n - 1))]
@@ -337,6 +376,8 @@ export function createPhoto(world: World) {
             r += lit; g += lit * 0.74; b += lit * 0.4;
           }
           if (kind === M.water) { // mirrors the sky when seen flat
+            // the bed shows through near the shore
+            if (shallow > 0) { r += (84 * mr + ar - r) * shallow; g += (128 * mg + ag - g) * shallow; b += (116 * mb + ab - b) * shallow; }
             const m = flat * (1 - haze);
             r += (HAZE[0] - r) * m; g += (HAZE[1] - g) * m; b += (HAZE[2] - b) * m;
             // the sun or moon glitters on it
@@ -375,12 +416,8 @@ export function createPhoto(world: World) {
             const l = 420 / Math.sqrt(cx * cx + cu * cu + cz * cz);
             if (hash((cx * l + OFF) | 0, ((cz * l + OFF) | 0) * 911 + ((cu * l) | 0)) < 0.0009) pixels[index] = 0xfff0e8e0;
           }
-          const t = (3500 - py) / cu, wx = px + cx * t, wz = pz + cz * t;
-          const gx = wx / 130, gz = wz / 130, i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
-          const at = (a: number, b: number) => soft[((b & 255) << 8) | (a & 255)];
-          const big = (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fz) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fz;
-          const wisps = soft[((((wz / 31) | 0) & 255) << 8) | (((wx / 31) | 0) & 255)];
-          let cover = Math.min(1, (big * 0.8 + wisps * 0.2 - threshold) * 4);
+          const t = (3500 - py) / cu;
+          let cover = cloudAt(px + cx * t, pz + cz * t, threshold);
           if (cover <= 0) continue;
           cover *= Math.max(0, 1 - t * Math.sqrt(cx * cx + cz * cz) / 60000);
           const p = pixels[index], r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
