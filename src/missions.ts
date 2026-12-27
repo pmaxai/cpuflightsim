@@ -21,6 +21,8 @@ export interface Mission extends Conditions {
   air?: [number, number, number, number];      // or: latitude, longitude, altitude, heading
   rings?: [number, number, number][];          // latitude, longitude, altitude; flown in this order
   land?: boolean;                              // done only once landed at `at`
+  from?: [number, number];                     // for a take-off from `at`: its threshold, to face the first ring
+  hints?: string[];                            // what to do, before take-off and then after each ring
   pads?: [number, number][];                   // helicopter: latitude, longitude, to be landed on in this order
 }
 
@@ -28,6 +30,16 @@ const day = { time: 0, weather: 0, season: 0, wind: 0 };
 const [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, , , HELI] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export const MISSIONS: Mission[] = [
+  { ...day, id: 'school', name: 'Flight school: once round', about: 'Take off, fly round the airfield through the rings and land again. Each step is explained.', plane: TRAINER, at: 'LOAV',
+    from: [47.9672, 16.2563], land: true, rings: [[47.9524, 16.2827, 362], [47.9546, 16.3079, 492], [47.9783, 16.2781, 532], [47.9924, 16.2383, 482], [47.9788, 16.2355, 355]],
+    hints: [
+      'Hold W for full power. At 100 km/h hold the Down arrow for a second, then let go.',
+      'You are flying. Let go of the arrows: the plane holds its climb. Steer with Left and Right.',
+      'Turn left to the next ring. Down climbs, Up descends; let go to hold.',
+      'Now back past the airfield. Nothing to do but keep the nose on the ring.',
+      'Time to slow down: hold S until the throttle is about 35%, and press F twice for flaps.',
+      'Follow the green hoops down. Just above the runway hold Down gently. Space brakes.',
+    ] },
   { ...day, id: 'first', name: 'Landing: first steps', about: 'A fine day, the runway ahead. Put the trainer down at Vöslau.', plane: TRAINER, at: 'LOAV', final: 2500, land: true },
   { ...day, id: 'vienna', name: 'Sightseeing: Vienna', about: 'Schönbrunn, the cathedral, the Danube tower and the Kahlenberg, against the clock.', plane: TRAINER, at: 'LOAV',
     air: [48.11, 16.29, 650, 5], rings: [[48.150, 16.305, 600], [48.185, 16.312, 520], [48.2085, 16.373, 520], [48.240, 16.41, 520], [48.272, 16.345, 720]] },
@@ -57,7 +69,7 @@ export const RING_RADIUS = 45;
 export const missionRings = (m: Mission): Ring[] => (m.rings ?? []).map(([lat, lon, y], n, all) => {
   const [x, z] = spot(lat, lon);
   // each ring faces the way one comes from
-  const before = n ? spot(all[n - 1][0], all[n - 1][1]) : spot(m.air![0], m.air![1]);
+  const before = n ? spot(all[n - 1][0], all[n - 1][1]) : m.air ? spot(m.air[0], m.air[1]) : spot(...m.from!);
   return { x, y, z, heading: Math.atan2(x - before[0], z - before[1]) };
 });
 
@@ -66,6 +78,11 @@ export function missionState(world: World, m: Mission, assist: boolean): State {
   const home = world.airports.findIndex(a => a.code === m.at), craft = FLEET[m.plane];
   const s = createState(world, m.wind, m.plane, home);
   let heading: number, speed: number, path = 0;
+  if (m.from) { // on the runway, ready to go
+    s.msg = m.about;
+    s.assist = true;
+    return s;
+  }
   if (m.pads && !m.air) { // a helicopter waits at the airfield, turned towards the job
     const [px, pz] = spot(...m.pads[0]);
     setAttitude(s, Math.atan2(px - s.x, pz - s.z), 0, 0);
@@ -197,6 +214,13 @@ export function advance(run: Run, s: State, world: World, dt: number): void {
   run.done = { stars, text: `Landed at ${rating.code}: ${rating.score} points`, rating, best };
 }
 
+/** Which step of the flight school one is at: on the ground, then in the air after each ring. */
+export function hintNumber(s: State): number {
+  const passed = s.passed.filter(Boolean).length;
+  // the first two steps come before the first ring; rolling out after the last one keeps the last step
+  return !s.airborne && !passed ? 0 : Math.min(passed + 1, 5);
+}
+
 /** The clock, the next ring and, at the end, the result. */
 export function drawMission(g: CanvasRenderingContext2D, W: number, H: number, run: Run, s: State, rings: Ring[]): void {
   g.textAlign = 'center';
@@ -211,7 +235,17 @@ export function drawMission(g: CanvasRenderingContext2D, W: number, H: number, r
       const up = Math.round((next.y - s.y) / 10) * 10;
       line += `   ${pads.length ? 'marker' : 'ring'} ${n + 1}/${pads.length || rings.length}: ${(Math.hypot(next.x - s.x, next.z - s.z) / 1000).toFixed(1)} km, ${Math.abs(off) < 5 ? 'ahead' : `${Math.abs(off)} deg ${off > 0 ? 'right' : 'left'}`}${Math.abs(up) > 30 ? `, ${Math.abs(up)} m ${up > 0 ? 'higher' : 'lower'}` : ''}`;
     }
+    // on a dark strip, so that it reads against a bright sky
+    const hint = run.mission.hints?.[hintNumber(s)], wide = Math.min(W - 20, Math.max(g.measureText(line).width, hint ? hint.length * 9.1 : 0) + 24);
+    g.fillStyle = 'rgba(10,18,30,.55)';
+    g.fillRect((W - wide) / 2, 92, wide, hint ? 54 : 28);
+    g.fillStyle = '#ffe070';
     g.fillText(line, W / 2, 112);
+    if (hint) {
+      g.font = '15px monospace';
+      g.fillStyle = '#fff';
+      g.fillText(hint, W / 2, 137, W - 30);
+    }
     return;
   }
   const w = 440, h = 118, x = (W - w) / 2, y = H - 260;

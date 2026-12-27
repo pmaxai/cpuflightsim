@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { local } from '../src/airports';
 import { neutral, step, STEP, createState } from '../src/flight';
 import { checked, rows } from '../src/menu';
-import { advance, MISSIONS, missionPads, missionRings, missionState, RING_RADIUS, type Run } from '../src/missions';
+import { advance, hintNumber, MISSIONS, missionPads, missionRings, missionState, RING_RADIUS, type Run } from '../src/missions';
 import { airport, world } from './austria';
 
 const free = world.rings;
@@ -92,4 +92,18 @@ test('rescue markers lie where one can set down, and reaching them in turn finis
     assert.ok((run as Run).done, `${m.id}: ${run.pad}`);
     done();
   }
+});
+
+test('flight school starts on the runway, facing its first ring, and explains each step', () => {
+  const m = set('school'), s = missionState(world, m, true), ring = world.rings[0];
+  assert.ok(!s.airborne);
+  const off = Math.atan2(ring.x - s.x, ring.z - s.z) - s.yaw;
+  assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.1, `${off}`);
+  assert.equal(hintNumber(s), 0);
+  s.airborne = true;
+  assert.equal(hintNumber(s), 1);
+  s.passed = s.passed.map(() => true);
+  s.airborne = false;
+  assert.equal(hintNumber(s), m.hints!.length - 1);
+  done();
 });

@@ -24,7 +24,7 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
   wheel, the Bergisel ski jump. Summits and sights are named in the view.
 - **Time, weather, season:** day, evening or night; fine, clear, overcast, haze, rain or snowfall; summer, autumn
   or winter; calm, light, moderate or gusty wind.
-- **Tasks:** landings in snow, at night and in a crosswind, a glider without an engine, ring courses against the
+- **Tasks:** a flight school for beginners, landings in snow, at night and in a crosswind, a glider without an engine, ring courses against the
   clock, and helicopter rescues in the mountains. Up to three stars each.
 
 ## Menu
