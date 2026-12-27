@@ -2,7 +2,7 @@ import { FLEET } from './aircraft';
 import type { State } from './flight';
 import type { Vec3, World } from './world';
 
-export const VIEWS = ['front', 'cockpit', 'chase'] as const;
+export const VIEWS = ['front', 'cockpit', 'chase', 'flyby'] as const;
 export type View = (typeof VIEWS)[number];
 
 export interface Camera { pos: Vec3; yaw: number; pitch: number; roll: number }
@@ -48,3 +48,19 @@ export function createChase() {
 }
 
 export const eyeCamera = (s: State): Camera => ({ pos: [s.x, s.y, s.z], yaw: s.yaw, pitch: s.pitch, roll: s.roll });
+
+/** A camera that stands ahead of the aircraft, watches it go by and then moves on ahead again. */
+export function createFlyby() {
+  let at: Vec3 | null = null;
+  return (s: State, world: World): Camera => {
+    const size = FLEET[s.plane].chase, speed = Math.hypot(...s.vel);
+    const lead = Math.min(350, speed * 2.5 + size * 2);
+    const past = at ? (s.x - at[0]) * s.fwd[0] + (s.y - at[1]) * s.fwd[1] + (s.z - at[2]) * s.fwd[2] : 0;
+    if (!at || past > lead || Math.hypot(s.x - at[0], s.y - at[1], s.z - at[2]) > lead * 2 + 60) {
+      at = add(add([s.x, s.y, s.z], s.fwd, lead), s.right, size * 1.3);
+      at[1] = Math.max(at[1] + size * 0.2, Math.max(0, world.heightAt(at[0], at[2])) + 2.5);
+    }
+    const look = unit(add([s.x, s.y, s.z], at, -1));
+    return { pos: [...at], yaw: Math.atan2(look[0], look[2]), pitch: Math.asin(Math.max(-1, Math.min(1, look[1]))), roll: 0 };
+  };
+}

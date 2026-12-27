@@ -1,7 +1,7 @@
 import { FLEET } from '../src/aircraft';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createChase, eyeCamera, VIEWS } from '../src/camera';
+import { createChase, createFlyby, eyeCamera, VIEWS } from '../src/camera';
 import { createState, setAttitude } from '../src/flight';
 import { planeFaces } from '../src/plane';
 import { createRenderer } from '../src/raster';
@@ -19,7 +19,7 @@ test('every view and attitude renders, and bands join up', () => {
     setAttitude(s, 1, pitch, roll);
     s.plane = roll === 0 ? 2 : 3;
     for (const mode of VIEWS) {
-      const view = { ...(mode === 'chase' ? createChase().camera(s, world, 0.016) : eyeCamera(s)), distance: 9000 };
+      const view = { ...(mode === 'chase' ? createChase().camera(s, world, 0.016) : mode === 'flyby' ? createFlyby()(s, world) : eyeCamera(s)), distance: 9000 };
       const moving = [...ringFaces(world, s), ...planeFaces(s)];
       const draw = (y0: number, y1: number) => {
         const pixels = new Uint32Array(W * (y1 - y0));

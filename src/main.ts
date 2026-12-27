@@ -2,8 +2,10 @@ import { FLEET } from './aircraft';
 import { autopilot, cycleAutopilot } from './autopilot';
 import { createMap } from './map';
 import { drawNavigation } from './navhud';
-import { createChase, eyeCamera, VIEWS } from './camera';
-import { drawCockpit } from './cockpit';
+import { guidance } from './nav';
+import { createChase, createFlyby, eyeCamera, VIEWS } from './camera';
+import type { State } from './flight';
+import { drawCockpit, drawFlightPath } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
 import { checked, menuKey, showMenu, SOUNDS, type Choice, type Menu } from './menu';
@@ -79,7 +81,11 @@ const GUIDE = 'cpuflightsim.guide';
 let guide = true; // key 0: the hoops along the glide path; remembered
 try { guide = localStorage.getItem(GUIDE) !== 'off'; } catch { /* private window */ }
 let seen: Touch | undefined, rating: { r: Rating; best: number; until: number; plane: number } | undefined;
-const chase = createChase();
+const chase = createChase(), flyby = createFlyby();
+// the last minute of flight, thirty pictures a second, for watching again
+const tape: State[] = [];
+const RATE = 30, LENGTH = 60 * RATE;
+let replay: { at: number; view: number } | undefined, sinceTaped = 0;
 let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
 let run: Run | undefined;
@@ -154,6 +160,8 @@ async function start(choice: Choice) {
     return;
   }
   run = undefined;
+  tape.length = 0;
+  replay = undefined;
   if (task) {
     state = fly(task);
     try { await here.stream?.ensure(state.x, state.z, NEAR); } catch { /* the flight waits for it */ }
@@ -189,6 +197,15 @@ function pressMenu(code: string) {
 const controls = createInput(window, key => {
   if (menu) {
     if (!loading) pressMenu(key);
+    return;
+  }
+  if (replay) {
+    if (key === 'Enter' || key === 'NumpadEnter' || key === 'Escape') replay = undefined;
+    else if (key === 'KeyC') replay.view = (replay.view + 1) % VIEWS.length;
+    return;
+  }
+  if ((key === 'Enter' || key === 'NumpadEnter') && tape.length > RATE) {
+    replay = { at: Math.max(0, tape.length - 30 * RATE), view: VIEWS.indexOf('flyby') };
     return;
   }
   if (key === 'Escape') { // pause and choose
@@ -259,11 +276,18 @@ async function frame(now: number) {
   // ask for the terrain here and where the aircraft will be in 20 seconds
   here.stream?.update([[state.x, state.z], [state.x + Math.sin(state.yaw) * state.airspeed * 20, state.z + Math.cos(state.yaw) * state.airspeed * 20]], NEAR);
   const waiting = here.stream ? !here.stream.ready(state.x, state.z) : false;
-  if (waiting) pending = 0; // the flight holds until the ground has arrived
+  if (waiting || replay) pending = 0; // the flight holds until the ground has arrived
   for (; pending >= STEP; pending -= STEP) {
     step(state, autopilot(state, c, world.airports[destination], STEP, world), world, STEP);
     if (run) advance(run, state, world, STEP);
+    if ((sinceTaped += STEP) >= 1 / RATE && !state.crashed) {
+      sinceTaped -= 1 / RATE;
+      if (tape.length && tape[tape.length - 1].home !== state.home) tape.length = 0;
+      tape.push({ ...state });
+      if (tape.length > LENGTH) tape.shift();
+    }
   }
+  if (replay && !menu) replay.at = replay.at + dt * RATE >= tape.length ? Math.max(0, tape.length - 30 * RATE) : replay.at + dt * RATE;
 
   if (stale && !loading) { // the number of threads or the world was changed
     startPool(THREADS[threads]);
@@ -273,17 +297,18 @@ async function frame(now: number) {
     requestAnimationFrame(frame);
     return;
   }
-  sound.update(state, VIEWS[view] !== 'chase', !!menu || waiting || document.hidden, state.y - 2 - Math.max(0, world.heightAt(state.x, state.z)));
   const start = performance.now();
-  const mode = VIEWS[view], W = canvas.width, H = canvas.height;
-  const shown = state; // a restart while the workers draw must not mix two states
+  const mode = VIEWS[replay ? replay.view : view], W = canvas.width, H = canvas.height;
+  const shown = replay ? tape[Math.floor(replay.at)] : state; // a restart while the workers draw must not mix two states
+  const inside = mode === 'front' || mode === 'cockpit';
+  sound.update(shown, inside, !!menu || waiting || document.hidden, shown.y - 2 - Math.max(0, world.heightAt(shown.x, shown.z)));
   const moving = ringFaces(world, shown);
-  if (guide) moving.push(...guideFaces(shown, world.airports));
+  if (guide && !replay) moving.push(...guideFaces(shown, world.airports));
   moving.push(...papiFaces(world, shown));
-  const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
+  const eye = mode === 'chase' ? chase.camera(shown, world, dt) : mode === 'flyby' ? flyby(shown, world) : eyeCamera(shown);
   const craft = planeFaces(shown, now / 1000, eye.pos);
   moving.push(...shadowFaces(craft, shown, world));
-  if (mode === 'chase') moving.push(...standOn(craft, shown, world));
+  if (!inside) moving.push(...standOn(craft, shown, world));
   // the higher the aircraft, the farther one can see
   const height = shown.y - Math.max(0, world.heightAt(shown.x, shown.z));
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4, sky.visibility + Math.max(0, height - 600) * 8);
@@ -293,7 +318,14 @@ async function frame(now: number) {
     show();
   }
   drawFall(g, W, H, now / 1000, shown.airspeed, conditions.weather);
-  if (mode === 'cockpit') drawCockpit(g, W, H, shown);
+  if (inside) drawFlightPath(g, W, H, shown, eye);
+  if (mode === 'cockpit') {
+    const next = run && world.rings[shown.passed.indexOf(false)], goal = world.airports[destination];
+    const to = guidance(shown, goal);
+    drawCockpit(g, W, H, shown, world.heightAt(shown.x, shown.z), next
+      ? { code: 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
+      : { code: goal.code, distance: to.distance, bearing: to.bearing });
+  }
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   // on an approach the needles follow the runway that lies ahead, whichever it is
@@ -307,14 +339,20 @@ async function frame(now: number) {
     g.fillText(`APPROACH ${ahead.code}  fly about ${Math.round(approachSpeed(shown.plane) * 3.6 / 5) * 5} km/h${guide ? '  through the hoops' : ''}`, W / 2, H - 100);
     g.textAlign = 'left';
   }
-  if (shown.touch !== seen) {
+  if (!replay && shown.touch !== seen) {
     seen = shown.touch;
     const r = seen && rate(seen, shown.plane, world.airports);
     if (r) rating = { r, best: record(r, shown.plane), until: now + 9000, plane: shown.plane };
   }
   if (rating && (now > rating.until || (shown.airborne && (shown.flown ?? 0) > 5))) rating = undefined;
   if (run) drawMission(g, W, H, run, shown, world.rings);
-  if (rating) drawRating(g, W, H, rating.r, rating.best);
+  if (rating && !replay) drawRating(g, W, H, rating.r, rating.best);
+  if (replay) {
+    g.fillStyle = '#ff6a5a';
+    g.font = 'bold 20px monospace';
+    g.textAlign = 'center';
+    g.fillText(`REPLAY  -${Math.ceil((tape.length - replay.at) / RATE)} s    C camera, Enter flies on`, W / 2, H - 120);
+  }
   drawMap(g, W, H, shown, destination, mapSize);
   if (waiting) {
     g.fillStyle = '#fff';
