@@ -1,3 +1,4 @@
+import { FLEET } from '../src/aircraft';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checked, DEFAULT_CHOICE, menuKey, rows, type Menu } from '../src/menu';
@@ -11,7 +12,7 @@ test('the whole menu works with arrows, Enter and Esc', () => {
   assert.equal(m.row, 'place');
   assert.equal(m.choice.place, PLACES[1].id);
   const plane = press(m, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft');
-  assert.equal(plane.choice.plane, 3);
+  assert.equal(plane.choice.plane, FLEET.length - 1);
   assert.equal(menuKey(plane, 'Enter').action, 'start');
   assert.equal(menuKey(fresh, 'Escape').action, undefined, 'nothing to go back to yet');
 });

@@ -112,7 +112,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   if (m.flying) button('continue', 'Continue flight');
   field('place', 'Place', place.name, place.about);
   field('airport', 'Start at', `${place.airports[c.airport].code} ${place.airports[c.airport].name}`,
-    place.airports[c.airport].note + (c.plane > 1 && place.airports[c.airport].short ? '. Too short for the jets!' : ''));
+    place.airports[c.airport].note + (FLEET[c.plane].long && place.airports[c.airport].short ? '. Too short for this aircraft!' : ''));
   field('destination', 'Fly to', `${place.airports[c.destination].code} ${place.airports[c.destination].name}`, place.airports[c.destination].note);
   field('plane', 'Aircraft', FLEET[c.plane].name, '');
   field('wind', 'Wind', WINDS[c.wind].speed ? `${Math.round(WINDS[c.wind].speed * 3.6)} km/h from ${WINDS[c.wind].from}` : 'calm', '');

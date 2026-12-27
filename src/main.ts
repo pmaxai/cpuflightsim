@@ -172,7 +172,8 @@ const controls = createInput(window, key => {
     try { localStorage.setItem(REAL, realistic ? 'on' : 'off'); } catch { /* private window */ }
   }
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
-  const pick = FLEET.findIndex((_, i) => key === `Digit${i + 1}`);
+  // 1 to 6 pick an aircraft (7 to 9 are airports), U steps through all of them
+  const pick = key === 'KeyU' ? (state.plane + 1) % FLEET.length : ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(key);
   if (pick >= 0) state = restart(pick);
   if (key === 'KeyB' && FLEET[state.plane].afterburner) state.afterburner = !state.afterburner;
   if (key === 'KeyF') state.flaps = Math.min(FLEET[state.plane].flapDegrees.length - 1, state.flaps + 1);
@@ -216,10 +217,10 @@ async function frame(now: number) {
   const shown = state; // a restart while the workers draw must not mix two states
   const moving = ringFaces(world, shown);
   moving.push(...papiFaces(world, shown));
-  const craft = planeFaces(shown, now / 1000);
+  const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
+  const craft = planeFaces(shown, now / 1000, eye.pos);
   moving.push(...shadowFaces(craft, shown, world));
   if (mode === 'chase') moving.push(...standOn(craft, shown, world));
-  const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
   // the higher the aircraft, the farther one can see
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4);
   await pool.draw(g, W, H, { ...eye, distance: reach, realistic }, moving);

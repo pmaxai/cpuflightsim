@@ -28,7 +28,7 @@ function lit(face: Face, sun = SUN): Flat {
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
   const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
-  return { p: face.p, rgb: parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity };
+  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity };
 }
 
 /** Everything about the fixed world that only needs working out once. */

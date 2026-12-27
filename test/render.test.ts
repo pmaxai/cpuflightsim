@@ -1,3 +1,4 @@
+import { FLEET } from '../src/aircraft';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createChase, eyeCamera, VIEWS } from '../src/camera';
@@ -56,12 +57,12 @@ test('the chase camera moves smoothly through a loop', () => {
 });
 
 test('every aircraft model is well formed, gear up or down', () => {
-  for (let plane = 0; plane < 4; plane++)
+  for (let plane = 0; plane < FLEET.length; plane++)
     for (const gear of [0, 1]) {
       const s = createState(world, 0, plane);
       Object.assign(s, { gear, afterburner: true, thr: 1, aileron: 1, elevator: -1, rudder: 1 });
       const faces = planeFaces(s, 1.3);
-      assert.ok(faces.length > 80 && faces.length < 900, `plane ${plane}: ${faces.length} faces`);
+      assert.ok(faces.length > 80 && faces.length < 1600, `plane ${plane}: ${faces.length} faces`);
       assert.ok(faces.every(f => f.p.length >= 3 && f.p.length <= 14 && f.p.every(p => p.every(Number.isFinite))));
       if (gear) assert.ok(Math.min(...faces.flatMap(f => f.p.map(p => p[1]))) > -0.35, `plane ${plane} wheels below ground`);
     }

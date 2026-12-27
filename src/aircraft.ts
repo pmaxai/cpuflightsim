@@ -19,6 +19,7 @@ export interface Aircraft {
   chase: number;             // chase camera distance, m
   dial: number;              // top of the airspeed dial, km/h
   maxBank?: number;          // degrees
+  long?: boolean;            // needs a long runway
   /** Fly-by-wire: the stick asks for g, and letting go holds the flight path. */
   fbw?: { maxG: number; minG: number };
   /** The same as an optional helper for the propeller planes (H). */
@@ -84,7 +85,7 @@ const FIGHTER: Aircraft = {
   rollRate: 4, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 14, pitchDamping: 7,
   trim: 0, maxTouchdown: 110,
   takeoffHint: 'At 300 km/h hold Down arrow to lift off. B lights the afterburner',
-  refSpeed: 80, groundPitch: 14, rotateRate: 10, startFlaps: 1, chase: 26, dial: 3200,
+  refSpeed: 80, groundPitch: 14, rotateRate: 10, startFlaps: 1, chase: 26, dial: 3200, long: true,
   fbw: { maxG: 9, minG: -3 }, afterburner: 1.65, dragRise: { from: 0.9, over: 0.25, amount: 0.03, fade: 1.2 }, airbrake: 0.12,
   brakeGrip: 0.6, liftDump: 0.7, lapse: 0.7, ram: 0.45,
 };
@@ -100,12 +101,92 @@ const AIRLINER: Aircraft = {
   rollRate: 0.4, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 5, pitchDamping: 4,
   trim: 0, maxTouchdown: 95,
   takeoffHint: 'At 260 km/h hold Down arrow to lift off',
-  refSpeed: 70, groundPitch: 11, rotateRate: 4, startFlaps: 1, chase: 62, dial: 1000,
+  refSpeed: 70, groundPitch: 11, rotateRate: 4, startFlaps: 1, chase: 62, dial: 1000, long: true,
   maxBank: 40, fbw: { maxG: 2.2, minG: 0 }, dragRise: { from: 0.68, over: 0.15, amount: 0.03, fade: 0 }, airbrake: 0.07,
   brakeGrip: 0.5, liftDump: 0.85, lapse: 0.75,
 };
 
-export const FLEET = [TRAINER, AEROBATIC, FIGHTER, AIRLINER];
+/** A self-launching glider: enormous span, hardly any drag, a small engine to get up. */
+const GLIDER: Aircraft = {
+  name: 'Motor glider',
+  mass: 650, wingArea: 12.5, aspectRatio: 22, oswald: 0.85,
+  cd0: 0.013, cdIdle: 0.001, cl0: 0.4, clAlpha: 5.5,
+  flapDegrees: [0, 8], flapCl: [0, 0.2], flapCd: [0, 0.008],
+  clMax: [1.4, 1.55], clMin: -0.8,
+  thrust: v => Math.max(0, 1200 - 0.1 * v * v),
+  rollRate: 0.9, elevatorUp: 9, elevatorDown: 8, pitchStiffness: 9, pitchDamping: 3.5,
+  trim: 5, maxTouchdown: 40,
+  takeoffHint: 'At 90 km/h hold Down arrow briefly. Once high up, stop the engine with S and glide',
+  refSpeed: 30, groundPitch: 10, rotateRate: 14, startFlaps: 0, chase: 22, dial: 300,
+  assist: { maxG: 3, minG: -1, maxClimb: 8 }, airbrake: 0.05, brakeGrip: 0.3, lapse: 1,
+};
+
+/** Twin turboprop regional airliner in the class of the Dash 8. */
+const TURBOPROP: Aircraft = {
+  name: 'Turboprop (Dash 8 class)',
+  mass: 22000, wingArea: 63, aspectRatio: 12, oswald: 0.8,
+  cd0: 0.025, cdIdle: 0.02, cl0: 0.3, clAlpha: 5.5,
+  flapDegrees: [0, 5, 15, 35], flapCl: [0, 0.3, 0.6, 1.1], flapCd: [0, 0.006, 0.02, 0.09],
+  clMax: [1.6, 2, 2.3, 2.8], clMin: -0.8,
+  thrust: v => Math.min(80000, (0.8 * 6400000) / Math.max(v, 1)),
+  rollRate: 0.8, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 6, pitchDamping: 4,
+  trim: 0, maxTouchdown: 75, long: true,
+  takeoffHint: 'At 210 km/h hold Down arrow to lift off',
+  refSpeed: 55, groundPitch: 8, rotateRate: 5, startFlaps: 1, chase: 48, dial: 800,
+  maxBank: 40, fbw: { maxG: 2.2, minG: 0 }, dragRise: { from: 0.6, over: 0.15, amount: 0.03, fade: 0 }, airbrake: 0.06,
+  brakeGrip: 0.5, liftDump: 0.8, lapse: 0.8,
+};
+
+/** Business jet in the class of the Citation or Learjet. */
+const BIZJET: Aircraft = {
+  name: 'Business jet',
+  mass: 9000, wingArea: 29, aspectRatio: 9, oswald: 0.8,
+  cd0: 0.021, cdIdle: 0.008, cl0: 0.2, clAlpha: 5.2,
+  flapDegrees: [0, 10, 20, 40], flapCl: [0, 0.3, 0.55, 0.9], flapCd: [0, 0.008, 0.02, 0.08],
+  clMax: [1.5, 1.8, 2, 2.3], clMin: -0.8,
+  thrust: v => 46000 * Math.max(0.5, 1 - v / 900),
+  rollRate: 1.2, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 8, pitchDamping: 5,
+  trim: 0, maxTouchdown: 90, long: true,
+  takeoffHint: 'At 230 km/h hold Down arrow to lift off',
+  refSpeed: 65, groundPitch: 11, rotateRate: 6, startFlaps: 1, chase: 36, dial: 1100,
+  fbw: { maxG: 3, minG: -1 }, dragRise: { from: 0.78, over: 0.15, amount: 0.03, fade: 0 }, airbrake: 0.08,
+  brakeGrip: 0.5, liftDump: 0.8, lapse: 0.7,
+};
+
+/** Delta-winged interceptor in the class of the Eurofighter. */
+const INTERCEPTOR: Aircraft = {
+  name: 'Interceptor (delta wing)',
+  mass: 15000, wingArea: 51, aspectRatio: 2.3, oswald: 0.8,
+  cd0: 0.02, cdIdle: 0.01, cl0: 0.03, clAlpha: 3.3,
+  flapDegrees: [0, 15], flapCl: [0, 0.25], flapCd: [0, 0.025],
+  clMax: [1.6, 1.75], clMin: -1,
+  thrust: () => 118000,
+  rollRate: 4.5, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 14, pitchDamping: 7,
+  trim: 0, maxTouchdown: 110, long: true,
+  takeoffHint: 'At 290 km/h hold Down arrow to lift off. B lights the afterburner',
+  refSpeed: 75, groundPitch: 13, rotateRate: 10, startFlaps: 1, chase: 28, dial: 3200,
+  fbw: { maxG: 9, minG: -3 }, afterburner: 1.5, dragRise: { from: 0.9, over: 0.25, amount: 0.026, fade: 1.2 }, airbrake: 0.1,
+  brakeGrip: 0.6, liftDump: 0.7, lapse: 0.7, ram: 0.4,
+};
+
+/** Four-engined military transport in the class of the C-130 Hercules. */
+const TRANSPORT: Aircraft = {
+  name: 'Transport (Hercules class)',
+  mass: 55000, wingArea: 162, aspectRatio: 10, oswald: 0.8,
+  cd0: 0.03, cdIdle: 0.015, cl0: 0.35, clAlpha: 5.3,
+  flapDegrees: [0, 10, 20, 35], flapCl: [0, 0.4, 0.8, 1.3], flapCd: [0, 0.008, 0.025, 0.09],
+  clMax: [1.7, 2.1, 2.5, 3], clMin: -0.8,
+  thrust: v => Math.min(230000, (0.78 * 13000000) / Math.max(v, 1)),
+  rollRate: 0.35, elevatorUp: 0, elevatorDown: 0, pitchStiffness: 4.5, pitchDamping: 4,
+  trim: 0, maxTouchdown: 80, long: true,
+  takeoffHint: 'At 200 km/h hold Down arrow to lift off',
+  refSpeed: 65, groundPitch: 9, rotateRate: 4, startFlaps: 2, chase: 70, dial: 800,
+  maxBank: 40, fbw: { maxG: 2.2, minG: 0 }, dragRise: { from: 0.55, over: 0.15, amount: 0.03, fade: 0 }, airbrake: 0.07,
+  brakeGrip: 0.5, liftDump: 0.8, lapse: 0.8,
+};
+
+// in the order of the models in src/plane.ts; new ones go at the end, as the choice is remembered by number
+export const FLEET = [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, INTERCEPTOR, TRANSPORT];
 export const RHO = 1.225;
 export const G = 9.81;
 

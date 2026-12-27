@@ -38,7 +38,7 @@ The game starts in a menu: place, start and destination airport, aircraft and wi
 | Z | Autopilot (in the air): off, hold, navigate |
 | G | View distance: 12, 18, 7 km |
 | T | Rendering threads (4 is the default) |
-| 1 / 2 / 3 / 4 | Trainer, aerobatic, jet fighter, airliner (restarts on the runway) |
+| 1 to 6, U | Trainer, aerobatic, jet fighter, airliner, motor glider, turboprop (restarts on the runway); U steps through all nine, including business jet, interceptor and transport |
 | B | Afterburner (jet fighter): about Mach 1.3 near the ground, over Mach 2 above 10 km |
 
 ## Navigating
@@ -49,7 +49,7 @@ The autopilot holds height, heading and speed. While it is on, Up/Down, Left/Rig
 
 ## Flying it
 
-With assist on (and always in the jets), letting go of the arrows holds your flight path, so there is no trimming. Turns are coordinated for you; the rudder is optional. The airliner will not bank past 40 degrees.
+With assist on (and always in the jets), letting go of the arrows holds your flight path, so there is no trimming. Turns are coordinated for you; the rudder is optional. The airliners and the transport will not bank past 40 degrees.
 
 - **Take off:** full throttle, hold Down briefly at the speed the message names, then let go. Raise flaps with V.
 - **Height:** ALT is above sea level, HEIGHT is above the ground under you and reads 0 on touchdown.

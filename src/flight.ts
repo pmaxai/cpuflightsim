@@ -75,7 +75,7 @@ export function createState(world: World, wind = 0, plane = 0, home = 0): State 
   [s.x, s.z] = place(airport, airport.start.along, 0);
   s.y = Math.max(world.heightAt(s.x, s.z), 0) + GEAR_HEIGHT;
   setAttitude(s, airport.heading + (airport.start.reverse ? Math.PI : 0), 0, 0);
-  if (airport.length < 1000 && plane > 1) s.msg = `${airport.name} is far too short for this plane. Press 7 or 8 for a longer runway`;
+  if (airport.length < 1000 && FLEET[plane].long) s.msg = `${airport.name} is far too short for this plane. Press Esc and choose a longer runway`;
   return s;
 }
 
