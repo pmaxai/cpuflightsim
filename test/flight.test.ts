@@ -383,3 +383,16 @@ test('hands off after liftoff, assisted planes climb away', () => {
     assert.ok(!s.crashed && s.y > 80, `plane ${plane}: ${s.y.toFixed(0)} m after ${off.toFixed(0)} s ${s.msg}`);
   }
 });
+
+test('gusts shake a light aircraft but it keeps flying with hands off', () => {
+  const world = createWorld(), s = createState(world, 3, 0);
+  Object.assign(s, { y: 800, airborne: true, assist: true, thr: 0.65 });
+  s.vel = [0, 0, 55];
+  let most = 0;
+  for (let i = 0; i < 90 / STEP; i++) {
+    step(s, neutral(), world, STEP);
+    most = Math.max(most, Math.abs(s.roll));
+  }
+  assert.ok(!s.crashed && s.y > 500, `${s.y.toFixed(0)} ${s.msg}`);
+  assert.ok(most > 0.02 && most < 0.5, `bank up to ${most.toFixed(2)}`);
+});

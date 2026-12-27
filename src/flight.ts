@@ -9,10 +9,11 @@ export const GEAR_HEIGHT = 2;
 export const STEP = 1 / 120; // fixed physics step, s
 
 /** Where the wind blows from (degrees) and how fast (m/s). */
-export const WINDS = [
+export const WINDS: { name: string; from: number; speed: number; gust?: boolean }[] = [
   { name: 'calm', from: 0, speed: 0 },
   { name: 'light', from: 330, speed: 3 },
   { name: 'moderate', from: 300, speed: 7 },
+  { name: 'gusty', from: 290, speed: 9, gust: true },
 ];
 
 export interface Controls {
@@ -86,6 +87,13 @@ export function createState(world: World, wind = 0, plane = 0, home = 0): State 
   return s;
 }
 
+/** Gusts: how the air moves here and now beyond the steady wind, m/s east, up and north. */
+export function gust(s: State): Vec3 {
+  const t = s.flown ?? 0, a = (s.x + s.z) / 170, b = (s.x - s.z) / 95;
+  const wave = (k: number) => Math.sin(t * 1.3 * k + a) * 0.55 + Math.sin(t * 3.1 * k + b) * 0.3 + Math.sin(t * 0.47 * k + a * 0.37) * 0.45;
+  return [wave(1) * 2.6, wave(1.37) * 1.4, wave(0.81) * 2.6];
+}
+
 export const onGround = (s: State) => !s.airborne;
 export const stalled = (s: State) => s.airborne && s.alpha > stallAlpha(FLEET[s.plane], s.flaps) - 2 * DEG;
 export const windVector = (i: number): Vec3 => {
@@ -119,7 +127,13 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
 
   const wind = windVector(s.wind);
   s.lift = s.airborne && s.warmth !== undefined ? lift(world, s.x, s.y, s.z, wind[0], wind[2], s.warmth) : 0;
-  const air = add(add(s.vel, wind, -1), [0, 1, 0], -s.lift);
+  let air = add(add(s.vel, wind, -1), [0, 1, 0], -s.lift);
+  if (WINDS[s.wind].gust && s.airborne) {
+    const g = gust(s);
+    air = add(air, g, -1);
+    // light aircraft are thrown about more than heavy ones
+    s.rollRate += g[0] * 0.22 * Math.min(1, Math.sqrt(1100 / craft.mass)) * dt;
+  }
   const V = Math.hypot(...air);
   const along = dot(air, s.fwd), side = dot(air, s.right), normal = dot(air, s.up);
   s.airspeed = V;
@@ -138,7 +152,10 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   let force: Vec3 = [0, -craft.mass * G, 0];
   force = add(force, s.fwd, s.thr * engineThrust(craft, Math.max(0, along), height) * (s.afterburner ? craft.afterburner ?? 1 : 1));
   force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps) * (1 - spoiled));
-  force = add(force, flow, -qS * (dragCoefficient(craft, s.alpha, s.flaps) + craft.cdIdle * (1 - s.thr)
+  // near the ground the wing meets less induced drag: the aircraft floats a little before it settles
+  const near = 16 * (s.y - Math.max(0, world.heightAt(s.x, s.z))) / Math.sqrt(craft.aspectRatio * craft.wingArea);
+  const cushion = s.airborne && near < 16 ? liftCoefficient(craft, s.alpha, s.flaps) ** 2 / (Math.PI * craft.aspectRatio * craft.oswald * (1 + near * near)) : 0;
+  force = add(force, flow, -qS * (dragCoefficient(craft, s.alpha, s.flaps) - cushion + craft.cdIdle * (1 - s.thr)
     + waveDrag(craft, mach)
     + (c.brake ? craft.airbrake ?? 0 : 0)));
   if (s.airborne) force = add(force, s.right, -qS * 0.6 * beta);

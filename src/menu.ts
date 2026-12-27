@@ -158,7 +158,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     place.airports[c.airport].note + (FLEET[c.plane].long && place.airports[c.airport].short ? '. Too short for this aircraft!' : ''));
   field('destination', 'Fly to', `${place.airports[c.destination].code} ${place.airports[c.destination].name}`, place.airports[c.destination].note);
   field('plane', 'Aircraft', FLEET[c.plane].name, '');
-  field('wind', 'Wind', WINDS[c.wind].speed ? `${Math.round(WINDS[c.wind].speed * 3.6)} km/h from ${WINDS[c.wind].from}` : 'calm', '');
+  field('wind', 'Wind', WINDS[c.wind].speed ? `${Math.round(WINDS[c.wind].speed * 3.6)} km/h from ${WINDS[c.wind].from}${WINDS[c.wind].gust ? ', gusty' : ''}` : 'calm', '');
   field('time', 'Time', TIMES[c.time], '');
   field('weather', 'Weather', WEATHERS[c.weather], '');
   field('season', 'Season', SEASONS[c.season], c.weather === 5 && c.season !== 2 ? 'Snowfall brings winter with it' : '');
