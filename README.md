@@ -113,6 +113,6 @@ Up to three stars each; the best result is kept in the browser. R flies a task a
 
 ## Air and other aircraft
 
-On fine summer days warm columns of air rise under small clouds: the glider (6 key or U) climbs by circling there, and
+On fine summer days warm columns of air rise under small clouds: the glider (key 5) climbs by circling there, and
 its variometer beeps faster. Wind blowing against a hillside lifts too. At the airfields other aircraft fly circuits;
 they are cyan dots on the map.
