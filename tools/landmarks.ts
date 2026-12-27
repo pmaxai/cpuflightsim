@@ -43,7 +43,7 @@ const STONE = '#cfc6b2', PLASTER = '#e9e2cf', TILE_ROOF = '#9a4f38', COPPER = '#
 export function landmark(style: string, x: number, z: number, w: number, h: number, y: number, seed: number, out: Built): void {
   // churches traditionally face east
   const turn = style === 'church' || style === 'village' || style === 'abbey' ? Math.PI / 2 : (seed % 4) * (Math.PI / 7);
-  const m = maker(x, y, z, turn, out);
+  const m = maker(x, y, z, turn, out), first = out.faces.length;
   const solid = (half: number, high: number) => out.boxes.push({ x, z, w: half, h: y + high });
 
   if (style === 'village') { // a parish church: nave, tower with a pointed or onion spire
@@ -131,4 +131,6 @@ export function landmark(style: string, x: number, z: number, w: number, h: numb
     for (let level = 1; level < 6; level++) m.block(0, 0, w * 1.01, w * 0.46, h * level / 6, h * level / 6 + 4, '#4c5f74');
     solid(w, h);
   } else throw new Error(`unknown landmark style ${style}`);
+  // the sights are floodlit at night; parish churches are left in the dark
+  if (style !== 'village') for (let n = first; n < out.faces.length; n++) out.faces[n].flood = true;
 }

@@ -169,6 +169,15 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
     block(a + 4, b - 4, s * (half + 22), s * (half + 38), -14, 9, ['#cfd5dc', '#a5adb8', '#4a5663']);
     block(a + 8, a + 20, s * (half + 24), s * (half + 34), 9, 17, ['#7fa6c4', '#66889f', '#c0392b']);
   }
+  // floodlight masts along the pit straight
+  {
+    const [a, b] = range(spec.pit.from, spec.pit.to);
+    for (let i = a; i <= b; i += 16) {
+      const d = -spec.pit.side * (half + 16);
+      faces.push({ c: '#8a9097', near: 4000, p: [beside(i, d, -1), beside(i, d + 0.8, -1), beside(i, d + 0.8, 26), beside(i, d, 26)] });
+      faces.push({ c: '#fff4c0', p: [beside(i, d - 1.5, 26), beside(i, d + 2.3, 26), beside(i, d + 2.3, 28.5), beside(i, d - 1.5, 28.5)] });
+    }
+  }
   // start gantry
   for (const side of [-1, 1]) block(0, 1, side * (half + 2), side * (half + 3), -1, 7, ['#2c3e50', '#22303f', '#2c3e50'], false);
   faces.push({ c: '#1d2a38', p: [beside(0, -half - 3, 6), beside(0, half + 3, 6), beside(0, half + 3, 8), beside(0, -half - 3, 8)] });
@@ -255,6 +264,9 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
         thing(i, across, 0, 2, 4.4, 1.5, paint[Math.floor(hash(i, row) * paint.length)], '#6d747c', 900);
       }
   }
+
+  // track, pits and stands are floodlit at night
+  for (const f of faces) f.flood = true;
 
   // the race weekend campers on the meadows further out: tents and a few caravans
   for (const stand of spec.stands.filter(st => st.name === 'Uphill' || st.name === 'North' || st.name === 'Turn 3')) {

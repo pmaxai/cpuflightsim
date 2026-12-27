@@ -20,7 +20,7 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
   interceptor, transport and a rescue helicopter.
 - **Airfields (16):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
   Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems and Punitz.
-- **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad, castles, abbeys and churches, Vienna's towers and giant
+- **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant
   wheel, the Bergisel ski jump. Summits and sights are named in the view.
 - **Roads and railways:** the motorways and main lines of Austria follow the valleys, with cars, lorries and trains on
   them (lamps only at night), and are drawn on the map. They are found from the heights between known towns, so they can be a few hundred

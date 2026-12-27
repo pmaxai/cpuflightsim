@@ -14,7 +14,7 @@ const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208
 const CALM_WALLS = [[170, 164, 152], [156, 140, 120], [146, 150, 154], [176, 172, 166]], CALM_ROOFS = [[134, 88, 72], [120, 90, 76], [100, 100, 104]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
-interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number; glow: boolean }
+interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number; glow: boolean; flood: boolean }
 /** Colours of lamps: they shine by themselves. */
 const LAMPS = new Set(['#fff4c0', '#e8d890', '#ff2a2a', '#2aff5a', '#ff2a1a']);
 /** A square of 16 x 16 cells, sampled every `res` cells: 1 from a tile, COARSE from the overview. */
@@ -30,7 +30,7 @@ function lit(face: Face, sun = SUN): Flat {
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
   const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
-  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c) };
+  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c), flood: !!face.flood };
 }
 
 /** Everything about the fixed world that only needs working out once. */
@@ -257,7 +257,9 @@ export function createRenderer(world: World, look: Look = FULL) {
     const polygon = (f: Flat) => {
       count = 0;
       for (const p of f.p) vertex(p[0], p[1], p[2]);
-      draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow, false, f.glow);
+      // floodlights: warm, and not dimmed by the night
+      if (f.flood && air.night) draw(f.rgb[0] * 0.66, f.rgb[1] * 0.52, f.rgb[2] * 0.34, f.bias, f.shadow, false, true);
+      else draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow, false, f.glow);
     };
 
     /** Is a sphere outside what this band can see? */
