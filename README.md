@@ -17,7 +17,7 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
 ## What is in it
 
 - **Aircraft (10):** trainer, aerobatic plane, jet fighter, airliner, motor glider, turboprop, business jet,
-  interceptor, transport and a rescue helicopter.
+  interceptor, transport and a rescue helicopter, with position lamps, flashing strobes and a beacon.
 - **Airfields (16):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
   Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems and Punitz.
 - **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant

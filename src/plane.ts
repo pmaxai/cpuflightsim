@@ -37,6 +37,24 @@ function shine(face: Face, eye: Vec3 | undefined): Face {
   return { c: `#${hex(rgb[0])}${hex(rgb[1])}${hex(rgb[2])}`, unlit: true, bias: face.bias, p: face.p };
 }
 
+const LAMPS = new Set(['#ff2a2a', '#2aff5a', '#fff4c0', '#ff2a1a']);
+
+/** White strobes at the wing tips and a red beacon on the highest point, each a short flash in turn. */
+function flashes(parts: Part[], time: number): void {
+  const beat = time % 1.3, strobe = beat < 0.09, beacon = beat > 0.65 && beat < 0.8;
+  if (!strobe && !beacon) return;
+  let left: P = [0, 0, 0], right: P = [0, 0, 0], top: P = [0, 0, 0];
+  for (const part of parts)
+    for (const p of part.p) {
+      if (p[0] < left[0]) left = p;
+      if (p[0] > right[0]) right = p;
+      if (p[1] > top[1]) top = p;
+    }
+  const lamp = ([r, u, f]: P, c: string) => parts.push({ c, bias: 0.012, p: [[r - 0.18, u, f], [r, u + 0.18, f], [r + 0.18, u, f], [r, u - 0.18, f]] });
+  if (strobe) for (const tip of [left, right]) lamp(tip, '#fff4c0');
+  else lamp([top[0], top[1] + 0.15, top[2]], '#ff2a1a');
+}
+
 /** The aircraft's faces in world coordinates. `time` turns the propeller. */
 export function planeFaces(s: State, time = 0, eye?: Vec3): Face[] {
   const parts: Part[] = [];
@@ -50,6 +68,7 @@ export function planeFaces(s: State, time = 0, eye?: Vec3): Face[] {
     flame: s.afterburner && s.thr > 0.9 ? 1 : 0,
     brake: s.braking ? 1 : 0,
   });
+  flashes(parts, time);
   const world = ([r, u, f]: P): Vec3 => [
     s.x + s.right[0] * r + s.up[0] * u + s.fwd[0] * f,
     s.y + s.right[1] * r + s.up[1] * u + s.fwd[1] * f,
@@ -58,7 +77,7 @@ export function planeFaces(s: State, time = 0, eye?: Vec3): Face[] {
   // lamps shine by themselves
   return parts.map(part => {
     const face: Face = { c: part.c, bias: part.bias, p: part.p.map(world) };
-    return part.c === '#ff2a2a' || part.c === '#2aff5a' ? { ...face, unlit: true } : shine(face, eye);
+    return LAMPS.has(part.c) ? { ...face, unlit: true } : shine(face, eye);
   });
 }
 
