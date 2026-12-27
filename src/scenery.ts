@@ -12,7 +12,7 @@ export function ringFaces(world: World, s: State): Face[] {
       const across = Math.cos(a) * radius, h = r.heading ?? 0;
       return [r.x + Math.cos(h) * across, r.y + Math.sin(a) * radius, r.z - Math.sin(h) * across];
     };
-    return Array.from({ length: 20 }, (_, i) => ({ c: '#ff8c00', p: [at(i, 36), at(i, 44), at(i + 1, 44), at(i + 1, 36)] }));
+    return Array.from({ length: 20 }, (_, i) => ({ c: '#ff8c00', glow: true, p: [at(i, 36), at(i, 44), at(i + 1, 44), at(i + 1, 36)] }));
   });
 }
 
@@ -33,7 +33,7 @@ export function papiFaces(world: World, s: State): Face[] {
         const [x, z] = place(a, aim, across + side * size);
         return [x, y + 0.3 + up * size * 1.6, z];
       };
-      faces.push({ c: angle > a.glide + offset ? '#ffffff' : '#ff2a1a', bias: 0.01, p: [corner(-1, 0), corner(1, 0), corner(1, 1), corner(-1, 1)] });
+      faces.push({ c: angle > a.glide + offset ? '#ffffff' : '#ff2a1a', glow: true, bias: 0.01, p: [corner(-1, 0), corner(1, 0), corner(1, 1), corner(-1, 1)] });
     });
   }
   return faces;

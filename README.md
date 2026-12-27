@@ -99,3 +99,8 @@ The game shows these credits under **Info and credits** in its menu.
 Coming towards any runway, from either end, green hoops show the glide path, the two needles follow that runway and a
 line at the bottom says how fast to fly. After touchdown you get a mark out of 100 for sink rate, centreline, touchdown
 point, speed and heading. The best mark per airfield and aircraft is kept in the browser.
+
+## Time, weather, season
+
+Chosen in the menu: day, evening or night; fine, clear, overcast, haze, rain or snowfall; summer, autumn or winter.
+At night towns and runways are lit and there are stars. Snowfall turns the country to winter.

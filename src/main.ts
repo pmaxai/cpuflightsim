@@ -14,6 +14,7 @@ import { createStream, unzip } from './stream';
 import { createPool } from './renderer';
 import { planeFaces, shadowFaces, standOn } from './plane';
 import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
+import { drawFall, makeSky } from './weather';
 import { papiFaces, ringFaces } from './scenery';
 import type { Touch } from './flight';
 import { drawHud, type Perf } from './ui';
@@ -55,6 +56,7 @@ function remembered(): Choice {
 }
 
 const first = remembered();
+let conditions = first, sky = makeSky(first);
 let volume = first.sound, muted = false;
 const sound = createSound(() => (muted ? 0 : SOUNDS[volume][1]));
 for (const event of ['keydown', 'pointerdown']) addEventListener(event, () => sound.wake());
@@ -104,7 +106,10 @@ const show = (note = '') => showMenu(root, menu, (row, code) => {
   pressMenu(code);
 }, note);
 
+const setSky = (choice: Choice) => { conditions = choice; sky = makeSky(choice); };
+
 async function start(choice: Choice) {
+  setSky(choice);
   volume = choice.sound;
   muted = false;
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
@@ -146,6 +151,8 @@ function pressMenu(code: string) {
   else {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
+      setSky(menu.choice);
+      redraw = true;
       menu = null;
     }
     show();
@@ -158,7 +165,7 @@ const controls = createInput(window, key => {
     return;
   }
   if (key === 'Escape') { // pause and choose
-    menu = { choice: { place: here.id, airport: home, destination, plane: state.plane, wind: state.wind, sound: volume }, row: 'continue', flying: true };
+    menu = { choice: { place: here.id, airport: home, destination, plane: state.plane, wind: state.wind, sound: volume, time: conditions.time, weather: conditions.weather, season: conditions.season }, row: 'continue', flying: true };
     show();
     return;
   }
@@ -246,12 +253,14 @@ async function frame(now: number) {
   moving.push(...shadowFaces(craft, shown, world));
   if (mode === 'chase') moving.push(...standOn(craft, shown, world));
   // the higher the aircraft, the farther one can see
-  const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4);
-  await pool.draw(g, W, H, { ...eye, distance: reach, realistic }, moving);
+  const height = shown.y - Math.max(0, world.heightAt(shown.x, shown.z));
+  const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4, sky.visibility + Math.max(0, height - 600) * 8);
+  await pool.draw(g, W, H, { ...eye, distance: reach, realistic, sky }, moving);
   if (document.getElementById('loading')) {
     document.getElementById('loading')!.remove();
     show();
   }
+  drawFall(g, W, H, now / 1000, shown.airspeed, conditions.weather);
   if (mode === 'cockpit') drawCockpit(g, W, H, shown);
   perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));

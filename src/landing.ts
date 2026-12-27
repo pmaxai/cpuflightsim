@@ -40,7 +40,7 @@ export function guideFaces(s: State, airports: Airport[]): Face[] {
         return [x, y + up, z];
       };
       for (const [x0, x1, y0, y1] of [[-half, half, 12, 12 + t], [-half, half, -12 - t, -12], [-half - t, -half, -12, 12], [half, half + t, -12, 12]])
-        faces.push({ c: '#58ff9a', unlit: true, bias: 0.01, p: [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)] });
+        faces.push({ c: '#58ff9a', unlit: true, glow: true, bias: 0.01, p: [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)] });
     }
     return faces;
   }

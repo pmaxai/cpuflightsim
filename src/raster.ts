@@ -1,10 +1,10 @@
 import { exposure, FULL, groundColor, SUN, type Look } from './look';
 import { createPhoto } from './photo';
+import { FINE, type Sky } from './weather';
 import { CELL, COARSE, hash, TILE, type Face, type Tile, type World } from './world';
 
-export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number; realistic?: boolean }
+export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number; realistic?: boolean; sky?: Sky }
 
-const SKY_TOP = [96, 156, 224], HAZE = [186, 214, 236];
 const NEAR = 1;
 const CHUNK = 16; // cells per side
 const OLD_SUN = [-0.5, 0.75, -0.43];
@@ -14,7 +14,9 @@ const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208
 const CALM_WALLS = [[170, 164, 152], [156, 140, 120], [146, 150, 154], [176, 172, 166]], CALM_ROOFS = [[134, 88, 72], [120, 90, 76], [100, 100, 104]];
 const ROOFS = [[168, 74, 52], [150, 90, 66], [110, 108, 112]];
 
-interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number }
+interface Flat { p: [number, number, number][]; rgb: number[]; bias: number; shadow: boolean; near: number; glow: boolean }
+/** Colours of lamps: they shine by themselves. */
+const LAMPS = new Set(['#fff4c0', '#e8d890', '#ff2a2a', '#2aff5a', '#ff2a1a']);
 /** A square of 16 x 16 cells, sampled every `res` cells: 1 from a tile, COARSE from the overview. */
 interface Chunk { x: number; z: number; res: number; h: Float32Array; colors: Uint8Array; wet: Uint8Array; low: number; high: number; trees: number[] | null }
 
@@ -28,7 +30,7 @@ function lit(face: Face, sun = SUN): Flat {
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   const l = Math.hypot(nx, ny, nz) || 1;
   const light = 0.62 + 0.45 * Math.abs((nx * sun[0] + ny * sun[1] + nz * sun[2]) / l);
-  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity };
+  return { p: face.p, rgb: face.unlit ? parse(face.c) : parse(face.c).map(v => Math.min(255, v * light)), bias: face.bias ?? 0, shadow: !!face.shadow, near: face.near ?? Infinity, glow: !!face.glow || LAMPS.has(face.c) };
 }
 
 /** Everything about the fixed world that only needs working out once. */
@@ -129,6 +131,7 @@ export function createRenderer(world: World, look: Look = FULL) {
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch),
       cr = Math.cos(view.roll), sr = Math.sin(view.roll);
     const [px, py, pz] = view.pos;
+    const air = view.sky ?? FINE, { haze: HAZE, top: SKY_TOP, tint } = air;
     const clear = look.air ? Math.max(0, Math.min(1, (py - 1500) / 6000)) : 0;
     depth.fill(0);
 
@@ -201,8 +204,12 @@ export function createRenderer(world: World, look: Look = FULL) {
     };
 
     /** Clips, projects and fills the polygon held in the scratch space. */
-    const draw = (r: number, g: number, b: number, bias: number, shadow = false, ground = false) => {
+    const draw = (r: number, g: number, b: number, bias: number, shadow = false, ground = false, glow = false) => {
       let n = 0;
+      if (!glow) {
+        if (ground && !photo && air.season === 2 && !(b > r * 1.5)) { r += (225 - r) * 0.6; g += (230 - g) * 0.6; b += (238 - b) * 0.6; }
+        r = Math.min(255, r * tint[0]); g = Math.min(255, g * tint[1]); b = Math.min(255, b * tint[2]);
+      }
       for (let e = 0; e < count; e++) {
         const f = e + 1 === count ? 0 : e + 1, za = cz[e], zb = cz[f];
         if (za > NEAR) { const w = 1 / za; sx[n] = W / 2 + cx[e] * F * w; syy[n] = H / 2 - cyy[e] * F * w; sw[n] = w * (1 + bias); n++; }
@@ -220,12 +227,23 @@ export function createRenderer(world: World, look: Look = FULL) {
       haze += (haze * haze - haze) * clear; // no pow(): this runs for every polygon
       const rgba = ((ground && photo ? 0xfe000000 : 0xff000000) | ((b + (HAZE[2] - b) * haze) << 16) | ((g + (HAZE[1] - g) * haze) << 8) | (r + (HAZE[0] - r) * haze)) >>> 0;
       for (let k = 1; k + 1 < n; k++) fill(0, k, k + 1, rgba, shadow);
+      // in the dark a distant lamp is still a point of light
+      if (glow && air.night) {
+        let x = 0, y = 0, w = 0;
+        for (let k = 0; k < n; k++) { x += sx[k]; y += syy[k]; w += sw[k]; }
+        x = Math.round(x / n) - 1; y = Math.round(y / n) - 1; w /= n;
+        for (let j = Math.max(y0, y); j < Math.min(y1, y + 2); j++)
+          for (let i = Math.max(0, x); i < Math.min(W, x + 2); i++) {
+            const at = (j - y0) * W + i;
+            if (w * 1.01 > depth[at]) { depth[at] = w * 1.01; pixels[at] = rgba; }
+          }
+      }
     };
 
     const polygon = (f: Flat) => {
       count = 0;
       for (const p of f.p) vertex(p[0], p[1], p[2]);
-      draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow);
+      draw(f.rgb[0], f.rgb[1], f.rgb[2], f.bias, f.shadow, false, f.glow);
     };
 
     /** Is a sphere outside what this band can see? */
@@ -330,9 +348,9 @@ export function createRenderer(world: World, look: Look = FULL) {
 
     for (const f of fixed) {
       const d = Math.hypot(f.p[0][0] - px, f.p[0][2] - pz);
-      if (d < view.distance && d < f.near) polygon(f);
+      if (d < view.distance && (d < f.near || (f.glow && air.night && d < 9000))) polygon(f);
     }
     for (const f of moving) polygon(lit(f, sun));
-    photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear }, W, H, y0, y1, pixels, depth);
+    photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear, sky: air }, W, H, y0, y1, pixels, depth);
   }
 }

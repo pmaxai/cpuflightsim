@@ -1,5 +1,6 @@
 import { exposure, SUN } from './look';
 import { CELL, hash, TILE, type World } from './world';
+import type { Sky } from './weather';
 
 /*
  * The realistic ground: polygons only say where the ground is, and its colour is then found
@@ -11,7 +12,6 @@ const WARP = 512, WARP_PER = 1 / 6; // a table that bends the borders between ki
 
 const SIZE = 2048, MASK = SIZE - 1;   // cells in the map around the aircraft
 const TEX = 512, TEXEL = 4;           // texture size and metres per texel: it repeats every 2 km
-const HAZE = [186, 214, 236];
 const OFF = 1 << 20;                    // keeps numbers positive, so that "| 0" rounds down
 const PER_CELL = 1 / CELL, PER_TEXEL = 1 / TEXEL, BROAD = 1 / 610;
 
@@ -109,13 +109,29 @@ const PAINT: ((u: number, v: number) => RGB)[] = [
   },
 ];
 
+const WHITE: RGB = [228, 233, 241], RUST: RGB = [176, 104, 40];
+const toward = (c: RGB, to: RGB, k: number): RGB => [c[0] + (to[0] - c[0]) * k, c[1] + (to[1] - c[1]) * k, c[2] + (to[2] - c[2]) * k];
+/** What autumn (1) and winter (2) do to each kind of ground. */
+function seasonal(kind: number, season: number, c: RGB, u: number, v: number): RGB {
+  if (season === 0 || kind === M.water || kind === M.snow) return c;
+  const n = noise(u, v, 70, 51), green = c[1] - Math.max(c[0], c[2]) > 8;
+  if (season === 1) {
+    if (kind === M.forest) return toward(c, RUST, Math.max(0, noise(u, v, 90, 50) - 0.35) * 1.3);
+    return green ? [c[0] * 1.2, c[1] * 0.95, c[2] * 0.8] : c;
+  }
+  if (kind === M.forest) return toward(c, WHITE, Math.max(0.12, Math.min(0.75, (n - 0.25) * 1.7)));
+  if (kind === M.rock) return toward(c, WHITE, Math.max(0, Math.min(1, (n - 0.3) * 1.8)));
+  if (kind === M.town || kind === M.city) return toward(c, WHITE, 0.25 + n * 0.45);
+  return toward(c, WHITE, 0.72 + n * 0.25);
+}
+
 /** Each kind's texture in all sizes, as r, g, b in one number. */
-function paintTextures(): Int32Array[][] {
-  return PAINT.map(paint => {
+function paintTextures(season: number): Int32Array[][] {
+  return PAINT.map((paint, kind) => {
     let level = new Int32Array(TEX * TEX);
     for (let v = 0; v < TEX; v++)
       for (let u = 0; u < TEX; u++) {
-        const [r, g, b] = paint(u, v);
+        const [r, g, b] = seasonal(kind, season, paint(u, v), u, v);
         level[v * TEX + u] = (Math.min(255, r) << 16) | (Math.min(255, g) << 8) | Math.min(255, b);
       }
     const levels = [level];
@@ -133,10 +149,13 @@ function paintTextures(): Int32Array[][] {
   });
 }
 
-export interface Camera { px: number; py: number; pz: number; cy: number; sy: number; cp: number; sp: number; cr: number; sr: number; F: number; distance: number; clear: number }
+export interface Camera { px: number; py: number; pz: number; cy: number; sy: number; cp: number; sp: number; cr: number; sr: number; F: number; distance: number; clear: number; sky: Sky }
 
 export function createPhoto(world: World) {
-  const textures = paintTextures();
+  const seasons: Int32Array[][][] = [];
+  // lamps and lit windows seen at night, on a grid of 7 m that repeats every 3.6 km
+  const lamps = new Uint8Array(512 * 512);
+  for (let v = 0; v < 512; v++) for (let u = 0; u < 512; u++) lamps[v * 512 + u] = hash(u + 71, v + 13) * 1000;
   const kinds = new Uint8Array(SIZE * SIZE), direct = new Uint8Array(SIZE * SIZE), open = new Uint8Array(SIZE * SIZE).fill(200);
   const filled = new Int32Array((SIZE / 16) * (SIZE / 16)).fill(-1); // which version of which chunk is in the map
   // 256 x 256 of smooth noise, two independent values
@@ -201,7 +220,8 @@ export function createPhoto(world: World) {
 
     /** Colours the ground and sky pixels of rows y0..y1. Ground pixels are marked by their alpha. */
     paint(c: Camera, W: number, H: number, y0: number, y1: number, pixels: Uint32Array, depth: Float32Array) {
-      const { px, py, pz, F } = c;
+      const { px, py, pz, F, sky: air } = c, HAZE = air.haze, { tint: light, night, cloud: threshold, cloudRgb } = air;
+      const textures = (seasons[air.season] ??= paintTextures(air.season));
       let index = 0;
       for (let y = y0; y < y1; y++) {
         // the ray through the first pixel of the row, and its change from pixel to pixel (at distance 1 ahead)
@@ -255,11 +275,19 @@ export function createPhoto(world: World) {
             haze += (haze * haze - haze) * c.clear;
             // broad patches of lighter and darker, so that the repeats do not show
             const tint = (0.88 + soft[((((wz * BROAD + OFF) | 0) & 255) << 8) | (((wx * BROAD + OFF) | 0) & 255)] * 0.24) * (mark === 0xfd ? 0.6 : 1) * (1 - haze);
-            mr = (1.02 * sun + 0.50 * sky) * tint; mg = (0.95 * sun + 0.55 * sky) * tint; mb = (0.82 * sun + 0.66 * sky) * tint;
+            const beam = sun * air.sun, dome = sky * air.ambient, k = tint;
+            mr = (1.02 * beam + 0.50 * dome) * k * light[0]; mg = (0.95 * beam + 0.55 * dome) * k * light[1]; mb = (0.82 * beam + 0.66 * dome) * k * light[2];
             ar = HAZE[0] * haze; ag = HAZE[1] * haze; ab = HAZE[2] * haze;
           }
           last = w;
           const n = TEX >> level, s = PER_TEXEL / (1 << level);
+          // lamps in the dark: denser in the middle of towns
+          if (night && (kind === M.town || kind === M.city) && lamps[((((wz / 7 + OFF) | 0) & 511) << 9) | (((wx / 7 + OFF) | 0) & 511)] < (kind === M.city ? 45 : 16)) {
+            const k = 1 - haze * 0.8;
+            pixels[index] = 0xff000000 | ((110 * k + ab * 0.2) << 16) | ((200 * k + ag * 0.2) << 8) | (255 * k);
+            done = -2;
+            continue;
+          }
           const texel = textures[kind][level][((((wz * s + OFF) | 0) & (n - 1)) * n) + (((wx * s + OFF) | 0) & (n - 1))];
           let r = ((texel >> 16) & 255) * mr + ar, g = ((texel >> 8) & 255) * mg + ag, b = (texel & 255) * mb + ab;
           if (kind === M.water) { // mirrors the sky when seen flat
@@ -275,16 +303,20 @@ export function createPhoto(world: World) {
         let cx = a0 * c.cy + b0 * c.sy, cz = -a0 * c.sy + b0 * c.cy, cu = up0;
         for (let x = 0; x < W; x++, index++, cx += drx, cu += dry, cz += drz) {
           if (depth[index] !== 0 || cu <= 0.012) continue;
+          if (night && threshold > 0.4) { // stars, fixed to the sky
+            const l = 420 / Math.sqrt(cx * cx + cu * cu + cz * cz);
+            if (hash((cx * l + OFF) | 0, ((cz * l + OFF) | 0) * 911 + ((cu * l) | 0)) < 0.0009) pixels[index] = 0xfff0e8e0;
+          }
           const t = (3500 - py) / cu, wx = px + cx * t, wz = pz + cz * t;
           const gx = wx / 130, gz = wz / 130, i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
           const at = (a: number, b: number) => soft[((b & 255) << 8) | (a & 255)];
           const big = (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fz) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fz;
           const wisps = soft[((((wz / 31) | 0) & 255) << 8) | (((wx / 31) | 0) & 255)];
-          let cover = Math.min(1, (big * 0.8 + wisps * 0.2 - 0.52) * 4);
+          let cover = Math.min(1, (big * 0.8 + wisps * 0.2 - threshold) * 4);
           if (cover <= 0) continue;
           cover *= Math.max(0, 1 - t * Math.sqrt(cx * cx + cz * cz) / 60000);
           const p = pixels[index], r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
-          pixels[index] = 0xff000000 | ((b + (250 - b) * cover) << 16) | ((g + (249 - g) * cover) << 8) | (r + (248 - r) * cover);
+          pixels[index] = 0xff000000 | ((b + (cloudRgb[2] - b) * cover) << 16) | ((g + (cloudRgb[1] - g) * cover) << 8) | (r + (cloudRgb[0] - r) * cover);
         }
       }
     },

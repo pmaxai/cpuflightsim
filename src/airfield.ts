@@ -95,7 +95,7 @@ function runway(p: Pen, a: Airport, o: number) {
     }
   }
   for (let s = 0; s <= L; s += 60) // edge lights
-    for (const side of [-1, 1]) p.block(s, o + side * (half + 1.5), 0.35, 0.35, 0, 0.7, ['#fff4c0', '#e8d890', '#ffffff'], 900, false);
+    for (const side of [-1, 1]) p.block(s, o + side * (half + 1.5), 0.35, 0.35, 0, 0.7, ['#fff4c0', '#e8d890', '#fff4c0'], 900, false);
 }
 
 // ---------------------------------------------------------------- what stands on the field

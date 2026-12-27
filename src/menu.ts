@@ -1,15 +1,16 @@
 import { FLEET } from './aircraft';
 import { WINDS } from './flight';
 import { placeById, PLACES } from './places';
+import { SEASONS, TIMES, WEATHERS } from './weather';
 
 /** What the next flight will be. */
-export interface Choice { place: string; airport: number; destination: number; plane: number; wind: number; sound: number }
-export type Row = 'continue' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'sound' | 'start' | 'info';
+export interface Choice { place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number }
+export type Row = 'continue' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'sound' | 'start' | 'info';
 export interface Menu { choice: Choice; row: Row; flying: boolean; info?: boolean } // flying: there is a flight to go back to
 
-export const DEFAULT_CHOICE: Choice = { place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2 };
+export const DEFAULT_CHOICE: Choice = { place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0 };
 export const SOUNDS = [['off', 0], ['quiet', 0.15], ['normal', 0.4], ['loud', 0.9]] as const;
-export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'place', 'airport', 'destination', 'plane', 'wind', 'sound', 'start', 'info'];
+export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season', 'sound', 'start', 'info'];
 
 /** Whose work the sim shows: title, text, link. The licences ask for these to be given. */
 const INFO: [string, string, string?][] = [
@@ -31,6 +32,9 @@ export function checked(c: Partial<Choice> | null): Choice {
     plane: index(out.plane, FLEET.length, 0),
     wind: index(out.wind, WINDS.length, 0),
     sound: index(out.sound, SOUNDS.length, DEFAULT_CHOICE.sound),
+    time: index(out.time, TIMES.length, 0),
+    weather: index(out.weather, WEATHERS.length, 0),
+    season: index(out.season, SEASONS.length, 0),
   };
 }
 
@@ -60,6 +64,9 @@ export function menuKey(m: Menu, code: string): { menu: Menu; action?: 'start' |
   if (m.row === 'destination') c.destination = next(c.destination, airports);
   if (m.row === 'plane') c.plane = next(c.plane, FLEET.length);
   if (m.row === 'wind') c.wind = next(c.wind, WINDS.length);
+  if (m.row === 'time') c.time = next(c.time, TIMES.length);
+  if (m.row === 'weather') c.weather = next(c.weather, WEATHERS.length);
+  if (m.row === 'season') c.season = next(c.season, SEASONS.length);
   if (m.row === 'sound') c.sound = next(c.sound, SOUNDS.length);
   return { menu: { ...m, choice: checked(c) } };
 }
@@ -106,7 +113,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     add(line, 'span', value, 'flex:1;text-align:center');
     arrow('>', 'ArrowRight');
     line.onclick = () => press(row, 'ArrowRight');
-    add(box, 'div', note, 'font-size:12px;color:#8a9bb0;margin:0 8px 4px 128px;min-height:15px');
+    if (note) add(box, 'div', note, 'font-size:12px;color:#8a9bb0;margin:0 8px 4px 128px');
   };
   const button = (row: Row, text: string) => {
     const b = add(box, 'div', text, `text-align:center;padding:8px;margin:6px 0;border-radius:4px;cursor:pointer;background:${m.row === row ? '#2d8a4e' : '#26384d'}`);
@@ -119,6 +126,9 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   field('destination', 'Fly to', `${place.airports[c.destination].code} ${place.airports[c.destination].name}`, place.airports[c.destination].note);
   field('plane', 'Aircraft', FLEET[c.plane].name, '');
   field('wind', 'Wind', WINDS[c.wind].speed ? `${Math.round(WINDS[c.wind].speed * 3.6)} km/h from ${WINDS[c.wind].from}` : 'calm', '');
+  field('time', 'Time', TIMES[c.time], '');
+  field('weather', 'Weather', WEATHERS[c.weather], '');
+  field('season', 'Season', SEASONS[c.season], c.weather === 5 && c.season !== 2 ? 'Snowfall brings winter with it' : '');
   field('sound', 'Sound', SOUNDS[c.sound][0], 'Y mutes in flight');
   button('start', m.flying ? 'Start new flight' : 'Fly');
   add(box, 'div', busy || 'Arrows choose, Enter confirms' + (m.flying ? ', Esc continues' : '. Esc opens this menu in flight'), 'font-size:13px;margin-top:6px;color:#cde');
