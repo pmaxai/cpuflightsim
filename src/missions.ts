@@ -34,7 +34,7 @@ export const MISSIONS: Mission[] = [
   { ...day, id: 'ring', name: 'Red Bull Ring from above', about: 'One lap of the circuit through the rings, in the aerobatic plane.', plane: AEROBATIC, at: 'LOXZ',
     air: [47.213, 14.735, 830, 70], rings: [[47.2200, 14.7651, 770], [47.2225, 14.7580, 790], [47.2263, 14.7545, 820], [47.2259, 14.7620, 820], [47.2243, 14.7600, 800], [47.2229, 14.7640, 780], [47.2208, 14.7702, 760]] },
   { ...day, id: 'crosswind', name: 'Landing: crosswind at Vienna', about: 'Grey sky and a stiff wind across the runway.', plane: TURBOPROP, at: 'LOWW', final: 4000, land: true, weather: 2, wind: 2 },
-  { ...day, id: 'snow', name: 'Landing: snow at Niederoblarn', about: 'A short strip in falling snow. Come in slowly.', plane: TRAINER, at: 'LOIH', final: 2500, land: true, weather: 5, season: 2 },
+  { ...day, id: 'snow', name: 'Landing: snow at Hohenems', about: 'A short strip in falling snow. Come in slowly.', plane: TRAINER, at: 'LOIH', final: 2500, land: true, weather: 5, season: 2 },
   { ...day, id: 'innsbruck', name: 'Landing: evening in Innsbruck', about: 'The airliner down the Inn valley, mountains on both sides.', plane: AIRLINER, at: 'LOWI', final: 6000, land: true, time: 1 },
   { ...day, id: 'night', name: 'Landing: night into Graz', about: 'Follow the lights and the hoops.', plane: BIZJET, at: 'LOWG', final: 6000, land: true, time: 2 },
   { ...day, id: 'deadstick', name: 'Glider: home to Zeltweg', about: 'No engine. Turn back, keep the speed near 110 km/h and land at Zeltweg.', plane: GLIDER, at: 'LOXZ',
