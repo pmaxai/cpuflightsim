@@ -51,11 +51,17 @@ async function load(id: string): Promise<Base | null> {
 /** A place ready to fly: its world, and the stream of terrain tiles if it has one. */
 async function open(id: string, airport: number) {
   const base = await load(id), world = placeById(id).create(base);
-  if (!base) return { id, base, world, stream: null };
-  const stream = createStream(world.terrain, (world as RealWorld).tiles, FILES[id], (ti, tj, tile) => pool?.detail({ ti, tj, tile }));
+  if (!base) return { id, base, world, stream: null, extras: undefined };
+  const real = world as RealWorld, extras = new Map<string, Uint8Array>();
+  const stream = createStream(world.terrain, real.tiles, FILES[id], (ti, tj, tile, extra) => {
+    if (extra) extras.set(`${ti},${tj}`, extra);
+    else extras.delete(`${ti},${tj}`);
+    if (extra || !tile) real.detail(ti, tj, extra);
+    pool?.detail({ ti, tj, tile, extra });
+  }, FILES[`${id}-osm`]);
   const a = world.airports[airport];
   await stream.ensure(a.x, a.z, NEAR);
-  return { id, base, world, stream };
+  return { id, base, world, stream, extras };
 }
 const NEAR = 14000; // metres of detailed terrain kept around the aircraft
 let pool: ReturnType<typeof createPool> | undefined;
@@ -138,7 +144,7 @@ function startPool(count: number) {
   if (here.stream)
     for (const [id, tile] of (world as RealWorld).tiles) {
       const [ti, tj] = id.split(',').map(Number);
-      pool.detail({ ti, tj, tile });
+      pool.detail({ ti, tj, tile, extra: here.extras?.get(id) ?? null });
     }
 }
 startPool(THREADS[0]);

@@ -6,7 +6,7 @@ import type { Face, Tile } from './world';
 /** Sent once, first: which world to draw, and its data if it is a real one. */
 export interface Init { init: true; place: string; base: Base | null }
 /** Detailed terrain that has arrived, or (without data) is to be forgotten. */
-export interface Detail { ti: number; tj: number; tile: Tile | null }
+export interface Detail { ti: number; tj: number; tile: Tile | null; extra: Uint8Array | null } // extra: lines and buildings
 export interface Job { view: View; moving: Face[]; W: number; H: number; y0: number; y1: number; buffer: ArrayBuffer }
 export interface Done { y0: number; ms: number; buffer: ArrayBuffer }
 
@@ -21,9 +21,12 @@ scope.onmessage = ({ data: message }) => {
     return;
   }
   if ('tile' in message) {
-    const { ti, tj, tile } = message;
-    if (tile) world.tiles.set(`${ti},${tj}`, tile);
-    else {
+    const { ti, tj, tile, extra } = message;
+    if (tile) {
+      world.tiles.set(`${ti},${tj}`, tile);
+      if (extra) world.detail(ti, tj, extra);
+    } else {
+      world.detail(ti, tj, null);
       world.tiles.delete(`${ti},${tj}`);
       render.forget(ti, tj);
     }

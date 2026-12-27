@@ -25,7 +25,9 @@ export interface World {
   cover(x: number, z: number): 'tree' | 'house' | null;
   outside: { height: number; kind: number }; // beyond the edge of a map that has no overview
   peaks: { rock: number; snow: number };     // heights where the map turns grey and white
-  roads?: import('./roads').Route[];         // main roads and railways, for their traffic and the map
+  roads?: import('./roads').Route[];         // roads and railways, for their traffic
+  mapRoads?: import('./roads').Route[];      // the main ones over the whole map, for the map
+  details?: Map<string, import('./osm').Detail>; // lines and buildings of the tiles that are here, by "ti,tj"
   credit?: string;                           // whose data the map shows
   track?: { name: string; line: [number, number][]; lap?: [number, number, number][] }; // a race circuit, for the map
 }

@@ -61,7 +61,7 @@ export const MISSIONS: Mission[] = [
   { ...day, id: 'danube', name: 'Low along the Danube', about: 'The Wachau from Melk to Krems, fast and low.', plane: FIGHTER, at: 'LOAV',
     air: [48.205, 15.27, 600, 45], time: 1, season: 1, rings: [[48.235, 15.345, 420], [48.310, 15.405, 420], [48.366, 15.420, 420], [48.398, 15.465, 420], [48.392, 15.530, 420], [48.405, 15.600, 420]] },
   { ...day, id: 'rescue-zell', name: 'Rescue: above Kaprun', about: 'A climber is waiting high on the mountain. Set down by the marker, then take him to hospital in Zell am See.', plane: HELI, at: 'LOWZ',
-    pads: [[47.20458, 12.69322], [47.31837, 12.79494]] },
+    pads: [[47.20458, 12.69322], [47.32012, 12.79554]] },
   { ...day, id: 'rescue-innsbruck', name: 'Rescue: Patscherkofel', about: 'Fetch a skier from the summit of the Patscherkofel and fly him to the clinic in Innsbruck.', plane: HELI, at: 'LOWI',
     pads: [[47.20839, 11.46073], [47.26, 11.385]], season: 2 },
   { ...day, id: 'rescue-rax', name: 'Rescue: night on the Rax', about: 'A hiker is lost on the plateau of the Rax. Bring her down to Wiener Neustadt. It is dark.', plane: HELI, at: 'LOAV',

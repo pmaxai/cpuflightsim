@@ -22,8 +22,9 @@ export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : 
 const INFO: [string, string, string?][] = [
   ['Heights', "Sonny's LiDAR Digital Terrain Models of Europe, licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changed: resampled to 75 m; water, airports and the circuit levelled.", 'https://sonny.4lima.de'],
   ['Rivers, lakes and built-up areas', 'Natural Earth, public domain.', 'https://www.naturalearthdata.com'],
+  ['Roads, rivers, buildings, woods and fields', '(c) OpenStreetMap contributors, Open Database License (ODbL) 1.0 (openstreetmap.org/copyright), from the extracts of Geofabrik. Changed: simplified, rasterised to 75 m, buildings reduced to boxes.', 'https://www.openstreetmap.org/copyright'],
   ['Circuit outline', 'bacinger/f1-circuits, Copyright (c) 2019-2025 Tomislav Bacinger, MIT License. The sim is not affiliated with the circuit or its owner.', 'https://github.com/bacinger/f1-circuits'],
-  ['The sim', 'CPU Flight Sim, Apache License 2.0. Fields, woods, streets and most buildings are invented. Not for real navigation.', 'https://github.com/pmaxai/cpuflightsim'],
+  ['The sim', 'CPU Flight Sim, Apache License 2.0. The look of fields, woods, streets and buildings is invented. Not for real navigation.', 'https://github.com/pmaxai/cpuflightsim'],
 ];
 
 /** How to fly, in the order one needs it. */

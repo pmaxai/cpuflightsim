@@ -3,11 +3,12 @@
  */
 import { hash, type Face, type Vec3 } from './world';
 
-export interface Route { kind: number; p: number[] } // kind 0 motorway, 1 railway, 2 country road, 3 to 5 rivers; p: x, y, z of each point
+export interface Route { kind: number; p: number[]; oneway?: boolean } // kind 0 motorway, 1 railway, 2 country road, 3 to 5 rivers; p: x, y, z of each point
 
-const WIDTH = [22, 9, 8, 12, 22, 36], SEEN = [15000, 8000, 6000, 7000, 11000, 15000];
-const COLOUR = ['#8a8c8e', '#776658', '#7d7f82', '#41708c', '#3d6b8a', '#3a6786'];
-export const isRiver = (r: Route) => r.kind >= 3;
+export const SEEN = [15000, 8000, 6000, 7000, 11000, 15000, 3500];
+const WIDTH = [22, 9, 8, 12, 22, 36, 6];
+const COLOUR = ['#8a8c8e', '#776658', '#7d7f82', '#41708c', '#3d6b8a', '#3a6786', '#85868a'];
+export const isRiver = (r: Route) => r.kind >= 3 && r.kind <= 5;
 
 const point = (r: Route, n: number): Vec3 => [r.p[n * 3], r.p[n * 3 + 1], r.p[n * 3 + 2]];
 /** Half the width to the right of the way from a to b. */
@@ -42,8 +43,9 @@ export function roadFaces(routes: Route[]): Face[] {
         const [fx, fz] = right(a, b, from), [tx, tz] = right(a, b, to);
         faces.push({ c, bias, near, p: [[a[0] + fx, a[1], a[2] + fz], [b[0] + fx, b[1], b[2] + fz], [b[0] + tx, b[1], b[2] + tz], [a[0] + tx, a[1], a[2] + tz]] });
       };
-      strip(-WIDTH[r.kind] / 2, WIDTH[r.kind] / 2, COLOUR[r.kind], isRiver(r) ? 0.002 : 0.003, SEEN[r.kind]); // roads cross above rivers
-      if (r.kind === 0) strip(-0.8, 0.8, '#c9ccc4', 0.0045, 1800); // the barrier down the middle
+      const wide = r.oneway ? 12 : WIDTH[r.kind]; // a motorway mapped as two carriageways
+      strip(-wide / 2, wide / 2, COLOUR[r.kind], isRiver(r) ? 0.002 : 0.003, SEEN[r.kind]); // roads cross above rivers
+      if (r.kind === 0 && !r.oneway) strip(-0.8, 0.8, '#c9ccc4', 0.0045, 1800); // the barrier down the middle
       else if (r.kind === 1) for (const side of [-1.6, 1.6]) strip(side - 0.25, side + 0.25, '#b7bcc2', 0.0045, 900); // rails
     }
   return faces;
@@ -124,8 +126,9 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
         const reach = night ? 6000 : rail ? 4500 : 2200;
         if (Math.hypot(t.a[0] - x, t.a[1] - y, t.a[2] - z) > reach) continue;
         // on the right of the road each way; a railway has one train now and then
-        for (const way of rail ? [t.route % 2 ? 1 : -1] : [1, -1]) {
-          const lane = routes[t.route].kind === 2;
+        const oneway = routes[t.route].oneway;
+        for (const way of rail ? [t.route % 2 ? 1 : -1] : oneway ? [1] : [1, -1]) {
+          const lane = routes[t.route].kind === 2 || routes[t.route].kind === 6;
           const speed = (rail ? 33 : lane ? 18 : 30) * way, gap = rail ? 9000 : lane ? 700 : 260, cars = rail ? 7 : 1, length = rail ? 26 : 0;
           const lo = t.from - speed * time, hi = t.to - speed * time;
           for (let n = Math.ceil(lo / gap); n * gap < hi + cars * length; n++)
@@ -134,7 +137,7 @@ export function trafficOnRoutes(routes: Route[] | undefined, time: number, x: nu
               if (along < t.from || along >= t.to) continue;
               const f = (along - t.from) / (t.to - t.from);
               const s = (t.b[0] - t.a[0]) / (t.to - t.from), c = (t.b[2] - t.a[2]) / (t.to - t.from);
-              const off = rail ? 0 : way * (lane ? 2 : 5.5);
+              const off = rail || oneway ? 0 : way * (lane ? 2 : 5.5);
               const at: Vec3 = [t.a[0] + (t.b[0] - t.a[0]) * f + c * off, t.a[1] + (t.b[1] - t.a[1]) * f, t.a[2] + (t.b[2] - t.a[2]) * f - s * off];
               const pick = hash(n, t.route * 7 + way + 3);
               if (night) {

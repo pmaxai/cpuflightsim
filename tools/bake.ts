@@ -4,7 +4,7 @@
  * cuts the result into tiles. Usage (from the repository root): npm run bake -- area.raw
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import austria from '../places/austria.json';
 import roadSpec from '../places/roads.json';
 import south from '../places/south.json';
@@ -20,7 +20,7 @@ import type { AirportSpec, PlaceSpec } from '../src/spec';
 import { CELL, COARSE, createBuilder, TILE } from '../src/world';
 import { buildCircuit } from './circuit';
 import { landmark, type Built } from './landmarks';
-import { packRoutes } from '../src/roads';
+import { packRoutes, type Route } from '../src/roads';
 import { routes } from './roads';
 import { streams } from './streams';
 
@@ -38,6 +38,30 @@ const raw = readFileSync(process.argv[2]), end = raw.indexOf(10);
 const { i0, j0, cols, rows } = JSON.parse(raw.subarray(0, end).toString());
 const n = cols * rows, heights = new Int16Array(raw.buffer.slice(raw.byteOffset + end + 1, raw.byteOffset + end + 1 + 2 * n));
 const grid: Grid = { height: Float32Array.from(heights), cover: new Uint8Array(raw.subarray(end + 1 + 2 * n)), i0, j0, cols, rows };
+/**
+ * What OpenStreetMap says about the ground (tools/fetch_osm.py) takes the place of guesses:
+ * cover 1 water, 2 town, 4 forest, 5 farmland, 6 grass, 7 other open land, 8 rock, 9 ice.
+ */
+if (process.argv[3]) {
+  const all = gunzipSync(readFileSync(`${process.argv[3]}/ground.bin.gz`)), at = all.indexOf(10);
+  const g = JSON.parse(all.subarray(0, at).toString()) as Grid, cells = all.subarray(at + 1);
+  const COVER = [0, 7, 4, 2, 2, 1, 5, 6, 8, 9]; // by the class there
+  for (let j = Math.max(j0, g.j0); j < Math.min(j0 + rows, g.j0 + g.rows); j++)
+    for (let i = Math.max(i0, g.i0); i < Math.min(i0 + cols, g.i0 + g.cols); i++) {
+      const c = cells[(j - g.j0) * g.cols + i - g.i0];
+      if (c) grid.cover[(j - j0) * cols + i - i0] = COVER[c];
+    }
+  // ponds, pools and basins would each be a lake of 75 m: only water with water around it counts
+  const was = grid.cover.slice();
+  for (let j = 1; j < rows - 1; j++)
+    for (let i = 1; i < cols - 1; i++) {
+      const k = j * cols + i;
+      if (was[k] !== 1) continue;
+      let beside = 0;
+      for (const d of [-cols - 1, -cols, -cols + 1, -1, 1, cols - 1, cols, cols + 1]) if (was[k + d] === 1) beside++;
+      if (beside < 3) grid.cover[k] = 7;
+    }
+}
 const index = (i: number, j: number) => Math.max(0, Math.min(rows - 1, j - j0)) * cols + Math.max(0, Math.min(cols - 1, i - i0));
 
 /** The height of the ground, as the game will draw it. */
@@ -157,11 +181,30 @@ for (const [lat, lon, above] of REGIONS.flatMap(r => r.rings)) {
   rings.push({ x, y: ground(x, z) + above, z, heading: 0 });
 }
 
-const roads = routes(roadSpec, at, grid, ground, airports, track?.line).concat(streams(grid, ground, airports, track?.line));
+// with OpenStreetMap, roads and rivers come with the tiles (tools/osm.ts); only the map's main ones are kept here.
+// Without it, they are worked out from the heights.
+const roads = process.argv[3] ? [] : routes(roadSpec, at, grid, ground, airports, track?.line).concat(streams(grid, ground, airports, track?.line));
+const mapRoads = process.argv[3] ? mapLines(`${process.argv[3]}/lines.json.gz`) : undefined;
+
+/** Motorways, railways and rivers, coarsely. */
+function mapLines(file: string): Route[] {
+  const out: Route[] = [];
+  for (const line of JSON.parse(gunzipSync(readFileSync(file)).toString()) as number[][]) {
+    const kind = [0, 1, -1, -1, 4][line[0]];
+    if (kind < 0) continue;
+    const p: number[] = [];
+    for (let k = 1; k < line.length; k += 2) {
+      const [x, z] = at(line[k + 1] / 1e5, line[k] / 1e5);
+      if (!p.length || k + 2 >= line.length || Math.hypot(x - p[p.length - 3], z - p[p.length - 1]) > 250) p.push(Math.round(x), 0, Math.round(z));
+    }
+    if (p.length > 6 || Math.hypot(p[p.length - 3] - p[0], p[p.length - 1] - p[2]) > 200) out.push({ kind, p });
+  }
+  return out;
+}
 
 const meta: Meta = {
   name: austria.name, credit: austria.credit, i0, j0, cols, rows, rock: austria.rock, snow: austria.snow,
-  airports, rings: [...rings, ...laps], faces, boxes, track, roads: packRoutes(roads),
+  airports, rings: [...rings, ...laps], faces, boxes, track, roads: packRoutes(roads), mapRoads: mapRoads && packRoutes(mapRoads),
   places: REGIONS.flatMap(r => r.towns).map(([name, lat, lon]) => { const [x, z] = at(+lat, +lon); return { name: String(name), x, z }; }),
 };
 
@@ -188,4 +231,4 @@ const overview = cut(i0, j0, cols / COARSE + 1, rows / COARSE + 1, COARSE, COARS
 save('base', Buffer.concat([Buffer.from(JSON.stringify(meta, (_, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v) + '\n'), overview]));
 for (let tj = j0 / TILE; tj < (j0 + rows) / TILE; tj++)
   for (let ti = i0 / TILE; ti < (i0 + cols) / TILE; ti++) save(`${ti}_${tj}`, cut(ti * TILE, tj * TILE, TILE + 1, TILE + 1, 1, 0));
-console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces, ${churches} village churches, ${roads.reduce((s, r) => s + r.p.length / 3, 0)} points of road, rail and river`);
+console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces, ${churches} village churches, ${[...roads, ...mapRoads ?? []].reduce((s, r) => s + r.p.length / 3, 0)} points of road, rail and river`);

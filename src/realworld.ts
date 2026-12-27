@@ -1,6 +1,7 @@
 import type { Airport } from './airports';
 import { local, nearRunway, onRunway, runwayHeight } from './airports';
 import { decodeGrid } from './codec';
+import { CHUNK_SIDE, decodeDetail, squareId, type Detail } from './osm';
 import { roadCell, roadCells, roadFaces, unpackRoutes, type Route } from './roads';
 import { CELL, COARSE, GROUND, hash, sample, TILE, type Box, type Face, type Ring, type Terrain, type Tile, type World } from './world';
 
@@ -15,6 +16,7 @@ export interface Meta {
   airports: Airport[]; places: World['places']; rings: Ring[]; faces: Face[]; boxes: Box[];
   track?: World['track'];
   roads?: Route[];
+  mapRoads?: Route[];
 }
 export interface Base { meta: Meta; height: Int16Array; cover: Uint8Array } // the overview
 
@@ -26,7 +28,11 @@ export function decodeBase(bytes: Uint8Array): Base {
 }
 export const decodeTile = (bytes: Uint8Array): Tile => decodeGrid(bytes, TILE + 1);
 
-export interface RealWorld extends World { tiles: Map<string, Tile> } // the detail that is here, by "ti,tj"
+export interface RealWorld extends World {
+  tiles: Map<string, Tile>;   // the detail that is here, by "ti,tj"
+  /** Takes in the lines and buildings of a tile (its heights must be here), or forgets them. */
+  detail(ti: number, tj: number, bytes: Uint8Array | null): void;
+}
 
 export function createRealWorld({ meta, height, cover }: Base): RealWorld {
   const { i0, j0, cols, rows, rock, snow } = meta, wide = cols / COARSE + 1;
@@ -59,8 +65,44 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
 
   const roads = unpackRoutes(meta.roads);
   const busy = roadCells(roads);
+  const details = new Map<string, Detail>();
+  const detailAt = (x: number, z: number) => details.get(`${Math.floor(x / (TILE * CELL))},${Math.floor(z / (TILE * CELL))}`);
+  /** The lines of a tile laid on its ground, in stretches short enough to follow it. */
+  function lay(ti: number, tj: number, bytes: Uint8Array): Detail {
+    const { lines, start, buildings, x, z } = decodeDetail(bytes, ti, tj);
+    const squares = new Map<number, Route[]>(), routes: Route[] = [];
+    const high = (px: number, pz: number) => Math.round((Math.max(ground(px, pz), ground(px + 8, pz), ground(px - 8, pz), ground(px, pz + 8), ground(px, pz - 8)) + 0.8) * 10) / 10;
+    for (const line of lines) {
+      const p: number[] = [];
+      let lx = line.p[0], lz = line.p[1], ly = high(lx, lz);
+      p.push(lx, ly, lz);
+      for (let k = 2; k < line.p.length; k += 2) {
+        const bx = line.p[k], bz = line.p[k + 1], ax = lx, az = lz, n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 80));
+        for (let i = 1; i <= n; i++) {
+          const px = ax + ((bx - ax) * i) / n, pz = az + ((bz - az) * i) / n, py = high(px, pz);
+          if (!runways.some(a => { const q = local(a, px, pz); return q.along > -60 && q.along < a.length + 60 && Math.abs(q.across) < a.width / 2 + 40; })
+            && !track.has(`${Math.floor(px / 40)},${Math.floor(pz / 40)}`)) {
+            const id = squareId(Math.floor((px + lx) / 2 / CHUNK_SIDE), Math.floor((pz + lz) / 2 / CHUNK_SIDE));
+            let list = squares.get(id);
+            if (!list) squares.set(id, list = []);
+            list.push({ kind: line.kind, oneway: line.kind === 0, p: [lx, ly, lz, px, py, pz] });
+          }
+          p.push(px, py, pz);
+          lx = px; ly = py; lz = pz;
+        }
+      }
+      routes.push({ kind: line.kind, oneway: line.kind === 0, p });
+    }
+    return { routes, squares, busy: roadCells(routes), buildings, start, x, z };
+  }
 
-  return {
+  const world: RealWorld = {
+    details, mapRoads: meta.mapRoads && unpackRoutes(meta.mapRoads),
+    detail(ti, tj, bytes) {
+      if (bytes) details.set(`${ti},${tj}`, lay(ti, tj, bytes));
+      else details.delete(`${ti},${tj}`);
+      world.roads = roads.concat(...[...details.values()].map(d => d.routes));
+    },
     name: meta.name, credit: meta.credit, track: meta.track, airports: meta.airports, places: meta.places,
     faces: meta.faces.concat(roadFaces(roads)), roads, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
     // on a runway, what one stands on is the paving: the stored land is in whole metres, just below it
@@ -80,15 +122,23 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
       if (h > rock || slope > 1.1) return GROUND.rock;
       // blocks of houses, darker ones and parks
       if (c === 2) return [GROUND.town, GROUND.town, GROUND.town2, GROUND.town2, GROUND.sand, GROUND.field3][Math.floor(hash(i >> 1, j >> 1) * 6)];
-      return c !== 3 && wooded(i, j, h, slope) ? GROUND.forest : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);
+      if (c === 4) return GROUND.forest;
+      if (c === 8) return GROUND.rock;
+      if (c === 9) return GROUND.snow;
+      return c !== 3 && (c < 5 ? wooded(i, j, h, slope) : false) ? GROUND.forest : 1 + Math.floor(hash(i >> 2, j >> 2) * 3);
     },
     cover(x, z) {
       const c = cell(x, z);
       if (c === 1 || c === 3 || nearRunway(meta.airports, x, z) || track.has(`${Math.floor(x / 40)},${Math.floor(z / 40)}`) || busy.has(roadCell(Math.floor(x / 40), Math.floor(z / 40)))) return null;
-      if (c === 2) return 'house';
+      const here = detailAt(x, z);
+      if (here?.busy.has(roadCell(Math.floor(x / 40), Math.floor(z / 40)))) return null;
+      if (c === 2) return here ? null : 'house'; // where the real buildings are known, none are made up
+      if (c === 4) return 'tree';
+      if (c > 4) return null; // mapped as something else than wood
       const slope = Math.hypot(ground(x + 40, z) - ground(x - 40, z), ground(x, z + 40) - ground(x, z - 40)) / 80;
       return wooded(Math.floor(x / CELL), Math.floor(z / CELL), ground(x, z), slope) ? 'tree' : null;
     },
     outside: { height: 200, kind: GROUND.field }, peaks: { rock, snow },
   };
+  return world;
 }

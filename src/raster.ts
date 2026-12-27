@@ -1,3 +1,5 @@
+import { BUILDING, squareId, STEP } from './osm';
+import { roadFaces, SEEN } from './roads';
 import { exposure, FULL, groundColor, SUN, type Look } from './look';
 import { createPhoto } from './photo';
 import { FINE, type Sky } from './weather';
@@ -51,6 +53,7 @@ export function createRenderer(world: World, look: Look = FULL) {
     const sizes = list.map(f => Math.max(...f.p.map(p => Math.hypot(p[0] - f.p[0][0], p[1] - f.p[0][1], p[2] - f.p[0][2]))));
     return { list, sizes, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 };
   });
+  const lines = new WeakMap<object, { list: ReturnType<typeof lit>[]; y: number; r: number }>();
   let painter: ReturnType<typeof createPhoto> | undefined; // made when first asked for
   let photo: typeof painter | null = null;
   const terrain = world.terrain, { coarse } = terrain;
@@ -275,6 +278,51 @@ export function createRenderer(world: World, look: Look = FULL) {
         || (below * d - b) / Math.hypot(1, below) > radius;
     };
 
+    /** The real buildings of a chunk: the large ones from further off, all of them close by. */
+    const buildings = (ci: number, cj: number, slant: number) => {
+      const ti = Math.floor(ci / PER), tj = Math.floor(cj / PER), detail = world.details?.get(`${ti},${tj}`);
+      if (!detail) return;
+      const chunk = (cj - tj * PER) * PER + ci - ti * PER, data = detail.buildings;
+      const most = slant < 900 ? 700 : slant < 1800 ? 260 : 90;
+      const end = Math.min(detail.start[chunk + 1], detail.start[chunk] + most);
+      for (let n = detail.start[chunk]; n < end; n++) {
+        const at = n * BUILDING;
+        const x = detail.x + data.getUint16(at, true) * STEP, z = detail.z + data.getUint16(at + 2, true) * STEP;
+        const long = data.getUint8(at + 4), wide = data.getUint8(at + 5), d = Math.hypot(x - px, z - pz);
+        if (long * F < d * 3.5) continue; // too small to make out
+        const y = world.heightAt(x, z), levels = data.getUint8(at + 7), pick = (x * 7 + z * 3) & 1023;
+        const h = levels ? levels * 3 + 0.5 : long * wide < 60 ? 3 : long * wide < 300 ? 5.5 + (pick % 3) : 8 + (pick % 4);
+        const top = y + h + wide * 0.3;
+        if (hidden(x, y + h / 2, z, long)) continue;
+        const turn = (data.getUint8(at + 6) * Math.PI) / 180, ax = (Math.sin(turn) * long) / 2, az = (Math.cos(turn) * long) / 2;
+        const bx = (Math.cos(turn) * wide) / 2, bz = (-Math.sin(turn) * wide) / 2;
+        const wall = (photo ? CALM_WALLS : WALLS)[pick % 4], roof = (photo ? CALM_ROOFS : ROOFS)[(pick >> 2) % 3];
+        const face = (shade: number, colour: readonly number[], points: number[]) => {
+          count = 0;
+          for (let k = 0; k < points.length; k += 3) vertex(points[k], points[k + 1], points[k + 2]);
+          draw(colour[0] * shade, colour[1] * shade, colour[2] * shade, 0.0005);
+        };
+        const x0 = x - ax - bx, z0 = z - az - bz, x1 = x + ax - bx, z1 = z + az - bz, x2 = x + ax + bx, z2 = z + az + bz, x3 = x - ax + bx, z3 = z - az + bz;
+        const h1 = y + h, low = y - 2;
+        // only the walls turned to the viewer
+        if ((px - x) * bx + (pz - z) * bz < 0) face(0.86, wall, [x0, low, z0, x1, low, z1, x1, h1, z1, x0, h1, z0]);
+        else face(1.04, wall, [x3, low, z3, x2, low, z2, x2, h1, z2, x3, h1, z3]);
+        const fore = (px - x) * ax + (pz - z) * az > 0;
+        if (fore) face(0.72, wall, [x1, low, z1, x2, low, z2, x2, h1, z2, x1, h1, z1]);
+        else face(0.78, wall, [x0, low, z0, x3, low, z3, x3, h1, z3, x0, h1, z0]);
+        if (long > 45 || levels > 4 || d > 1500) { // flat
+          face(1, roof, [x0, h1, z0, x1, h1, z1, x2, h1, z2, x3, h1, z3]);
+          continue;
+        }
+        // a pitched roof: two slopes and the gable that is seen
+        const ex = x + ax, ez = z + az, sx = x - ax, sz = z - az;
+        face(0.9, roof, [x0, h1, z0, x1, h1, z1, ex, top, ez, sx, top, sz]);
+        face(1.12, roof, [x3, h1, z3, x2, h1, z2, ex, top, ez, sx, top, sz]);
+        if (fore) face(0.72, wall, [x1, h1, z1, x2, h1, z2, ex, top, ez]);
+        else face(0.78, wall, [x0, h1, z0, x3, h1, z3, sx, top, sz]);
+      }
+    };
+
     // terrain: fine near the aircraft, coarse far away
     const span = CHUNK * CELL;
     const around = Math.ceil(view.distance / span) + 1;
@@ -329,6 +377,7 @@ export function createRenderer(world: World, look: Look = FULL) {
             corner(ai, aj); corner(bi, bj); corner(bi, bj, drop); corner(ai, aj, drop);
             draw(colors[k], colors[k + 1], colors[k + 2], 0, false, true);
           }
+      if (slant < 3500 && res === 1) buildings(ci, cj, slant);
       if (slant < 3500 && res === 1) {
         const list = objects(chunk);
         for (let n = 0; n < list.length; n += 5) {
@@ -373,6 +422,28 @@ export function createRenderer(world: World, look: Look = FULL) {
       }
     }
     for (const f of moving) polygon(lit(f, sun));
+    // lines of OpenStreetMap: made into faces for a square when it first comes into sight
+    if (world.details) {
+      const span = CHUNK * CELL, reach = Math.min(view.distance, SEEN[0]), around = Math.ceil(reach / span);
+      const hereI = Math.floor(px / span), hereJ = Math.floor(pz / span);
+      for (let cj = hereJ - around; cj <= hereJ + around; cj++)
+        for (let ci = hereI - around; ci <= hereI + around; ci++) {
+          const detail = world.details.get(`${Math.floor(ci / PER)},${Math.floor(cj / PER)}`);
+          const stretches = detail?.squares.get(squareId(ci, cj));
+          if (!stretches) continue;
+          const mx = (ci + 0.5) * span, mz = (cj + 0.5) * span, away = Math.hypot(mx - px, mz - pz);
+          if (away > reach + span) continue;
+          let made = lines.get(stretches);
+          if (!made) {
+            const list = roadFaces(stretches).map(f => lit(f, sun));
+            let low = Infinity, high = -Infinity;
+            for (const f of list) { low = Math.min(low, f.p[0][1]); high = Math.max(high, f.p[0][1]); }
+            lines.set(stretches, made = { list, y: (low + high) / 2, r: Math.hypot(span, high - low) });
+          }
+          if (hidden(mx, made.y, mz, made.r)) continue;
+          for (const f of made.list) if (away - span < f.near) polygon(f);
+        }
+    }
     photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear, sky: air }, W, H, y0, y1, pixels, depth);
   }
 }

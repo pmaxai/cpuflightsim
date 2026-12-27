@@ -217,13 +217,17 @@ export function createPhoto(world: World) {
 
   const material = (gi: number, gj: number, h: number, slope: number): number => {
     const kind = world.groundKind(gi, gj, h, slope), { rock, snow } = world.peaks;
+    const mapped = coverAt(gi, gj) ?? 0; // 4 to 9: forest, farmland, grass, other open land, rock, ice (see tools/bake.ts)
     const ragged = h + (soft[((gj >> 1) & 255) * 256 + ((gi >> 1) & 255)] - 0.5) * 420;
     if (kind === 0) return M.water;
     if (kind === 8 || kind === 9 || kind === 6 || builtUp(gi, gj)) // the middle of a large town is built densely
       return builtUp(gi - 12, gj) && builtUp(gi + 12, gj) && builtUp(gi, gj - 12) && builtUp(gi, gj + 12) ? M.city : M.town;
     if (kind === 5 ? slope < 0.85 : ragged > snow && slope < 0.85) return M.snow; // too steep and the rock shows
     if (kind === 4 || ragged > rock + 60 || slope > 1.1) return M.rock;
+    if (mapped === 4) return M.forest; // where OpenStreetMap says wood stands, it stands
     if (ragged > rock - 140) return M.alp;
+    if (mapped === 5) return M.farm;
+    if (mapped === 6) return M.meadow;
     if (kind === 7) return M.forest;
     if (coverAt(gi, gj) === 3) return M.meadow; // airfields and the circuit are mown grass
     return h > 850 || slope > 0.18 ? M.meadow : M.farm;

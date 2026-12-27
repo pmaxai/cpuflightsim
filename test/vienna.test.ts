@@ -16,7 +16,7 @@ test('the land is where it should be', () => {
   assert.ok(height(47.83, 16.77) < 125, 'Neusiedler See, about 115 m');
   assert.ok(world.isWater(...at(47.83, 16.77)), 'lake');
   assert.ok(!world.isWater(...at(48.2085, 16.3731)));
-  assert.equal(world.cover(...at(48.2, 16.37)), 'house');
+  assert.equal(world.cover(...at(48.2, 16.37)), null, 'no made-up house where the real ones are not yet here, and no tree');
 });
 
 test('runways are level or evenly sloped, dry and clear of buildings', () => {

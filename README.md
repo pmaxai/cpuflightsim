@@ -22,10 +22,9 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
   Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems and Punitz.
 - **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant
   wheel, the Bergisel ski jump. Summits and sights are named in the view.
-- **Rivers:** the big ones from map data, the smaller ones worked out from where water would run off the heights.
-- **Roads and railways:** the motorways and main lines of Austria follow the valleys, with cars, lorries and trains on
-  them (lamps only at night), and are drawn on the map. They are found from the heights between known towns, so they can be a few hundred
-  metres off the real course. Cable cars run up thirteen of the best known mountains, on fine days there are hot-air balloons, and sailing
+- **Real map:** every road down to the lesser through roads, the railways, the rivers, some four million buildings, and
+  where the woods, fields and towns are, from OpenStreetMap (Austria and South Tyrol). Cars, lorries and trains run on
+  them (lamps only at night). Cable cars run up thirteen of the best known mountains, on fine days there are hot-air balloons, and sailing
   boats on the larger lakes.
 - **Exploring:** fly close by a summit or a sight to collect it. The whole map (M) shows which are left, the menu counts
   them.
@@ -103,10 +102,9 @@ view distance.
 
 ## What is real and what is not
 
-Terrain, big rivers, lakes, the positions of airfields and landmarks, and the outline of the circuit are real, at a
-resolution of 75 m. Airfield layouts, buildings, woods, fields, streets, car parks and most landmark shapes are
-invented. Small lakes and streams and the lesser roads are missing; the smaller rivers are worked out from the
-heights and can stray from their beds. **Not for real navigation.**
+Terrain (75 m), roads, railways, rivers, lakes, the outlines and places of buildings, woods and fields, and the
+circuit's outline are real. How all of it looks is invented: the textures, the colours and shapes of houses, airfield
+layouts and most landmarks. Small streams and farm tracks are missing. **Not for real navigation.**
 
 ## Credits
 
@@ -115,6 +113,8 @@ heights and can stray from their beds. **Not for real navigation.**
   levelled.
 - Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain, with some
   towns and lakes added by hand.
+- Roads, railways, rivers, buildings, woods and fields: © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  contributors, Open Database License (ODbL) 1.0, from the extracts of Geofabrik.
 - Circuit outline: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), Copyright (c) 2019-2025 Tomislav
   Bacinger, MIT licence. The sim is not affiliated with the circuit or its owner; no logos are used.
 
@@ -138,6 +138,12 @@ is laid out and what is planned: [`REQUIREMENTS.md`](REQUIREMENTS.md).
 3. With the elevation tiles and Natural Earth files at hand:
 
         python3 tools/make_terrain.py HGT_DIR NATURAL_EARTH_DIR area.raw
-        npm run bake -- area.raw
+        npm run bake -- area.raw OSM_DIR
+        npm run osm -- OSM_DIR
+
+`OSM_DIR` holds the three files of the branch `mapdata`, which a GitHub job makes from OpenStreetMap
+(`.github/workflows/mapdata.yml`; push to the branch `fetch-mapdata` to run it again). `npm run osm` writes
+`data/austria-osm/`, which is not committed: the publishing job makes it anew. Without `OSM_DIR`, roads and rivers
+are worked out from the heights instead.
 
 Changes to airfields, buildings or the circuit need `npm run bake` again, as the ground is shaped there.
