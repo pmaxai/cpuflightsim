@@ -18,7 +18,9 @@ export function reversed(a: Airport): Airport {
 export function approach(s: State, a: Airport): Airport | null {
   for (const end of [a, reversed(a)]) {
     const p = local(end, s.x, s.z), turned = Math.cos(s.yaw - end.heading);
-    if (p.along < 100 && p.along > -9000 && Math.abs(p.across) < 250 + Math.max(0, -p.along) * 0.2 && turned > 0.5) return end;
+    // and not merely passing over, far above the glide path
+    const high = s.y - end.elevation > 250 + Math.max(0, -p.along) * Math.tan((end.glide * Math.PI) / 180) * 2;
+    if (p.along < 100 && p.along > -9000 && Math.abs(p.across) < 250 + Math.max(0, -p.along) * 0.2 && turned > 0.5 && !high) return end;
   }
   return null;
 }
