@@ -32,9 +32,4 @@ export interface PlaceSpec {
   builtup?: number[][]; lakes?: number[][]; // only used by tools/make_terrain.py
 }
 
-const STYLES: Record<string, string[]> = {
-  church: ['#b9ad95', '#9d927d', '#4a6b5a'], tower: ['#e0ddd2', '#c4c0b4', '#c0392b'], glass: ['#6f879d', '#566b80', '#a9bfd3'],
-  red: ['#c0392b', '#96281b', '#e8e2d0'], terminal: ['#c9d1d9', '#a9b2bc', '#56687a'], castle: ['#f2efe6', '#d8d5cc', '#b5482f'],
-  hangar: ['#b7bcc2', '#959aa0', '#5d6d7e'], hut: ['#8d5a3b', '#6f452d', '#4a2f20'],
-};
 

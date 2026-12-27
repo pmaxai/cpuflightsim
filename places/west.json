@@ -150,9 +150,9 @@
    "Bergisel",
    47.2492,
    11.3996,
-   6,
+   7,
    50,
-   "tower"
+   "jump"
   ],
   [
    "Mariendom Linz",
@@ -192,6 +192,38 @@
    12.1718,
    35,
    45,
+   "castle"
+  ],
+  [
+   "Festung Kufstein",
+   47.5839,
+   12.1736,
+   45,
+   40,
+   "castle"
+  ],
+  [
+   "Poestlingberg",
+   48.3246,
+   14.2586,
+   14,
+   55,
+   "church"
+  ],
+  [
+   "Hohenwerfen",
+   47.4829,
+   13.1891,
+   35,
+   45,
+   "castle"
+  ],
+  [
+   "Ambras Castle",
+   47.2565,
+   11.4337,
+   35,
+   35,
    "castle"
   ]
  ],

@@ -16,6 +16,7 @@ import type { Meta } from '../src/realworld';
 import type { AirportSpec, PlaceSpec } from '../src/spec';
 import { CELL, COARSE, createBuilder, TILE } from '../src/world';
 import { buildCircuit } from './circuit';
+import { landmark, type Built } from './landmarks';
 
 const REGIONS = [vienna, styria, west] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
 const OUT = `data/${austria.id}`;
@@ -41,12 +42,6 @@ const ground = (x: number, z: number) => {
 };
 
 type LatLon = number[];
-const STYLES: Record<string, string[]> = {
-  church: ['#b9ad95', '#9d927d', '#4a6b5a'], tower: ['#e0ddd2', '#c4c0b4', '#c0392b'], glass: ['#6f879d', '#566b80', '#a9bfd3'],
-  red: ['#c0392b', '#96281b', '#e8e2d0'], terminal: ['#c9d1d9', '#a9b2bc', '#56687a'], castle: ['#f2efe6', '#d8d5cc', '#b5482f'],
-  hangar: ['#b7bcc2', '#959aa0', '#5d6d7e'], hut: ['#8d5a3b', '#6f452d', '#4a2f20'],
-};
-
 function airport(spec: AirportSpec, project: typeof at): Airport {
   const strip = (x: number, z: number, heading: number, length: number): Airport => ({
     code: spec.code, name: spec.name, x, z, heading, length, width: spec.width,
@@ -103,10 +98,31 @@ airports.forEach((a, k) => {
   for (const r of all) flatten(grid, r);
 });
 
-const { faces, boxes, box } = createBuilder();
-for (const [, lat, lon, w, h, style] of REGIONS.flatMap(r => r.landmarks)) {
+const { faces, boxes } = createBuilder();
+const built: Built = { faces, boxes };
+const marks = REGIONS.flatMap(r => r.landmarks).map(([, lat, lon, w, h, style], n) => {
   const [x, z] = at(+lat, +lon);
-  box(x, z, +w, +h, STYLES[style], ground(x, z));
+  landmark(String(style), x, z, +w, +h, ground(x, z), n, built);
+  return [x, z] as const;
+});
+// a church in every town and village, where there is flat ground clear of landmarks and runways
+const clear = (x: number, z: number) =>
+  marks.every(([mx, mz]) => Math.hypot(x - mx, z - mz) > 450)
+  && airports.flatMap(a => [a, ...(a.also ?? [])]).every(a => { const p = local(a, x, z); return p.along < -900 || p.along > a.length + 900 || Math.abs(p.across) > 450; })
+  && grid.cover[index(Math.round(x / CELL), Math.round(z / CELL))] !== 1
+  && Math.max(Math.abs(ground(x + 30, z) - ground(x - 30, z)), Math.abs(ground(x, z + 30) - ground(x, z - 30))) < 8;
+let churches = 0;
+for (const [n, [name, lat, lon]] of REGIONS.flatMap(r => r.towns).entries()) {
+  // passes and mountains in the list of names are not places
+  if (ground(...at(+lat, +lon)) > 1500 || /berg$|Glockner|pass/i.test(String(name)) && ground(...at(+lat, +lon)) > 900) continue;
+  const [x0, z0] = at(+lat, +lon);
+  for (let k = 0; k < 40; k++) {
+    const r = 90 + k * 14, x = x0 + Math.cos(k * 2.4) * r, z = z0 + Math.sin(k * 2.4) * r;
+    if (!clear(x, z)) continue;
+    landmark('village', x, z, 8, 42 + (n % 4) * 5, ground(x, z), n, built);
+    churches++;
+    break;
+  }
 }
 airports.forEach((a, k) => {
   const made = airfield(a, specs[k].field, ground);
@@ -164,4 +180,4 @@ const overview = cut(i0, j0, cols / COARSE + 1, rows / COARSE + 1, COARSE, COARS
 save('base', Buffer.concat([Buffer.from(JSON.stringify(meta, (_, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v) + '\n'), overview]));
 for (let tj = j0 / TILE; tj < (j0 + rows) / TILE; tj++)
   for (let ti = i0 / TILE; ti < (i0 + cols) / TILE; ti++) save(`${ti}_${tj}`, cut(ti * TILE, tj * TILE, TILE + 1, TILE + 1, 1, 0));
-console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces`);
+console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces, ${churches} village churches`);

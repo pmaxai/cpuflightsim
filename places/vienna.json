@@ -16,10 +16,13 @@
     ["Donauturm", 48.2404, 16.41, 7, 252, "tower"],
     ["DC Tower", 48.2322, 16.4132, 22, 220, "glass"],
     ["Millennium Tower", 48.2405, 16.3855, 18, 171, "glass"],
-    ["Riesenrad", 48.2166, 16.3959, 6, 65, "red"],
+    ["Riesenrad", 48.2166, 16.3959, 6, 65, "wheel"],
     ["Rathaus", 48.2108, 16.3573, 30, 60, "church"],
     ["AKH", 48.2206, 16.347, 45, 85, "terminal"],
-    ["Bratislava Castle", 48.1421, 17.1, 40, 40, "castle"]
+    ["Bratislava Castle", 48.1421, 17.1, 40, 40, "castle"],
+    ["Schoenbrunn", 48.1845, 16.3122, 70, 34, "abbey"], ["Belvedere", 48.1915, 16.3809, 40, 30, "abbey"],
+    ["Melk Abbey", 48.2279, 15.3331, 55, 65, "abbey"], ["Goettweig Abbey", 48.3669, 15.6122, 55, 55, "abbey"],
+    ["Klosterneuburg", 48.3071, 16.3256, 45, 55, "abbey"], ["Liechtenstein Castle", 48.0857, 16.2661, 25, 45, "castle"]
   ],
   "towns": [
     ["Wien", 48.2085, 16.3731], ["Bratislava", 48.145, 17.107], ["St. Polten", 48.204, 15.624], ["Wr. Neustadt", 47.813, 16.245],
