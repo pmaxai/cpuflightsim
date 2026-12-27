@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { local, place, runwayHeight } from '../src/airports';
 import { autopilot } from '../src/autopilot';
 import { createState, neutral, step, STEP } from '../src/flight';
+import { PLACES } from '../src/places';
 import { createRenderer } from '../src/raster';
 import { at, world } from './austria';
 
@@ -69,4 +70,23 @@ test('the city renders', () => {
   const [x, z] = at(48.19, 16.37);
   render({ pos: [x, 600, z], yaw: 0, pitch: -0.3, roll: 0, distance: 12000 }, [], W, H, 0, H, pixels, new Float32Array(W * H));
   assert.ok(pixels.every(p => p >>> 24 === 255));
+});
+
+test('every airport can be taken off from', () => {
+  for (const [home, a] of world.airports.entries()) {
+    const jets = !PLACES[0].airports[home].short;
+    for (const plane of jets ? [0, 2, 3] : [0, 1]) {
+      const s = Object.assign(createState(world, 0, plane, home), { assist: true });
+      const rotate = [30, 34, 90, 72][plane];
+      for (let i = 0; i < 40 / STEP; i++) step(s, { ...neutral(), throttle: 1, pitch: !s.airborne && s.airspeed > rotate ? 1 : 0 }, world, STEP);
+      assert.ok(!s.crashed && s.airborne, `plane ${plane} from ${a.code}: ${s.msg}`);
+    }
+  }
+});
+
+test('the western half of the country is where it should be', () => {
+  assert.ok(height(47.0742, 12.6947) > 3600, 'Grossglockner, 3798 m');
+  assert.ok(height(47.2692, 11.3933) > 550 && height(47.2692, 11.3933) < 620, 'Innsbruck old town');
+  for (const [lat, lon, name] of [[47.55, 9.55, 'Bodensee'], [47.315, 12.8005, 'Zeller See'], [47.87, 13.54, 'Attersee'], [47.46, 11.71, 'Achensee']] as const)
+    assert.ok(world.isWater(...at(lat, lon)), name);
 });

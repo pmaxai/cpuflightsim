@@ -63,7 +63,7 @@ The top right shows thread count, view distance, canvas size, frames per second 
 
 
 The airports have markings, taxiways, aprons with parked aircraft, buildings, a tower and a windsock, built by [`src/airfield.ts`](src/airfield.ts) from a `field` entry in the place file. The layouts are invented; only runway positions and headings follow the real fields.
-Austria is one seamless map (so far Vienna, Styria and Carinthia, with LOAV, LOWW, LOGM, LOXZ, LOWG, LOWK and the Red Bull Ring): take off anywhere and fly to any other airport without a break. The sim holds a coarse overview of the whole area and downloads detailed 19 km tiles only around the aircraft. The data (`data/austria/`, 75 m grid, about 10 MB in all) is made by [`tools/make_terrain.py`](tools/make_terrain.py) and [`tools/bake.ts`](tools/bake.ts).
+The whole of Austria is one seamless map, with LOAV, LOWW, LOGM, LOXZ, LOWG, LOWK, LOWS, LOWI, LOWL, LOWZ, LOIH and the Red Bull Ring: take off anywhere and fly to any other airport without a break. The sim holds a coarse overview of the whole area and downloads detailed 19 km tiles only around the aircraft. The data (`data/austria/`, 75 m grid, about 26 MB in all) is made by [`tools/make_terrain.py`](tools/make_terrain.py) and [`tools/bake.ts`](tools/bake.ts).
 
 - Heights: Sonny's LiDAR Digital Terrain Models of Europe, <https://sonny.4lima.de>, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: resampled to 75 m, water and airport areas levelled.
 - Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain, with some towns and lakes added by hand.
@@ -73,7 +73,7 @@ Buildings, woods and fields are generated, apart from a few Vienna and Bratislav
 
 ## Extending the map
 
-1. Widen `bounds` in [`places/austria.json`](places/austria.json) if needed, and describe the new region in `places/<region>.json` (see [`places/styria.json`](places/styria.json)): airports, landmarks, town names, rings.
+1. Widen `bounds` in [`places/austria.json`](places/austria.json) if needed, and describe the new region in `places/<region>.json` (see [`places/styria.json`](places/styria.json), and add it where the other regions are listed): airports, landmarks, town names, rings.
 2. Add the region to the lists in `tools/make_terrain.py`, `tools/bake.ts` and `src/places.ts`.
 3. With the elevation tiles and Natural Earth files at hand:
 

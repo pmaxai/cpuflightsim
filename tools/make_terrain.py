@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw
 
 CELL, TILE = 75.0, 256
 config = json.loads(Path('places/austria.json').read_text())
-regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria')]
+regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west')]
 (LAT0, LON0), ((south, west), (north, east)) = config['origin'], config['bounds']
 M_LAT = 111200.0
 M_LON = 111320.0 * math.cos(math.radians(LAT0))
@@ -45,8 +45,7 @@ for la in range(math.floor(lat_all[0] - 0.01), math.floor(lat_all[-1] + 0.01) + 
     for lo in range(math.floor(lon_all[0] - 0.01), math.floor(lon_all[-1] + 0.01) + 1):
         f = hgt_dir / f'N{la:02}E{lo:03}.hgt'
         if f.exists():
-            t = np.fromfile(f, '>i2').reshape(3601, 3601).astype(np.float32)
-            t[t < -100] = np.nan
+            t = np.fromfile(f, '>i2').reshape(3601, 3601).astype('<i2') # kept small: there are many
             tiles[la, lo] = t
 print('source tiles', sorted(tiles))
 for dz in offsets:
@@ -60,8 +59,11 @@ for dz in offsets:
             row, col = (la + 1 - lat[j]) * 3600, (lon[i] - lo) * 3600
             r, c = np.minimum(row.astype(int), 3599), np.minimum(col.astype(int), 3599)
             v, u = (row - r).astype(np.float32)[:, None], (col - c).astype(np.float32)[None, :]
-            a, b = t[np.ix_(r, c)], t[np.ix_(r, c + 1)]
-            d, e = t[np.ix_(r + 1, c)], t[np.ix_(r + 1, c + 1)]
+            def corner(dr, dc):
+                part = t[np.ix_(r + dr, c + dc)].astype(np.float32)
+                part[part < -100] = np.nan
+                return part
+            a, b, d, e = corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)
             sample[np.ix_(j, i)] = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v
         total += sample
 height = total / 9
@@ -108,6 +110,8 @@ level = height.copy()
 # Natural Earth rivers are coarse, far too coarse for a gorge. So the river is traced anew:
 # the cheapest path from where it enters the map to where it leaves, staying near the
 # Natural Earth line, where every metre above the low ground there costs extra.
+small = np.minimum.reduceat(np.minimum.reduceat(height, range(0, ROWS, 8), axis=0), range(0, COLS, 8), axis=1)
+
 def trace(points, corridor):
     """points: the river's line in cells, inside the map. Returns the traced cells."""
     mask = Image.new('1', (COLS, ROWS))
@@ -124,7 +128,6 @@ def trace(points, corridor):
     # the valley floor around each cell, to measure heights against
     r = corridor
     floor = {}
-    small = np.array([[height[j:j + 8, i:i + 8].min() for i in range(0, COLS, 8)] for j in range(0, ROWS, 8)])
     def base(i, j):
         key = (i // 8, j // 8)
         if key not in floor:
@@ -185,6 +188,10 @@ for lat, lon, radius in (b for r in regions for b in r.get('builtup', [])):
     d = np.hypot(gx - x, gy - y) * CELL + 180 * np.sin(np.arctan2(gy - y, gx - x) * 5 + lat * 1000)
     part = cover[y - n:y + n, x - n:x + n]
     part[(d < radius) & (part == 0)] = 2
+
+# nobody builds up a mountainside
+gz, gx = np.gradient(height, CELL)
+cover[(cover == 2) & (np.hypot(gx, gz) > 0.22)] = 0
 
 # lakes it lacks: in the laser data a lake is perfectly flat, so flood outwards from a point in it
 for lat, lon in (p for r in regions for p in r.get('lakes', [])):

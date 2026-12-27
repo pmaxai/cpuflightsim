@@ -30,7 +30,7 @@ test('a flight in progress can be continued', () => {
 });
 
 test('a stored choice that no longer fits is repaired', () => {
-  assert.deepEqual(checked({ place: 'gone', airport: 9, plane: -1, wind: 1 }), { ...DEFAULT_CHOICE, wind: 1 });
+  assert.deepEqual(checked({ place: 'gone', airport: 99, plane: -1, wind: 1 }), { ...DEFAULT_CHOICE, wind: 1 });
   assert.deepEqual(checked(null), DEFAULT_CHOICE);
 });
 

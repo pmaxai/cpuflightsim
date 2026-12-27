@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import austria from '../places/austria.json';
 import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
+import west from '../places/west.json';
 import { local, place, runwayHeight, type Airport } from '../src/airports';
 import { airfield, levelled } from '../src/airfield';
 import { encodeGrid } from '../src/codec';
@@ -16,7 +17,7 @@ import type { AirportSpec, PlaceSpec } from '../src/spec';
 import { CELL, COARSE, createBuilder, TILE } from '../src/world';
 import { buildCircuit } from './circuit';
 
-const REGIONS = [vienna, styria] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
+const REGIONS = [vienna, styria, west] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
 const OUT = `data/${austria.id}`;
 
 /** Metres east and north of the map's origin (the same formula as in the Python tool). */

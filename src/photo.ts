@@ -160,7 +160,7 @@ export function createPhoto(world: World) {
     if (kind === 0) return M.water;
     if (kind === 8 || kind === 9 || kind === 6 || builtUp(gi, gj)) // the middle of a large town is built densely
       return builtUp(gi - 12, gj) && builtUp(gi + 12, gj) && builtUp(gi, gj - 12) && builtUp(gi, gj + 12) ? M.city : M.town;
-    if (kind === 5 || (ragged > snow && slope < 0.9)) return M.snow;
+    if (kind === 5 ? slope < 0.85 : ragged > snow && slope < 0.85) return M.snow; // too steep and the rock shows
     if (kind === 4 || ragged > rock + 60 || slope > 1.1) return M.rock;
     if (ragged > rock - 140) return M.alp;
     if (kind === 7) return M.forest;

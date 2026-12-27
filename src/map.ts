@@ -6,32 +6,36 @@ const PIXELS = 512;
 const AROUND = 30000; // metres shown by the corner map
 
 /** A picture of a square of the world from above. */
-function picture(world: World, cx: number, cz: number, width: number, pixels: number) {
+function picture(world: World, cx: number, cz: number, width: number, pixels: number, tall = width) {
+  const rows = Math.round((pixels * tall) / width);
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = pixels;
+  canvas.width = pixels;
+  canvas.height = rows;
   const g = canvas.getContext('2d')!;
-  const image = g.createImageData(pixels, pixels);
-  for (let j = 0; j < pixels; j++)
+  const image = g.createImageData(pixels, rows);
+  for (let j = 0; j < rows; j++)
     for (let i = 0; i < pixels; i++) {
-      const x = cx + ((i + 0.5) / pixels - 0.5) * width, z = cz + (0.5 - (j + 0.5) / pixels) * width;
+      const x = cx + ((i + 0.5) / pixels - 0.5) * width, z = cz + (0.5 - (j + 0.5) / rows) * tall;
       const h = world.heightAt(x, z), cover = world.cover(x, z);
       const c = world.isWater(x, z) ? [52, 110, 168] : cover === 'house' ? [160, 145, 135] : h > world.peaks.snow ? [235, 238, 242] : h > world.peaks.rock ? [128, 116, 100]
         : cover === 'tree' ? [52, 96, 52] : [70 + h / 8, 122 + h / 20, 62];
       image.data.set([c[0], c[1], c[2], 255], (j * pixels + i) * 4);
     }
   g.putImageData(image, 0, 0);
-  return { canvas, cx, cz, width };
+  return { canvas, cx, cz, width, tall };
 }
 
 export function createMap(world: World) {
   const { i0, j0, cols, rows } = world.terrain;
-  const width = Math.max(cols, rows) * CELL, mx = (i0 + cols / 2) * CELL, mz = (j0 + rows / 2) * CELL;
+  const width = cols * CELL, tall = rows * CELL, mx = (i0 + cols / 2) * CELL, mz = (j0 + rows / 2) * CELL;
   let whole: ReturnType<typeof picture> | undefined, local: ReturnType<typeof picture> | undefined, age = 0;
 
   /** size 1: corner map of the surroundings; size 2: the whole world. */
   return function drawMap(ctx: CanvasRenderingContext2D, W: number, H: number, s: State, destination: number, size: number): void {
     if (!size) return;
-    const side = size === 1 ? Math.min(230, H * 0.4) : Math.min(W, H) - 140;
+    // the whole map has the shape of the land
+    const side = size === 1 ? Math.min(230, H * 0.4) : Math.min(W - 20, ((H - 140) * width) / tall);
+    const high = size === 1 ? side : (side * tall) / width;
     const left = size === 1 ? W - side - 10 : (W - side) / 2, top = size === 1 ? 84 : 46;
     const range = size === 1 ? AROUND : width; // metres shown
     const cx = size === 1 ? s.x : mx, cz = size === 1 ? s.z : mz;
@@ -40,18 +44,18 @@ export function createMap(world: World) {
       local = picture(world, s.x, s.z, AROUND + 6000, 180);
       age = 0;
     }
-    const shown = size === 1 ? local! : (whole ??= picture(world, mx, mz, width, PIXELS));
+    const shown = size === 1 ? local! : (whole ??= picture(world, mx, mz, width, PIXELS * 1.5, tall));
     const k = side / range;
-    const at = (x: number, z: number): [number, number] => [left + side / 2 + (x - cx) * k, top + side / 2 - (z - cz) * k];
+    const at = (x: number, z: number): [number, number] => [left + side / 2 + (x - cx) * k, top + high / 2 - (z - cz) * k];
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left, top, side, side);
+    ctx.rect(left, top, side, high);
     ctx.clip();
     ctx.fillStyle = world.outside.kind ? '#555a52' : '#346ea8';
-    ctx.fillRect(left, top, side, side);
-    const [x0, y0] = at(shown.cx - shown.width / 2, shown.cz + shown.width / 2);
-    ctx.drawImage(shown.canvas, x0, y0, shown.width * k, shown.width * k);
+    ctx.fillRect(left, top, side, high);
+    const [x0, y0] = at(shown.cx - shown.width / 2, shown.cz + shown.tall / 2);
+    ctx.drawImage(shown.canvas, x0, y0, shown.width * k, shown.tall * k);
 
     const [px, py] = at(s.x, s.z);
     const goal = world.airports[destination];
@@ -78,8 +82,12 @@ export function createMap(world: World) {
     ctx.fillStyle = '#ffd';
     ctx.strokeStyle = '#000';
     ctx.lineWidth = 3;
+    // a name is left out where it would run into an airport's code or another name
+    const taken = world.airports.map(a => at(...place(a, a.length / 2, 0))).map(([x, y]) => [x - 20, y - 20, x + 20, y - 4]);
     for (const p of world.places) {
-      const [x, y] = at(p.x, p.z);
+      const [x, y] = at(p.x, p.z), half = ctx.measureText(p.name).width / 2, box = [x - half, y - 10, x + half, y + 2];
+      if (taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+      taken.push(box);
       ctx.strokeText(p.name, x, y);
       ctx.fillText(p.name, x, y);
     }
@@ -111,6 +119,6 @@ export function createMap(world: World) {
     ctx.restore();
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
-    ctx.strokeRect(left, top, side, side);
+    ctx.strokeRect(left, top, side, high);
   };
 }

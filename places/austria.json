@@ -1,10 +1,10 @@
 {
   "id": "austria",
-  "name": "Austria (so far: Vienna, Styria, Carinthia)",
-  "about": "Real terrain, one seamless map: fly from Vienna to Zeltweg, Graz or Klagenfurt",
+  "name": "Austria",
+  "about": "Real terrain, one seamless map: fly from Vienna to Innsbruck, Salzburg or Zeltweg",
   "credit": "Terrain: sonny.4lima.de (CC BY 4.0). Circuit: T. Bacinger (MIT)",
   "origin": [47.6, 13.35],
-  "bounds": [[46.36, 13.72], [48.64, 17.28]],
-  "rock": 1800,
-  "snow": 2100
+  "bounds": [[46.36, 9.50], [49.02, 17.28]],
+  "rock": 2100,
+  "snow": 2700
 }
