@@ -185,6 +185,20 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
         faces.push({ c: color, p: [beside(i, s * d, h), beside(j, s * d, h), beside(j, s * (d + 2.6), h + 1.5), beside(i, s * (d + 2.6), h + 1.5)] });
       }
     }
+    // people, seen from close by: two heads and shoulders to each bit of a row
+    const shirts = ['#f4f4f4', '#e8c23a', '#d94b3d', '#3f74c9', '#2b2b30', '#58a55c'];
+    for (let i = a; i < b; i++)
+      for (let row = 0; row < stand.rows; row++)
+        for (const part of [0.15, 0.6]) {
+          const at = hash(i * 31 + row, part * 100), color = shirts[Math.floor(hash(row * 7 + part * 10, i) * shirts.length)];
+          if (at < 0.25) continue; // an empty seat
+          const d = front + row * 2.6 + 1, h = 1.5 + row * 1.5 + 0.6;
+          const mix = (m: number, up: number): Vec3 => {
+            const u = beside(i, s * d, h + up), v = beside(i + 1, s * d, h + up);
+            return [u[0] + (v[0] - u[0]) * m, u[1] + (v[1] - u[1]) * m, u[2] + (v[2] - u[2]) * m];
+          };
+          faces.push({ c: color, near: 450, p: [mix(part, 0), mix(part + 0.14, 0), mix(part + 0.14, 1.1), mix(part, 1.1)] });
+        }
     const back = front + stand.rows * 2.6, top = 1.5 + stand.rows * 1.5;
     block(a, b, s * back, s * (back + 1.5), -14, top + 1, ['#9aa1a9', '#80878f', '#b9bfc6']);
     block(a, b, s * (front - 0.5), s * front, -14, 1.5, ['#b9bfc6', '#9aa1a9', '#d0d5da'], false);
@@ -195,6 +209,51 @@ export function buildCircuit(spec: CircuitSpec, at: (lat: number, lon: number) =
         for (const d of [back + 0.5]) faces.push({ c: '#6d747c', near: 2500, p: [beside(i, s * d, top), beside(i, s * (d + 0.6), top), beside(i, s * (d + 0.6), top + 4.2), beside(i, s * d, top + 4.2)] });
       }
     }
+  }
+
+  // boards counting down to the hard braking points
+  for (let i = 0; i < n; i++) {
+    const before = (k: number) => Math.abs(pts[wrap(k)].turn);
+    if (!(before(i) > 1 / 90 && before(i - 1) <= 1 / 90 && [...Array(20).keys()].every(k => before(i - 2 - k) < 1 / 300))) continue;
+    const outer = -Math.sign(pts[wrap(i)].turn);
+    [6, 12, 18].forEach((steps, bars) => {
+      const at = i - steps, d = outer * (half + 5);
+      faces.push({ c: '#f4f4f4', near: 1500, p: [beside(at, d, 0.4), beside(at, d + outer * 2.2, 0.4), beside(at, d + outer * 2.2, 2.4), beside(at, d, 2.4)] });
+      for (let k = 0; k <= bars; k++)
+        faces.push({ c: '#1d2a38', near: 500, bias: 0.004, p: [beside(at, d + outer * (0.3 + k * 0.65), 0.8), beside(at, d + outer * (0.7 + k * 0.65), 0.8), beside(at, d + outer * (0.7 + k * 0.65), 2), beside(at, d + outer * (0.3 + k * 0.65), 2)] });
+    });
+  }
+
+  /** A small upright box standing on the land, turned along the lap at point i. */
+  const thing = (i: number, across: number, ahead: number, length: number, width: number, tall: number, color: string, roof: string, near?: number) => {
+    const p = pts[wrap(i)], x = p.x + p.dz * across + p.dx * ahead, z = p.z - p.dx * across + p.dz * ahead, y = ground(x, z) - 0.1;
+    const corner = (u: number, v: number, h: number): Vec3 => [x + p.dx * u + p.dz * v, y + h, z + p.dz * u - p.dx * v];
+    const c = [[-length / 2, -width / 2], [length / 2, -width / 2], [length / 2, width / 2], [-length / 2, width / 2]];
+    c.forEach(([u, v], e) => {
+      const [u1, v1] = c[(e + 1) % 4];
+      faces.push({ c: color, near, p: [corner(u, v, 0), corner(u1, v1, 0), corner(u1, v1, tall), corner(u, v, tall)] });
+    });
+    faces.push({ c: roof, near, p: c.map(([u, v]) => corner(u, v, tall)) });
+  };
+  // the paddock behind the garages: team lorries side by side, and their hospitality behind
+  {
+    const s = spec.pit.side, start = index(spec.pit.from) - n, teams = ['#c9ced6', '#d94b3d', '#27408f', '#2f8a6a', '#e07b23', '#f2f2f2'];
+    for (let k = 0; k < 22; k++) {
+      const i = start + 8 + k * 2;
+      thing(i, s * (half + 54), 0, 4, 14, 3.8, teams[k % teams.length], '#e9ebee', 3000);
+      if (k % 2 === 0) thing(i, s * (half + 76), 4, 12, 9, 5, '#dfe3e8', teams[(k / 2) % teams.length], 3000);
+    }
+  }
+  // visitors' cars in rows on the meadows behind the two biggest stands
+  for (const stand of spec.stands.filter(st => st.rows >= 9)) {
+    const [a, b] = range(stand.from, stand.to), s = stand.side, back = half + stand.gap + stand.rows * 2.6;
+    const paint = ['#e8e8ea', '#9aa0a8', '#2c2f36', '#b03a32', '#2f5aa8', '#d8d8d8'];
+    for (let row = 0; row < 5; row++)
+      for (let i = a; i < b; i++) {
+        const across = s * (back + 30 + row * 11);
+        if (hash(i * 13 + row, row * 5 + 3) < 0.25 || !clear(beside(i, across), 30, i)) continue;
+        thing(i, across, 0, 2, 4.4, 1.5, paint[Math.floor(hash(i, row) * paint.length)], '#6d747c', 900);
+      }
   }
 
   return {
