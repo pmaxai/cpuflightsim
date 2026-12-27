@@ -8,6 +8,7 @@ import { createChase, createFlyby, eyeCamera, VIEWS } from './camera';
 import type { State } from './flight';
 import { drawCockpit, drawFlightPath } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
+import { arm, createRadio, listen, nearestAirfield, stepTroubles } from './events';
 import { createInput } from './input';
 import { checked, menuKey, PICTURES, showMenu, SOUNDS, type Choice, type Menu } from './menu';
 import { placeById } from './places';
@@ -119,11 +120,15 @@ let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
 let run: Run | undefined;
 let freeRings = world.rings;
+let radio = createRadio(), speaking = true;
 const restart = (plane: number) => {
   if (run) return fly(run.mission);
   const a = world.airports[home];
   here.stream?.ensure(a.x, a.z, NEAR).catch(() => {});
-  return { ...createState(world, state.wind, plane, home), assist };
+  const fresh = { ...createState(world, state.wind, plane, home), assist };
+  arm(fresh, chosen.troubles, Math.random());
+  radio = createRadio();
+  return fresh;
 };
 /** Sets up a task from its beginning: its rings, weather and aircraft. */
 function fly(mission: Run['mission']) {
@@ -206,7 +211,10 @@ async function start(choice: Choice) {
     home = choice.airport;
     destination = choice.destination;
     state = { ...createState(world, choice.wind, choice.plane, home), assist };
+    arm(state, choice.troubles, Math.random());
   }
+  radio = createRadio();
+  speaking = choice.radio === 0;
   loading = false;
   menu = null;
   redraw = true;
@@ -222,6 +230,7 @@ function pressMenu(code: string) {
       volume = menu.choice.sound;
       picture = menu.choice.picture;
       names = menu.choice.names === 0;
+      speaking = menu.choice.radio === 0;
       if (!run) setSky(menu.choice);
       redraw = true;
       menu = null;
@@ -319,6 +328,11 @@ async function frame(now: number) {
   if (!menu && !waiting) airTime += dt;
   for (; pending >= STEP; pending -= STEP) {
     step(state, autopilot(state, c, world.airports[destination], STEP, world), world, STEP);
+    if (!run && stepTroubles(state, world, STEP)) {
+      state.autopilot = null;
+      destination = nearestAirfield(state, world, n => !!placeById(here.id).airports[n].short);
+    }
+    listen(radio, state, world, STEP);
     if (run) advance(run, state, world, STEP);
     if ((sinceTaped += STEP) >= 1 / RATE && !state.crashed) {
       sinceTaped -= 1 / RATE;
@@ -411,6 +425,16 @@ async function frame(now: number) {
     if (r) rating = { r, best: record(r, shown.plane), until: now + 9000, plane: shown.plane };
   }
   if (rating && (now > rating.until || (shown.airborne && (shown.flown ?? 0) > 5))) rating = undefined;
+  if (speaking && !replay && radio.time < radio.until && radio.text) {
+    g.font = '14px monospace';
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(10,18,30,.6)';
+    const wide = g.measureText(radio.text).width + 20;
+    g.fillRect((W - wide) / 2, run ? 152 : 60, wide, 22);
+    g.fillStyle = '#ffd9a0';
+    g.fillText(radio.text, W / 2, run ? 168 : 76, W - 30);
+    g.textAlign = 'left';
+  }
   if (run) drawMission(g, W, H, run, shown, world.rings);
   if (rating && !replay) drawRating(g, W, H, rating.r, rating.best);
   if (replay) {

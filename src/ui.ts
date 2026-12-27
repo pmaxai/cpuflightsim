@@ -27,6 +27,12 @@ export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: St
   const wind = WINDS[s.wind];
   const windText = wind.speed ? `${Math.round(wind.speed * 3.6)} km/h from ${wind.from}, ground speed ${Math.round(Math.hypot(s.vel[0], s.vel[2]) * 3.6)}` : 'calm';
   g.fillText(`THROTTLE ${Math.round(s.thr * 100)}%${s.braking ? '  BRAKES' : ''}${s.afterburner ? ' + AFTERBURNER' : ''}   FLAPS ${FLEET[s.plane].flapDegrees[s.flaps]}   ASSIST ${FLEET[s.plane].fbw ? 'fly-by-wire' : s.assist ? 'on' : 'off'}   TRIM ${FLEET[s.plane].fbw || s.assist ? 'auto' : ((s.trim * 180) / Math.PI).toFixed(1)}   WIND ${windText}`, 14, H - 38);
+  if (s.fuel !== undefined || (s.power ?? 1) < 1) {
+    const low = (s.fuel ?? 1) <= 0.25 || (s.power ?? 1) < 1;
+    g.fillStyle = low ? '#ff6a5a' : '#fff';
+    g.fillText([s.fuel === undefined ? '' : `FUEL ${Math.ceil(s.fuel * 100)}%`, (s.power ?? 1) < 1 ? `ENGINE POWER ${Math.round((s.power ?? 1) * 100)}%` : ''].join('   ').trim(), 14, 92);
+    g.fillStyle = '#fff';
+  }
   g.font = '13px monospace';
   g.fillText('W/S throttle  Arrows fly  F/V flaps  Space brake  1-6/U plane  7-9 field  P to  Z auto  M map  C camera  Enter replay  X look  R restart  0 hoops  Y sound  Esc menu', 14, H - 14, W - 28);
   g.textAlign = 'right';

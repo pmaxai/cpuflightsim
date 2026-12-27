@@ -45,6 +45,9 @@ export interface State {
   airspeed: number; alpha: number; mach: number;
   braking: boolean;
   airborne: boolean; crashed: boolean; touch?: Touch; flown?: number;
+  power?: number;                    // share of the engines still working; unset: nothing can go wrong
+  fuel?: number;                     // share of the tank left; unset: it never runs out
+  failIn?: number;                   // seconds of flight until an engine fails
   warmth?: number;                   // how good the day is for rising air; unset: the air stands still
   lift?: number;                     // how fast the air around the aircraft rises, m/s
   heli?: HeliMemory;
@@ -150,7 +153,8 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   const flow = unit(air);
   const liftDir = unit(add(s.up, flow, -dot(s.up, flow)));
   let force: Vec3 = [0, -craft.mass * G, 0];
-  force = add(force, s.fwd, s.thr * engineThrust(craft, Math.max(0, along), height) * (s.afterburner ? craft.afterburner ?? 1 : 1));
+  const engines = s.fuel === 0 ? 0 : s.power ?? 1;
+  force = add(force, s.fwd, s.thr * engines * engineThrust(craft, Math.max(0, along), height) * (s.afterburner ? craft.afterburner ?? 1 : 1));
   force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps) * (1 - spoiled));
   // near the ground the wing meets less induced drag: the aircraft floats a little before it settles
   const near = 16 * (s.y - Math.max(0, world.heightAt(s.x, s.z))) / Math.sqrt(craft.aspectRatio * craft.wingArea);

@@ -94,7 +94,7 @@ export function createSound(volume: () => number): Sound {
       const to = (p: AudioParam, v: number) => p.setTargetAtTime(v, t, 0.08);
       to(nodes.master.gain, quiet ? 0 : volume());
       const craft = FLEET[s.plane], kind = ENGINES[s.plane], note = SIZE[s.plane], cabin = inside ? 0.7 : 1;
-      const thr = s.thr, alive = s.crashed ? 0 : 1;
+      const thr = s.thr * (s.fuel === 0 ? 0 : s.power ?? 1), alive = s.crashed ? 0 : 1;
       let low = 0, high = 0, whine = 0, roar = 0;
       if (kind === 'piston') {
         const f = (38 + thr * 62 + Math.min(30, s.airspeed * 0.25)) * note;

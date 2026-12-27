@@ -28,13 +28,15 @@ export function stepHeli(s: State, c: Controls, world: World, dt: number): void 
   let climb = s.vel[1], yaw = s.yaw, pitch = s.pitch, roll = s.roll;
   s.flown = s.airborne ? (s.flown ?? 0) + dt : 0;
 
-  if (s.assist) {
-    const wanted = c.throttle > 0 ? 9 : c.throttle < 0 ? -8 : 0;
+  // without an engine the rotor turns on in the falling air; its last swing can soften the touchdown
+  const dead = s.fuel === 0 || s.power === 0;
+  if (s.assist || dead) {
+    const wanted = dead ? (c.throttle > 0 && agl < 30 ? -2 : -8) : c.throttle > 0 ? 9 : c.throttle < 0 ? -8 : 0;
     // close to the ground it lets itself down gently
-    const target = Math.max(wanted, agl < 25 ? -0.8 - agl * 0.08 : -8);
+    const target = dead ? wanted : Math.max(wanted, agl < 25 ? -0.8 - agl * 0.08 : -8);
     if (!s.airborne) {
       m.forward = m.side = 0;
-      if (c.throttle > 0) { s.airborne = true; climb = 1; }
+      if (c.throttle > 0 && !dead) { s.airborne = true; climb = 1; }
     } else {
       m.forward = clamp(m.forward - c.pitch * 9 * dt, -12, TOP_SPEED);
       // near the hover, Down stops at standstill before it goes backwards

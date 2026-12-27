@@ -31,12 +31,13 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
 - **Time, weather, season:** day, evening or night; fine, clear, overcast, haze, rain or snowfall; summer, autumn
   or winter; calm, light, moderate or gusty wind.
 - **Tasks:** a flight school for beginners, landings in snow, at night and in a crosswind, a glider without an engine, ring courses against the
-  clock, helicopter rescues in the mountains and a race weekend shuttle to the Ring. Up to three stars each.
+  clock, helicopter rescues in the mountains and a race weekend at the Ring (shuttle, TV helicopter, medical flight). Up to three stars each.
 
 ## Menu
 
 The game starts in a menu (on the first visit, after a short "How to fly" page). Arrows choose, Enter confirms.
-"Flight" picks free flight or a task. "Picture" fixes how finely the scenery is drawn (automatic by default) and
+"Flight" picks free flight or a task. "Troubles" (off unless chosen) lets an engine fail or the fuel run low in free
+flight, and "Radio" shows what the tower says. "Picture" fixes how finely the scenery is drawn (automatic by default) and
 "Names" switches the labels in the view off. **Esc** pauses a flight and opens the menu again. Your choice, best
 marks and task results are kept in the browser.
 
