@@ -104,3 +104,9 @@ point, speed and heading. The best mark per airfield and aircraft is kept in the
 
 Chosen in the menu: day, evening or night; fine, clear, overcast, haze, rain or snowfall; summer, autumn or winter.
 At night towns and runways are lit and there are stars. Snowfall turns the country to winter.
+
+## Tasks
+
+"Flight" at the top of the menu: free flight, or a task — landings in snow, at night, in a crosswind, a glider without
+an engine, and ring courses against the clock over Vienna, the Red Bull Ring, the Grossglockner and the Wachau.
+Up to three stars each; the best result is kept in the browser. R flies a task again.

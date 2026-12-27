@@ -16,6 +16,7 @@ export interface World {
   faces: Face[];          // buildings, runway and other fixed things
   boxes: Box[];
   rings: Ring[];
+  ordered?: boolean;       // the rings count only one after the other
   onRunway(x: number, z: number): boolean;
   isWater(x: number, z: number): boolean;
   /** Colour of a ground cell (index into GROUND), from its place, height and slope. */

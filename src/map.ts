@@ -67,6 +67,12 @@ export function createMap(world: World) {
     ctx.lineTo(...at(goal.x, goal.z));
     ctx.stroke();
 
+    world.rings.forEach((r, n) => {
+      if (s.passed[n]) return;
+      ctx.fillStyle = n === s.passed.indexOf(false) || !world.ordered ? '#ff8c00' : '#c8b090';
+      const [rx, ry] = at(r.x, r.z);
+      ctx.fillRect(rx - 2, ry - 2, 5, 5);
+    });
     ctx.font = 'bold 13px monospace';
     ctx.textAlign = 'center';
     if (world.track) {

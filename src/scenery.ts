@@ -5,14 +5,17 @@ import type { Face, Vec3, World } from './world';
 
 /** The rings still to be flown through, as geometry so that hills can hide them. */
 export function ringFaces(world: World, s: State): Face[] {
+  const next = s.passed.indexOf(false);
   return world.rings.flatMap((r, n) => {
-    if (s.passed[n]) return [];
+    // a course shows the ring to fly through and the two after it
+    if (s.passed[n] || (world.ordered && n > next + 2)) return [];
+    const colour = !world.ordered || n === next ? '#ff8c00' : '#b9a58c';
     const at = (i: number, radius: number): Vec3 => {
       const a = (i / 20) * Math.PI * 2;
       const across = Math.cos(a) * radius, h = r.heading ?? 0;
       return [r.x + Math.cos(h) * across, r.y + Math.sin(a) * radius, r.z - Math.sin(h) * across];
     };
-    return Array.from({ length: 20 }, (_, i) => ({ c: '#ff8c00', glow: true, p: [at(i, 36), at(i, 44), at(i + 1, 44), at(i + 1, 36)] }));
+    return Array.from({ length: 20 }, (_, i) => ({ c: colour, glow: true, p: [at(i, 36), at(i, 44), at(i + 1, 44), at(i + 1, 36)] }));
   });
 }
 

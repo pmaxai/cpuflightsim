@@ -15,6 +15,7 @@ import { createPool } from './renderer';
 import { planeFaces, shadowFaces, standOn } from './plane';
 import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
 import { drawFall, makeSky } from './weather';
+import { advance, drawMission, MISSIONS, missionRings, missionState, type Run } from './missions';
 import { papiFaces, ringFaces } from './scenery';
 import type { Touch } from './flight';
 import { drawHud, type Perf } from './ui';
@@ -81,11 +82,26 @@ let seen: Touch | undefined, rating: { r: Rating; best: number; until: number; p
 const chase = createChase();
 let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
+let run: Run | undefined;
+let freeRings = world.rings;
 const restart = (plane: number) => {
+  if (run) return fly(run.mission);
   const a = world.airports[home];
   here.stream?.ensure(a.x, a.z, NEAR).catch(() => {});
   return { ...createState(world, state.wind, plane, home), assist };
 };
+/** Sets up a task from its beginning: its rings, weather and aircraft. */
+function fly(mission: Run['mission']) {
+  run = { mission, time: 0 };
+  const rings = missionRings(mission);
+  world.rings = rings;
+  world.ordered = true;
+  sky = makeSky(mission);
+  conditions = { ...conditions, time: mission.time, weather: mission.weather, season: mission.season };
+  home = destination = world.airports.findIndex(a => a.code === mission.at);
+  rating = seen = undefined;
+  return missionState(world, mission, assist);
+}
 function startPool(count: number) {
   pool?.close();
   pool = createPool(count, here.id, here.base);
@@ -109,7 +125,8 @@ const show = (note = '') => showMenu(root, menu, (row, code) => {
 const setSky = (choice: Choice) => { conditions = choice; sky = makeSky(choice); };
 
 async function start(choice: Choice) {
-  setSky(choice);
+  const task = MISSIONS[choice.mission - 1];
+  if (task) choice = { ...choice, place: 'austria', airport: 0, plane: task.plane };
   volume = choice.sound;
   muted = false;
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
@@ -123,6 +140,7 @@ async function start(choice: Choice) {
       pool = undefined;
       here = await open(choice.place, choice.airport);
       world = here.world;
+      freeRings = world.rings;
       drawMap = createMap(world);
       stale = true;
     } else {
@@ -135,10 +153,19 @@ async function start(choice: Choice) {
     show('Could not download the terrain. Check the connection and try again.');
     return;
   }
+  run = undefined;
+  if (task) {
+    state = fly(task);
+    try { await here.stream?.ensure(state.x, state.z, NEAR); } catch { /* the flight waits for it */ }
+  } else {
+    setSky(choice);
+    world.rings = freeRings;
+    world.ordered = false;
+    home = choice.airport;
+    destination = choice.destination;
+    state = { ...createState(world, choice.wind, choice.plane, home), assist };
+  }
   loading = false;
-  home = choice.airport;
-  destination = choice.destination;
-  state = { ...createState(world, choice.wind, choice.plane, home), assist };
   menu = null;
   redraw = true;
   show();
@@ -151,7 +178,7 @@ function pressMenu(code: string) {
   else {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
-      setSky(menu.choice);
+      if (!run) setSky(menu.choice);
       redraw = true;
       menu = null;
     }
@@ -165,7 +192,7 @@ const controls = createInput(window, key => {
     return;
   }
   if (key === 'Escape') { // pause and choose
-    menu = { choice: { place: here.id, airport: home, destination, plane: state.plane, wind: state.wind, sound: volume, time: conditions.time, weather: conditions.weather, season: conditions.season }, row: 'continue', flying: true };
+    menu = { choice: { mission: run ? MISSIONS.indexOf(run.mission) + 1 : 0, place: here.id, airport: home, destination, plane: state.plane, wind: state.wind, sound: volume, time: conditions.time, weather: conditions.weather, season: conditions.season }, row: 'continue', flying: true };
     show();
     return;
   }
@@ -175,6 +202,8 @@ const controls = createInput(window, key => {
     try { localStorage.setItem(GUIDE, guide ? 'on' : 'off'); } catch { /* private window */ }
   }
   if (key === 'KeyR') state = restart(state.plane);
+  // a task fixes the aircraft, the airfield and the wind
+  if (run && /^(Digit[1-9]|Key[UPN])$/.test(key)) return;
   const field = ['Digit7', 'Digit8', 'Digit9'].indexOf(key);
   if (field >= 0) {
     home = field;
@@ -231,7 +260,10 @@ async function frame(now: number) {
   here.stream?.update([[state.x, state.z], [state.x + Math.sin(state.yaw) * state.airspeed * 20, state.z + Math.cos(state.yaw) * state.airspeed * 20]], NEAR);
   const waiting = here.stream ? !here.stream.ready(state.x, state.z) : false;
   if (waiting) pending = 0; // the flight holds until the ground has arrived
-  for (; pending >= STEP; pending -= STEP) step(state, autopilot(state, c, world.airports[destination], STEP, world), world, STEP);
+  for (; pending >= STEP; pending -= STEP) {
+    step(state, autopilot(state, c, world.airports[destination], STEP, world), world, STEP);
+    if (run) advance(run, state, world, STEP);
+  }
 
   if (stale && !loading) { // the number of threads or the world was changed
     startPool(THREADS[threads]);
@@ -281,6 +313,7 @@ async function frame(now: number) {
     if (r) rating = { r, best: record(r, shown.plane), until: now + 9000, plane: shown.plane };
   }
   if (rating && (now > rating.until || (shown.airborne && (shown.flown ?? 0) > 5))) rating = undefined;
+  if (run) drawMission(g, W, H, run, shown, world.rings);
   if (rating) drawRating(g, W, H, rating.r, rating.best);
   drawMap(g, W, H, shown, destination, mapSize);
   if (waiting) {

@@ -271,7 +271,7 @@ function collide(s: State, world: World) {
   for (const b of world.boxes)
     if (Math.abs(s.x - b.x) < b.w && Math.abs(s.z - b.z) < b.w && s.y < b.h) crash(s, 'Crashed into a building');
   world.rings.forEach((r, i) => {
-    if (s.passed[i] || Math.hypot(s.x - r.x, s.y - r.y, s.z - r.z) >= 45) return;
+    if (s.passed[i] || (world.ordered && i !== s.passed.indexOf(false)) || Math.hypot(s.x - r.x, s.y - r.y, s.z - r.z) >= 45) return;
     s.passed[i] = true;
     const n = s.passed.filter(Boolean).length;
     s.msg = n === world.rings.length ? 'All rings! Now land on the runway' : `Ring ${n} of ${world.rings.length}`;
