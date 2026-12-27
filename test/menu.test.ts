@@ -8,7 +8,7 @@ const press = (m: Menu, ...codes: string[]) => codes.reduce((state, code) => men
 const fresh: Menu = { choice: DEFAULT_CHOICE, row: 'start', flying: false };
 
 test('the whole menu works with arrows, Enter and Esc', () => {
-  const m = press(fresh, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight'); // past Info, the task, to the place
+  const m = press(fresh, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight'); // past Help, Info, the task, to the place
   assert.equal(m.row, 'place');
   assert.equal(m.choice.place, PLACES[1].id);
   const plane = press(m, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft');

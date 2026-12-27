@@ -116,3 +116,8 @@ Up to three stars each; the best result is kept in the browser. R flies a task a
 On fine summer days warm columns of air rise under small clouds: the glider (key 5) climbs by circling there, and
 its variometer beeps faster. Wind blowing against a hillside lifts too. At the airfields other aircraft fly circuits;
 they are cyan dots on the map.
+
+## Picture size
+
+The scenery is drawn smaller, and the instruments kept sharp, if a machine cannot keep up. The menu's "Picture" row
+fixes the size instead.

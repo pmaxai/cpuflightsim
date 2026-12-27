@@ -64,9 +64,13 @@ export function createStream(terrain: Terrain, tiles: Map<string, Tile>, files: 
       return !(`${ti}_${tj}` in files) || tiles.has(`${ti},${tj}`);
     },
     /** Waits for everything within `radius` of a point; throws if something cannot be had. */
-    async ensure(x: number, z: number, radius: number) {
+    async ensure(x: number, z: number, radius: number, progress?: (done: number, of: number) => void) {
       const list = wanted([[x, z]], radius);
-      await Promise.all(list.map(([ti, tj]) => tiles.has(`${ti},${tj}`) ? undefined : fetchTile(ti, tj)));
+      let done = 0;
+      await Promise.all(list.map(async ([ti, tj]) => {
+        if (!tiles.has(`${ti},${tj}`)) await fetchTile(ti, tj);
+        progress?.(++done, list.length);
+      }));
       if (list.some(([ti, tj]) => !tiles.has(`${ti},${tj}`))) throw new Error('terrain missing');
     },
   };

@@ -8,7 +8,7 @@ import type { State } from './flight';
 import { drawCockpit, drawFlightPath } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { createInput } from './input';
-import { checked, menuKey, showMenu, SOUNDS, type Choice, type Menu } from './menu';
+import { checked, menuKey, PICTURES, showMenu, SOUNDS, type Choice, type Menu } from './menu';
 import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
 import { createSound } from './sound';
@@ -85,6 +85,18 @@ let guide = true; // key 0: the hoops along the glide path; remembered
 try { guide = localStorage.getItem(GUIDE) !== 'off'; } catch { /* private window */ }
 let seen: Touch | undefined, rating: { r: Rating; best: number; until: number; plane: number } | undefined;
 const GLIDER = 4; // place of the glider in the fleet
+// the scenery can be drawn smaller than the screen and stretched; the instruments stay sharp
+const scene = document.createElement('canvas'), sg = scene.getContext('2d', { alpha: false })!;
+const WIDTHS = [1280, 1024, 854, 640];
+let picture = first.picture, level = 0, slow = 0, quick = 0;
+/** In automatic mode: a smaller picture if drawing takes too long for a while, a larger one again if there is time. */
+function adapt(ms: number): void {
+  slow = ms > 34 ? slow + 1 : 0;
+  const larger = level > 0 ? (WIDTHS[level - 1] / WIDTHS[level]) ** 2 : 0;
+  quick = larger && ms * larger < 24 ? quick + 1 : 0;
+  if (slow >= 6 && level < WIDTHS.length - 1) { level++; slow = quick = 0; }
+  if (quick >= 16) { level--; slow = quick = 0; }
+}
 const chase = createChase(), flyby = createFlyby();
 // the last minute of flight, thirty pictures a second, for watching again
 const tape: State[] = [];
@@ -126,7 +138,8 @@ function startPool(count: number) {
 startPool(THREADS[0]);
 
 const root = document.getElementById('menu')!;
-let menu: Menu | null = { choice: first, row: 'start', flying: false };
+const firstVisit = (() => { try { return localStorage.getItem(STORE) === null; } catch { return false; } })();
+let menu: Menu | null = { choice: first, row: 'start', flying: false, help: firstVisit };
 let loading = false;
 const show = (note = '') => showMenu(root, menu, (row, code) => {
   if (!menu || loading) return;
@@ -140,6 +153,7 @@ async function start(choice: Choice) {
   const task = MISSIONS[choice.mission - 1];
   chosen = choice;
   volume = choice.sound;
+  picture = choice.picture;
   muted = false;
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
   if (task) choice = { ...choice, place: 'austria', airport: 0 };
@@ -158,7 +172,7 @@ async function start(choice: Choice) {
       stale = true;
     } else {
       const a = world.airports[choice.airport];
-      await here.stream?.ensure(a.x, a.z, NEAR);
+      await here.stream?.ensure(a.x, a.z, NEAR, (done, of) => done < of && show(`Downloading terrain ${done}/${of}...`));
     }
   } catch {
     loading = false;
@@ -193,6 +207,7 @@ function pressMenu(code: string) {
   else {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
+      picture = menu.choice.picture;
       if (!run) setSky(menu.choice);
       redraw = true;
       menu = null;
@@ -331,7 +346,14 @@ async function frame(now: number) {
   // the higher the aircraft, the farther one can see
   const height = shown.y - Math.max(0, world.heightAt(shown.x, shown.z));
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4, sky.visibility + Math.max(0, height - 600) * 8);
-  await pool.draw(g, W, H, { ...eye, distance: reach, realistic, sky }, moving);
+  const widest = PICTURES[picture][1] || WIDTHS[level], w = Math.min(W, widest), h = Math.round((H * w) / W);
+  const view3d = { ...eye, distance: reach, realistic, sky };
+  if (w === W) await pool.draw(g, W, H, view3d, moving);
+  else {
+    if (scene.width !== w || scene.height !== h) { scene.width = w; scene.height = h; }
+    await pool.draw(sg, w, h, view3d, moving);
+    g.drawImage(scene, 0, 0, W, H);
+  }
   if (document.getElementById('loading')) {
     document.getElementById('loading')!.remove();
     show();
@@ -345,7 +367,7 @@ async function frame(now: number) {
       ? { code: 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
       : { code: goal.code, distance: to.distance, bearing: to.bearing });
   }
-  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}`;
+  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}${w < W ? `  picture ${w}` : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   // on an approach the needles follow the runway that lies ahead, whichever it is
   let ahead = null;
@@ -387,6 +409,7 @@ async function frame(now: number) {
     perf.ms = busy / frames;
     frames = busy = 0;
     since = now;
+    if (!menu && !document.hidden && !PICTURES[picture][1]) adapt(perf.ms);
   }
   requestAnimationFrame(frame);
 }

@@ -5,15 +5,17 @@ import { SEASONS, TIMES, WEATHERS } from './weather';
 import { bestText, MISSIONS } from './missions';
 
 /** What the next flight will be. */
-export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number }
-export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'sound' | 'start' | 'info';
-export interface Menu { choice: Choice; row: Row; flying: boolean; info?: boolean } // flying: there is a flight to go back to
+export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number }
+export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'sound' | 'picture' | 'start' | 'help' | 'info';
+export interface Menu { choice: Choice; row: Row; flying: boolean; info?: boolean; help?: boolean } // flying: there is a flight to go back to
 
-export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0 };
+export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0, picture: 0 };
+/** Width in pixels the scenery is drawn at; 0: chosen by how fast the machine is. */
+export const PICTURES = [['automatic', 0], ['full', 1280], ['medium', 960], ['fast', 640]] as const;
 export const SOUNDS = [['off', 0], ['quiet', 0.15], ['normal', 0.4], ['loud', 0.9]] as const;
 /** A set task decides everything but the sound. */
 export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'mission',
-  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season'] as const), 'sound', 'start', 'info'];
+  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season'] as const), 'sound', 'picture', 'start', 'help', 'info'];
 
 /** Whose work the sim shows: title, text, link. The licences ask for these to be given. */
 const INFO: [string, string, string?][] = [
@@ -21,6 +23,16 @@ const INFO: [string, string, string?][] = [
   ['Rivers, lakes and built-up areas', 'Natural Earth, public domain.', 'https://www.naturalearthdata.com'],
   ['Circuit outline', 'bacinger/f1-circuits, Copyright (c) 2019-2025 Tomislav Bacinger, MIT License. The sim is not affiliated with the circuit or its owner.', 'https://github.com/bacinger/f1-circuits'],
   ['The sim', 'CPU Flight Sim, Apache License 2.0. Fields, woods, streets and most buildings are invented. Not for real navigation.', 'https://github.com/pmaxai/cpuflightsim'],
+];
+
+/** How to fly, in the order one needs it. */
+const HELP: [string, string][] = [
+  ['Take off', 'Hold W for power. When fast enough (the top line says how fast), hold the Down arrow for a moment.'],
+  ['Fly', 'Arrows steer: Down raises the nose, Up lowers it. A and D: rudder. W and S: throttle. F and V: flaps.'],
+  ['Land', 'Fly through the green hoops at the speed shown at the bottom. Touch down gently. Space brakes.'],
+  ['Look around', 'C camera (J L I K turn the outside view), Enter replay, M map, G view distance, X simple or realistic look.'],
+  ['Help from the aircraft', 'Z autopilot (again: fly to the destination), P next destination, H flight assist, 0 landing hoops.'],
+  ['More', 'U or 1 to 6 change aircraft, 7 8 9 change airfield, B afterburner, N wind, R restart, Y sound, Esc menu.'],
 ];
 
 /** A stored or half-valid choice made safe to use. */
@@ -39,13 +51,15 @@ export function checked(c: Partial<Choice> | null): Choice {
     time: index(out.time, TIMES.length, 0),
     weather: index(out.weather, WEATHERS.length, 0),
     season: index(out.season, SEASONS.length, 0),
+    picture: index(out.picture, PICTURES.length, 0),
   };
 }
 
 /** One key press: the menu afterwards, and what to do. */
 export function menuKey(m: Menu, code: string): { menu: Menu; action?: 'start' | 'continue' } {
   const enter = code === 'Enter' || code === 'NumpadEnter';
-  if (m.info) return { menu: enter || code === 'Escape' ? { ...m, info: false } : m };
+  if (m.info || m.help) return { menu: enter || code === 'Escape' ? { ...m, info: false, help: false } : m };
+  if (enter && m.row === 'help') return { menu: { ...m, help: true } };
   if (enter && m.row === 'info') return { menu: { ...m, info: true } };
   const list = rows(m), at = Math.max(0, list.indexOf(m.row));
   const step = (code === 'ArrowDown' ? 1 : code === 'ArrowUp' ? -1 : 0);
@@ -72,6 +86,7 @@ export function menuKey(m: Menu, code: string): { menu: Menu; action?: 'start' |
   if (m.row === 'time') c.time = next(c.time, TIMES.length);
   if (m.row === 'weather') c.weather = next(c.weather, WEATHERS.length);
   if (m.row === 'season') c.season = next(c.season, SEASONS.length);
+  if (m.row === 'picture') c.picture = next(c.picture, PICTURES.length);
   if (m.row === 'sound') c.sound = next(c.sound, SOUNDS.length);
   return { menu: { ...m, choice: checked(c) } };
 }
@@ -89,7 +104,17 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     return e;
   };
   const box = add(root, 'div', '', 'background:rgba(12,20,32,.92);border:1px solid #567;border-radius:8px;padding:18px 24px;width:min(600px,92vw);max-height:96vh;overflow:auto');
-  add(box, 'div', m.info ? 'Info' : 'CPU Flight Sim', 'font-size:24px;margin-bottom:12px');
+  add(box, 'div', m.info ? 'Info' : m.help ? 'How to fly' : 'CPU Flight Sim', 'font-size:24px;margin-bottom:12px');
+  if (m.help) {
+    for (const [title, text] of HELP) {
+      add(box, 'div', title, 'color:#9bd;margin-top:10px');
+      add(box, 'div', text, 'font-size:13px;line-height:1.5');
+    }
+    const back = add(box, 'div', 'Got it', 'text-align:center;padding:8px;margin-top:14px;border-radius:4px;cursor:pointer;background:#2d8a4e');
+    back.onclick = () => press('help', 'Enter');
+    add(box, 'div', 'Enter or Esc closes this. A keyboard is needed to fly.', 'font-size:13px;margin-top:6px;color:#cde');
+    return;
+  }
   if (m.info) {
     for (const [title, text, link] of INFO) {
       add(box, 'div', title, 'color:#9bd;margin-top:10px');
@@ -139,7 +164,9 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   field('season', 'Season', SEASONS[c.season], c.weather === 5 && c.season !== 2 ? 'Snowfall brings winter with it' : '');
   }
   field('sound', 'Sound', SOUNDS[c.sound][0], 'Y mutes in flight');
+  field('picture', 'Picture', PICTURES[c.picture][0], c.picture ? '' : 'Drawn coarser only if the machine cannot keep up');
   button('start', m.flying ? 'Start new flight' : 'Fly');
   add(box, 'div', busy || 'Arrows choose, Enter confirms' + (m.flying ? ', Esc continues' : '. Esc opens this menu in flight'), 'font-size:13px;margin-top:6px;color:#cde');
+  button('help', 'How to fly');
   button('info', 'Info and credits');
 }
