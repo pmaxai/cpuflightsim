@@ -59,7 +59,9 @@ export function drawFall(g: CanvasRenderingContext2D, W: number, H: number, time
   g.lineCap = 'round';
   g.beginPath();
   for (let n = 0; n < 220; n++) {
-    const a = (n * 2.39996) % (Math.PI * 2), phase = (time * (snow ? 0.25 + rush * 0.35 : 0.9 + rush * 0.6) + ((n * 0.6180339) % 1)) % 1;
+    // direction and timing must not be related, or the drops line up in spirals
+    const scatter = (k: number) => { const v = Math.sin(n * k) * 43758.5453; return v - Math.floor(v); };
+    const a = scatter(12.9898) * Math.PI * 2, phase = (time * (snow ? 0.25 + rush * 0.35 : 0.9 + rush * 0.6) + scatter(78.233)) % 1;
     const r = phase * phase * W * 0.75 + 20;
     const x = W / 2 + Math.cos(a) * r, y = H / 2 + Math.sin(a) * r + phase * H * (snow ? 0.12 : 0.5) / (1 + rush);
     const length = snow ? 0.5 + phase * rush * 6 : 4 + phase * 24;
