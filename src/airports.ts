@@ -8,6 +8,7 @@ export interface Airport {
   glide: number;             // approach angle, degrees
   start: { along: number; reverse: boolean };
   also?: Airport[];          // further runways in other directions
+  level?: [number, number];  // across: how far the field is flat to the left and right
 }
 
 export const AIRPORTS: Airport[] = [

@@ -1,3 +1,5 @@
+import type { Field } from './airfield';
+
 /* What is special about one region of the map: places/<region>.json, read by tools/. */
 type LatLon = number[];
 export interface StandSpec { from: number; to: number; side: number; gap: number; rows: number; roof?: boolean; name: string }
@@ -18,7 +20,7 @@ export interface AirportSpec {
   sloped?: boolean;             // follows the land instead of being level
   takeoffReversed?: boolean;    // start at the far end, facing back
   glide?: number;
-  buildings?: (number | string)[][]; // along, across, half width, height, style
+  field?: Field;                // taxiways, apron and buildings (see src/airfield.ts)
 }
 export interface PlaceSpec {
   name: string;

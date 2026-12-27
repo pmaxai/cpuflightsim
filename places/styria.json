@@ -1,9 +1,9 @@
 { 
   "name": "Styria and Carinthia: Zeltweg", 
   "airports": [
-  {"code": "LOXZ", "name": "Zeltweg", "note": "2.7 km, next to the Red Bull Ring", "width": 60, "runway": [[47.2007, 14.7265], [47.2048, 14.762]], "sloped": true, "buildings": [[500, -170, 30, 14, "hangar"], [600, -170, 30, 14, "hangar"], [700, -170, 30, 14, "hangar"], [800, -170, 30, 14, "hangar"], [980, -180, 9, 30, "tower"]]}, 
-  {"code": "LOWG", "name": "Graz", "note": "3 km", "width": 45, "middle": [46.9931, 15.4392], "heading": 167, "length": 3000, "buildings": [[1300, 260, 45, 18, "terminal"], [1400, 260, 45, 18, "terminal"], [1500, 260, 45, 18, "terminal"], [1700, 300, 10, 40, "tower"]]}, 
-  {"code": "LOWK", "name": "Klagenfurt", "note": "2.7 km", "width": 45, "runway": [[46.6455, 14.3232], [46.639, 14.3548]], "buildings": [[900, 240, 40, 15, "terminal"], [1000, 240, 40, 15, "terminal"], [1200, 260, 9, 30, "tower"]]}], 
+  {"code": "LOXZ", "name": "Zeltweg", "note": "2.7 km, next to the Red Bull Ring", "width": 60, "runway": [[47.2007, 14.7265], [47.2048, 14.762]], "sloped": true, "field": {"kind": "military", "side": -1, "apron": [500, 1100]}}, 
+  {"code": "LOWG", "name": "Graz", "note": "3 km", "width": 45, "middle": [46.9931, 15.4392], "heading": 167, "length": 3000, "field": {"kind": "regional", "side": 1, "apron": [1150, 1750]}}, 
+  {"code": "LOWK", "name": "Klagenfurt", "note": "2.7 km", "width": 45, "runway": [[46.6455, 14.3232], [46.639, 14.3548]], "field": {"kind": "regional", "side": 1, "apron": [900, 1450]}}], 
   "landmarks": [["Uhrturm Graz", 47.0737, 15.4377, 8, 35, "church"], ["Basilika Mariazell", 47.7731, 15.3185, 20, 80, "church"], ["Seckau Abbey", 47.2742, 14.7856, 25, 40, "church"], ["Pyramidenkogel", 46.6079, 14.1446, 7, 100, "tower"], ["Stift Admont", 47.5756, 14.4617, 35, 60, "church"]], 
   "towns": [["Zeltweg", 47.19, 14.751], ["Spielberg", 47.214, 14.786], ["Knittelfeld", 47.215, 14.829], ["Judenburg", 47.173, 14.66], ["Leoben", 47.382, 15.092], ["Bruck/Mur", 47.41, 15.273], ["Kapfenberg", 47.444, 15.293], ["Graz", 47.07, 15.44], ["Klagenfurt", 46.624, 14.308], ["Villach", 46.61, 13.856], ["Liezen", 47.567, 14.24], ["Wolfsberg", 46.838, 14.842]], 
   "builtup": [[47.19, 14.751, 900], [47.214, 14.79, 700], [47.215, 14.829, 1100], [47.205, 14.832, 900], [47.173, 14.66, 1100], [47.199, 14.708, 600], [47.21, 14.69, 500], [47.382, 15.092, 1600], [47.41, 15.273, 1200], [47.444, 15.293, 1500], [46.838, 14.842, 1100], [46.61, 13.856, 2500], [47.567, 14.24, 900], [46.767, 14.36, 900], [47.133, 15.215, 900], [47.044, 15.153, 900]], 

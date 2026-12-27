@@ -175,7 +175,7 @@ function fighter(out: Part[], m: Moves) {
 
 function airliner(out: Part[], m: Moves) {
   const white = '#f3f5f8', grey = '#b7bec7', blue = '#1f5fa8';
-  const hull: Section[] = [[17.6, 0.15, 0.15, 0], [16.6, 0.9, 0.9, 0.1], [14.6, 1.5, 1.55, 0.25], [12.5, 1.7, 1.75, 0.3], [7, 1.7, 1.75, 0.3], [1, 1.7, 1.75, 0.3], [-5, 1.7, 1.75, 0.3], [-9.5, 1.6, 1.65, 0.4], [-14, 0.9, 1.0, 0.9], [-17.5, 0.15, 0.25, 1.4]];
+  const hull: Section[] = [[17.6, 0.15, 0.15, 0], [16.6, 0.9, 0.9, 0.1], [14.6, 1.5, 1.55, 0.25], [12.5, 1.7, 1.75, 0.3], [7, 1.7, 1.75, 0.3], [1, 1.7, 1.75, 0.3], [-5, 1.7, 1.75, 0.3], [-9.5, 1.5, 1.45, 0.6], [-14, 0.9, 0.9, 1.2], [-17.5, 0.15, 0.25, 1.65]];
   loft(out, hull, 16, (_, a) => (Math.sin(a) < -0.75 ? grey : Math.sin(a) < -0.3 ? blue : white));
   // cockpit windows and the row of cabin windows
   for (const x of [-1, 1]) {
@@ -207,10 +207,10 @@ function airliner(out: Part[], m: Moves) {
   light(out, [17.5, 2.6, -6.6], '#2aff5a', 0.25);
   light(out, [0, 7.9, -17.6], '#ffffff', 0.2);
   if (m.gear > 0) {
-    const drop = -1 - 0.65 * m.gear;
+    const drop = -1 - 0.75 * m.gear;
     for (const x of [-1, 1]) {
-      strut(out, [x * 2.7, -0.7, -1.2], [x * 2.8, drop, -1.4], 0.14);
-      for (const dx of [-0.32, 0.32]) wheel(out, [x * 2.8 + dx, drop, -1.4], 0.55, 0.3);
+      strut(out, [x * 2.7, -0.7, -1.9], [x * 2.8, drop, -2.2], 0.14);
+      for (const dx of [-0.32, 0.32]) wheel(out, [x * 2.8 + dx, drop, -2.2], 0.55, 0.3);
     }
     strut(out, [0, -1.1, 12.2], [0, drop, 12.2], 0.1);
     for (const dx of [-0.22, 0.22]) wheel(out, [dx, drop - 0.1, 12.2], 0.38, 0.2);
@@ -238,6 +238,20 @@ export function planeFaces(s: State, time = 0): Face[] {
     s.z + s.right[2] * r + s.up[2] * u + s.fwd[2] * f,
   ];
   return parts.map(part => ({ c: part.c, bias: part.bias, p: part.p.map(world) }));
+}
+
+/**
+ * The model turns about a point above the ground, so a raised nose would put the tail into the
+ * runway: near the ground the whole picture is lifted until nothing is below the surface. It is
+ * also drawn slightly to the front, or the paint underneath would cover the wheels.
+ */
+export function standOn(faces: Face[], s: State, world: World): Face[] {
+  const ground = Math.max(0, world.heightAt(s.x, s.z));
+  if (s.y - ground > 25) return faces;
+  let low = Infinity;
+  for (const f of faces) for (const p of f.p) low = Math.min(low, p[1]);
+  const lift = Math.max(0, ground + 0.05 - low);
+  return faces.map(f => ({ ...f, bias: (f.bias ?? 0) + 0.009, p: f.p.map(([x, y, z]): Vec3 => [x, y + lift, z]) }));
 }
 
 /** The plane's outline dropped straight down onto the ground: a strong height cue when landing. */

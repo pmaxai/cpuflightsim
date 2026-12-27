@@ -11,8 +11,8 @@ import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
 import { createStream, unzip } from './stream';
 import { createPool } from './renderer';
-import { planeFaces, shadowFaces } from './plane';
-import { ringFaces } from './scenery';
+import { planeFaces, shadowFaces, standOn } from './plane';
+import { papiFaces, ringFaces } from './scenery';
 import { drawHud, type Perf } from './ui';
 
 declare const FILES: Record<string, Record<string, string>>; // where each place's data is, filled in by build.mjs
@@ -215,9 +215,10 @@ async function frame(now: number) {
   const mode = VIEWS[view], W = canvas.width, H = canvas.height;
   const shown = state; // a restart while the workers draw must not mix two states
   const moving = ringFaces(world, shown);
+  moving.push(...papiFaces(world, shown));
   const craft = planeFaces(shown, now / 1000);
   moving.push(...shadowFaces(craft, shown, world));
-  if (mode === 'chase') moving.push(...craft);
+  if (mode === 'chase') moving.push(...standOn(craft, shown, world));
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : eyeCamera(shown);
   // the higher the aircraft, the farther one can see
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4);

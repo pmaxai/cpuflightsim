@@ -9,13 +9,14 @@ import austria from '../places/austria.json';
 import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
 import { local, place, runwayHeight, type Airport } from '../src/airports';
+import { airfield, levelled } from '../src/airfield';
 import { encodeGrid } from '../src/codec';
 import type { Meta } from '../src/realworld';
 import type { AirportSpec, PlaceSpec } from '../src/spec';
 import { CELL, COARSE, createBuilder, TILE } from '../src/world';
 import { buildCircuit } from './circuit';
 
-const REGIONS: PlaceSpec[] = [vienna, styria]; // the airports are listed in this order (see src/places.ts)
+const REGIONS = [vienna, styria] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
 const OUT = `data/${austria.id}`;
 
 /** Metres east and north of the map's origin (the same formula as in the Python tool). */
@@ -69,17 +70,17 @@ function airport(spec: AirportSpec, project: typeof at): Airport {
 const smooth = (t: number) => t * t * (3 - 2 * t);
 /** Levels the ground under and around a runway. */
 function flatten({ height, cover, i0, j0, cols }: Grid, a: Airport) {
-  const margin = 400, side = a.width / 2 + 60;
-  const [mx, mz] = place(a, a.length / 2, 0), reach = a.length / 2 + margin + 200;
+  const margin = 400, [left, right] = a.level ?? [-a.width / 2 - 60, a.width / 2 + 60];
+  const [mx, mz] = place(a, a.length / 2, 0), reach = a.length / 2 + margin + 500;
   for (let j = Math.floor((mz - reach) / CELL); j <= (mz + reach) / CELL; j++)
     for (let i = Math.floor((mx - reach) / CELL); i <= (mx + reach) / CELL; i++) {
       const p = local(a, i * CELL, j * CELL);
       // one cell beyond the paving is fully level, then it blends into the land
-      const away = Math.hypot(Math.max(0, -CELL - p.along, p.along - a.length - CELL), Math.max(0, Math.abs(p.across) - side - CELL));
+      const away = Math.hypot(Math.max(0, -CELL - p.along, p.along - a.length - CELL), Math.max(0, left - CELL - p.across, p.across - right - CELL));
       if (away >= margin) continue;
       const w = smooth(away / margin), k = (j - j0) * cols + i - i0;
       height[k] = runwayHeight(a, p.along) * (1 - w) + height[k] * w;
-      cover[k] = 0;
+      cover[k] = 3; // mown grass
     }
 }
 
@@ -94,23 +95,22 @@ airports.forEach((a, k) => {
   } else {
     // one height for the whole field
     const ends = all.flatMap(r => [ground(r.x, r.z), ground(...place(r, r.length, 0))]);
-    const level = ends.reduce((s, h) => s + h, 0) / ends.length;
+    const level = Math.round(ends.reduce((s, h) => s + h, 0) / ends.length); // whole metres, as the land is stored
     for (const r of all) r.elevation = level;
   }
+  if (specs[k].field) a.level = levelled(a, specs[k].field!);
   for (const r of all) flatten(grid, r);
 });
 
-const { faces, boxes, box, runways } = createBuilder();
-runways(airports);
+const { faces, boxes, box } = createBuilder();
 for (const [, lat, lon, w, h, style] of REGIONS.flatMap(r => r.landmarks)) {
   const [x, z] = at(+lat, +lon);
   box(x, z, +w, +h, STYLES[style], ground(x, z));
 }
 airports.forEach((a, k) => {
-  for (const [along, across, w, h, style] of specs[k].buildings ?? []) {
-    const [x, z] = place(a, +along, +across);
-    box(x, z, +w, +h, STYLES[style], ground(x, z));
-  }
+  const made = airfield(a, specs[k].field, ground);
+  faces.push(...made.faces);
+  boxes.push(...made.boxes);
 });
 
 let track: Meta['track'];

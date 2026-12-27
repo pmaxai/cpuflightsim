@@ -53,6 +53,7 @@ With assist on (and always in the jets), letting go of the arrows holds your fli
 
 - **Take off:** full throttle, hold Down briefly at the speed the message names, then let go. Raise flaps with V.
 - **Height:** ALT is above sea level, HEIGHT is above the ground under you and reads 0 on touchdown.
+- **Landing lights:** the four lamps left of the runway show your glide path: two white and two red is right, more white is too high, more red is too low.
 - **Land:** reduce throttle, add flaps, push gently to set the descent, and ease the nose up just above the runway. Touch down at less than 3 m/s sink. The shadow shows how high you are.
 - **Unassisted (H):** trim the nose down with Q or up with E to set your speed. If STALL appears, let go of Down and add throttle.
 
@@ -60,6 +61,8 @@ The top right shows thread count, view distance, canvas size, frames per second 
 
 ## Real terrain
 
+
+The airports have markings, taxiways, aprons with parked aircraft, buildings, a tower and a windsock, built by [`src/airfield.ts`](src/airfield.ts) from a `field` entry in the place file. The layouts are invented; only runway positions and headings follow the real fields.
 Austria is one seamless map (so far Vienna, Styria and Carinthia, with LOAV, LOWW, LOGM, LOXZ, LOWG, LOWK and the Red Bull Ring): take off anywhere and fly to any other airport without a break. The sim holds a coarse overview of the whole area and downloads detailed 19 km tiles only around the aircraft. The data (`data/austria/`, 75 m grid, about 10 MB in all) is made by [`tools/make_terrain.py`](tools/make_terrain.py) and [`tools/bake.ts`](tools/bake.ts).
 
 - Heights: Sonny's LiDAR Digital Terrain Models of Europe, <https://sonny.4lima.de>, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: resampled to 75 m, water and airport areas levelled.

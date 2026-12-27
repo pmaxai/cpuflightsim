@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { place, runwayHeight } from '../src/airports';
+import { place, runwayHeight, local } from '../src/airports';
+import { FLEET } from '../src/aircraft';
 import { autopilot, cycleAutopilot } from '../src/autopilot';
-import { createState, neutral, step, STEP } from '../src/flight';
+import { createState, neutral, setAttitude, step, STEP } from '../src/flight';
+import { planeFaces, standOn } from '../src/plane';
+import { papiFaces } from '../src/scenery';
 import { createRenderer } from '../src/raster';
 import type { RealWorld } from '../src/realworld';
 import { createStream } from '../src/stream';
@@ -116,4 +119,45 @@ test('realistic mode paints every pixel, whole or in bands', () => {
   const whole = draw(0, H), joined = [...draw(0, 71), ...draw(71, H)];
   assert.ok(whole.every(p => p >>> 24 === 255));
   assert.ok(joined.filter((p, i) => p !== whole[i]).length < W * H * 0.01);
+});
+
+test('a drawn aircraft never reaches into the runway, however it is turned', () => {
+  for (const plane of [0, 1, 2, 3])
+    for (const pitch of [-0.1, 0, 0.1, 0.25]) {
+      const s = createState(world, 0, plane, airport('LOWW'));
+      setAttitude(s, s.yaw, pitch, 0.05);
+      const low = Math.min(...standOn(planeFaces(s, 0), s, world).flatMap(f => f.p.map(p => p[1])));
+      assert.ok(low >= world.heightAt(s.x, s.z), `plane ${plane}, pitch ${pitch}`);
+    }
+});
+
+test('the glide path lights turn from white to red as one gets low', () => {
+  const a = world.airports[airport('LOWW')], s = createState(world);
+  const whites = (up: number) => {
+    const [x, z] = place(a, -1500, 0);
+    Object.assign(s, { x, z, y: a.elevation + 2 + up });
+    return papiFaces(world, s).filter(f => f.c === '#ffffff').length;
+  };
+  const onPath = Math.tan((a.glide * Math.PI) / 180) * (1500 + 320);
+  assert.deepEqual([whites(onPath * 2), whites(onPath), whites(onPath * 0.3)], [4, 2, 0]);
+});
+
+test('nothing solid stands on any runway', () => {
+  const strips = world.airports.flatMap(a => [a, ...(a.also ?? [])]);
+  for (const box of world.boxes)
+    for (const a of strips) {
+      const p = local(a, box.x, box.z);
+      const on = p.along > -100 && p.along < a.length + 100 && a.runways.some(o => Math.abs(p.across - o) < a.width / 2 + box.w);
+      assert.ok(!on || box.h - a.elevation < 1, `${a.code} at ${p.along.toFixed(0)}, ${p.across.toFixed(0)}`);
+    }
+});
+
+test('rotating for take-off, every plane stands on its wheels and not on its tail', () => {
+  for (const [plane, craft] of FLEET.entries()) {
+    const s = createState(world, 0, plane, airport('LOWW'));
+    setAttitude(s, s.yaw, craft.groundPitch * Math.PI / 180, 0);
+    const points = planeFaces(s, 0).flatMap(f => f.p), low = points.reduce((m, p) => (p[1] < m[1] ? p : m));
+    const behind = (low[0] - s.x) * Math.sin(s.yaw) + (low[2] - s.z) * Math.cos(s.yaw);
+    assert.ok(behind > -3.5, `${craft.name} rests on something ${(-behind).toFixed(1)} m behind`);
+  }
 });

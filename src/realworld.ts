@@ -60,9 +60,9 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
     faces: meta.faces, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
     // on a runway, what one stands on is the paving: the stored land is in whole metres, just below it
     heightAt(x, z) {
-      for (const a of runways) {
-        const p = local(a, x, z);
-        if (p.along >= -0.5 && p.along <= a.length + 0.5 && a.runways.some(o => Math.abs(p.across - o) <= a.width / 2)) return runwayHeight(a, p.along);
+      for (const a of runways) { // the runway and, beside it, the rest of the field
+        const p = local(a, x, z), [left, right] = a.level ?? [-a.width / 2, a.width / 2];
+        if (p.along >= -0.5 && p.along <= a.length + 0.5 && p.across >= left && p.across <= right) return runwayHeight(a, p.along);
       }
       return ground(x, z);
     },

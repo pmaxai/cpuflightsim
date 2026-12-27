@@ -3,13 +3,13 @@
   "airports": [
     { "code": "LOAV", "name": "Voslau", "note": "955 m, flat", "short": true, "width": 30,
       "runway": [[47.96183, 16.26583], [47.96733, 16.256]], "takeoffReversed": true,
-      "buildings": [[300, 110, 25, 10, "hangar"], [390, 110, 25, 10, "hangar"], [480, 110, 25, 10, "hangar"]] },
+      "field": {"kind": "club", "side": 1, "apron": [280, 520]} },
     { "code": "LOWW", "name": "Vienna Schwechat", "note": "two runways, 3.6 km", "width": 60,
       "runway": [[48.1198, 16.5782], [48.0886, 16.5913]], "also": [[[48.109, 16.5756], [48.1228, 16.5334]]],
-      "buildings": [[600, 420, 60, 22, "terminal"], [750, 420, 60, 22, "terminal"], [900, 420, 60, 22, "terminal"], [1050, 420, 60, 22, "terminal"], [1200, 420, 60, 22, "terminal"], [1350, 420, 60, 22, "terminal"], [1500, 420, 60, 22, "terminal"], [1800, 560, 12, 109, "tower"]] },
+      "field": {"kind": "international", "side": 1, "apron": [1500, 2450]} },
     { "code": "LOGM", "name": "Mariazell", "note": "700 m, sloping, in the mountains", "short": true, "width": 30,
       "middle": [47.7895, 15.3007], "heading": 147, "length": 700, "sloped": true, "glide": 5,
-      "buildings": [[90, 60, 9, 7, "hut"]] }
+      "field": {"kind": "mountain", "side": 1, "apron": [60, 140]} }
   ],
   "landmarks": [
     ["Stephansdom", 48.2085, 16.3731, 9, 136, "church"],

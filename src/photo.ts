@@ -164,6 +164,7 @@ export function createPhoto(world: World) {
     if (kind === 4 || ragged > rock + 60 || slope > 1.1) return M.rock;
     if (ragged > rock - 140) return M.alp;
     if (kind === 7) return M.forest;
+    if (coverAt(gi, gj) === 3) return M.meadow; // airfields and the circuit are mown grass
     return h > 850 || slope > 0.18 ? M.meadow : M.farm;
   };
 

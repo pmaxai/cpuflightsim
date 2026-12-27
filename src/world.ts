@@ -1,3 +1,4 @@
+import { airfield } from './airfield';
 import { AIRPORTS, local, nearRunway, onRunway, place, runwayHeight, type Airport } from './airports';
 
 export type Vec3 = [number, number, number]; // metres: x east, y up, z north
@@ -143,17 +144,6 @@ export function sample(terrain: Terrain, x: number, z: number, beyond = WATER): 
 /** Collects the fixed things of a world: flat decals, runways and buildings. */
 export function createBuilder() {
   const faces: Face[] = [], boxes: Box[] = [];
-  /** A rectangle in an airport's own coordinates, following the runway's slope. */
-  const paint = (a: Airport, from: number, to: number, left: number, right: number, c: string, bias: number) => {
-    for (let s = from; s < to; s += 100) { // in pieces, so that the depth test stays accurate
-      const e = Math.min(to, s + 100);
-      const at = (along: number, across: number): Vec3 => {
-        const [x, z] = place(a, along, across);
-        return [x, runwayHeight(a, along), z];
-      };
-      faces.push({ c, bias, p: [at(s, left), at(s, right), at(e, right), at(e, left)] });
-    }
-  };
   function box(x: number, z: number, w: number, h: number, colors: string[], base0 = 0) {
     const base: Vec3[] = [[x - w, base0, z - w], [x + w, base0, z - w], [x + w, base0, z + w], [x - w, base0, z + w]];
     const up = (p: Vec3): Vec3 => [p[0], base0 + h, p[2]];
@@ -164,24 +154,13 @@ export function createBuilder() {
     faces.push({ c: colors[2], p: base.map(up) });
     boxes.push({ x, z, w, h: base0 + h });
   }
-  function runways(airports: Airport[]) {
-    for (const a of airports.flatMap(a => [a, ...(a.also ?? [])])) {
-      const half = a.width / 2;
-      for (const o of a.runways) {
-        paint(a, 0, a.length, o - half, o + half, '#46484b', 0.004);
-        for (let s = 40; s < a.length - 40; s += 80) paint(a, s, s + 40, o - 1.5, o + 1.5, '#eeeeee', 0.006);
-        for (const end of [8, a.length - 38])
-          for (let k = -3; k <= 3; k += 2) paint(a, end, end + 30, o + (k * a.width) / 9 - 1.5, o + (k * a.width) / 9 + 1.5, '#eeeeee', 0.006);
-      }
-    }
-  }
-  return { faces, boxes, box, runways };
+  return { faces, boxes, box };
 }
 
 /** The fictional world. A real-terrain world only has to return the same shape. */
 export function createWorld(): World {
   const terrain = createTerrain();
-  const { faces, boxes, box, runways } = createBuilder();
+  const { faces, boxes, box } = createBuilder();
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const quad = (x0: number, z0: number, x1: number, z1: number, c: string, bias: number) => {
@@ -203,7 +182,11 @@ export function createWorld(): World {
     }
   quad(1500, -3500, 1800, 4800, '#346ea8', 0.003);
 
-  runways(AIRPORTS);
+  AIRPORTS.forEach(a => { // markings; the two lowland fields have their own buildings
+    const made = airfield(a, undefined, () => 0);
+    faces.push(...made.faces);
+    boxes.push(...made.boxes);
+  });
 
   town(-800, 2350, 1000, 90, 100);
   box(90, 200, 12, 35, ['#d8d0c0', '#b8b0a0', '#c0392b']);
