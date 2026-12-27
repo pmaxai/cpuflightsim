@@ -67,7 +67,7 @@ A keyboard is needed.
 | Enter | Watch the last half minute again; Enter or Esc flies on |
 | M | Map: corner, whole map, off |
 | 0 | Landing hoops off / on |
-| X | Realistic ground and sky off / on (off needs about half the CPU) |
+| X | Terrain detailed / simple, as in the menu (simple needs far less CPU) |
 | G | View distance: 12, 18, 7 km |
 | T | Rendering threads (4 is the default) |
 | Y | Sound off / on (volume: in the menu) |

@@ -10,7 +10,7 @@ import { drawCockpit, drawFlightPath } from './cockpit';
 import { createState, step, STEP, WINDS } from './flight';
 import { arm, createRadio, listen, nearestAirfield, stepTroubles } from './events';
 import { createInput } from './input';
-import { checked, menuKey, PICTURES, showMenu, SOUNDS, type Choice, type Menu } from './menu';
+import { checked, menuKey, PICTURES, showMenu, SOUNDS, TERRAINS, type Choice, type Menu } from './menu';
 import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
 import { createSound } from './sound';
@@ -69,7 +69,12 @@ let pool: ReturnType<typeof createPool> | undefined;
 
 const STORE = 'cpuflightsim.choice';
 function remembered(): Choice {
-  try { return checked(JSON.parse(localStorage.getItem(STORE) ?? 'null')); } catch { return checked(null); }
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORE) ?? 'null');
+    // the textures were once switched off by key X alone, and remembered on their own
+    const off = localStorage.getItem('cpuflightsim.realistic') === 'off' && stored?.terrain === undefined;
+    return checked(off ? { ...stored, terrain: 1 } : stored);
+  } catch { return checked(null); }
 }
 
 const first = remembered();
@@ -85,9 +90,8 @@ let here = await open(first.place, first.airport).catch(error => {
 let world = here.world;
 let home = first.airport, destination = first.destination, mapSize = 1;
 let view = 0, stale = false, redraw = true;
-const REAL = 'cpuflightsim.realistic';
-let realistic = true; // key X; remembered
-try { realistic = localStorage.getItem(REAL) !== 'off'; } catch { /* private window */ }
+// textured ground and sky, or plain colours: the menu's "Terrain", also key X
+let realistic = first.terrain === 0;
 const cores = navigator.hardwareConcurrency || 4;
 const THREADS = [...new Set([4, 6, 8, 1, 2].filter(n => n <= Math.max(2, cores)))]; // first is the default
 const DISTANCES = [12000, 18000, 7000];
@@ -171,6 +175,7 @@ async function start(choice: Choice) {
   chosen = choice;
   volume = choice.sound;
   picture = choice.picture;
+  realistic = choice.terrain === 0;
   names = choice.names === 0;
   muted = false;
   try { localStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* private window */ }
@@ -229,6 +234,9 @@ function pressMenu(code: string) {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
       picture = menu.choice.picture;
+      chosen = { ...chosen, terrain: menu.choice.terrain };
+      realistic = chosen.terrain === 0;
+      try { localStorage.setItem(STORE, JSON.stringify(chosen)); } catch { /* private window */ }
       names = menu.choice.names === 0;
       speaking = menu.choice.radio === 0;
       if (!run) setSky(menu.choice);
@@ -288,8 +296,9 @@ const controls = createInput(window, key => {
   if (key === 'KeyH') state.assist = assist = !assist;
   if (key === 'KeyO') chase.orbit = chase.tilt = 0;
   if (key === 'KeyX') {
-    realistic = !realistic;
-    try { localStorage.setItem(REAL, realistic ? 'on' : 'off'); } catch { /* private window */ }
+    chosen = { ...chosen, terrain: 1 - chosen.terrain };
+    realistic = chosen.terrain === 0;
+    try { localStorage.setItem(STORE, JSON.stringify(chosen)); } catch { /* private window */ }
   }
   if (key === 'KeyC') view = (view + 1) % VIEWS.length;
   // 1 to 6 pick an aircraft (7 to 9 are airports), U steps through all of them
@@ -408,7 +417,7 @@ async function frame(now: number) {
       ? { code: pad ? 'marker' : 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
       : { code: goal.code, distance: to.distance, bearing: to.bearing });
   }
-  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km${realistic ? '  realistic' : ''}${w < W ? `  picture ${w}` : ''}`;
+  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${w < W ? `  picture ${w}` : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   // on an approach the needles follow the runway that lies ahead, whichever it is
   let ahead = null;
