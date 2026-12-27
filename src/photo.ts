@@ -8,7 +8,7 @@ import type { Sky } from './weather';
  * repeating texture for that kind of ground and (3) the light, smoothly between the corners.
  */
 const enum M { water, farm, meadow, forest, town, rock, snow, alp, city }
-const WARP = 512, WARP_PER = 1 / 6; // a table that bends the borders between kinds of ground: 3 km, repeating
+const WARP = 1024, WARP_PER = 1 / 3, BENT = 1.5; // a table that bends the borders between kinds of ground: 3 km, repeating
 
 const SIZE = 2048, MASK = SIZE - 1;   // cells in the map around the aircraft
 const TEX = 512, TEXEL = 4;           // texture size and metres per texel: it repeats every 2 km
@@ -188,11 +188,19 @@ export function createPhoto(world: World) {
   const soft = new Float32Array(65536);
   for (let v = 0; v < 256; v++) for (let u = 0; u < 256; u++) soft[v * 256 + u] = (noise(u * 2, v * 2, 32, 30) * 2 + noise(u * 2, v * 2, 96, 31)) / 3;
 
-  const bend = new Float32Array(WARP * WARP * 2);
+  // the bends are worked out every 6 m; in between they are blended and frayed, or borders would show teeth close up
+  const coarse = new Float32Array(512 * 512 * 2), bend = new Int8Array(WARP * WARP * 2); // in steps of BENT metres: small, so that it stays in the processor's cache
+  for (let v = 0; v < 512; v++)
+    for (let u = 0; u < 512; u++)
+      for (let k = 0; k < 2; k++)
+        coarse[(v * 512 + u) * 2 + k] = (noise(u, v, 24, 40 + k) - 0.5) * 210 + (noise(u, v, 80, 42 + k) - 0.5) * 80 + (noise(u, v, 210, 44 + k) - 0.5) * 30;
   for (let v = 0; v < WARP; v++)
     for (let u = 0; u < WARP; u++)
-      for (let k = 0; k < 2; k++)
-        bend[(v * WARP + u) * 2 + k] = (noise(u, v, 24, 40 + k) - 0.5) * 210 + (noise(u, v, 80, 42 + k) - 0.5) * 80 + (noise(u, v, 210, 44 + k) - 0.5) * 30;
+      for (let k = 0; k < 2; k++) {
+        const at = (i: number, j: number) => coarse[((j & 511) * 512 + (i & 511)) * 2 + k];
+        const i = u >> 1, j = v >> 1;
+        bend[(v * WARP + u) * 2 + k] = Math.round(((at(i, j) + at(i + (u & 1), j) + at(i, j + (v & 1)) + at(i + (u & 1), j + (v & 1))) / 4 + (hash(u + k * 1031, v) - 0.5) * 7) / BENT);
+      }
   /** How much cloud stands at a spot of the cloud deck, up to 1 (nothing or less: clear sky). */
   const cloudAt = (wx: number, wz: number, threshold: number) => {
     const gx = wx / 130, gz = wz / 130, i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
@@ -304,7 +312,8 @@ export function createPhoto(world: World) {
           const z = 1 / w, wx = px + rx * z, wz = pz + rz * z;
           // bend the borders between kinds of ground
           const k = (((((wz * WARP_PER + OFF) | 0) & (WARP - 1)) * WARP) + (((wx * WARP_PER + OFF) | 0) & (WARP - 1))) * 2;
-          let kind = kinds[(((((wz + bend[k + 1]) * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + ((((wx + bend[k]) * PER_CELL + OFF + 0.5) | 0) & MASK)];
+          const bx = bend[k] * BENT, bz = bend[k + 1] * BENT;
+          let kind = kinds[(((((wz + bz) * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + ((((wx + bx) * PER_CELL + OFF + 0.5) | 0) & MASK)];
           // narrow rivers must not be bent to pieces: near water, go by how much water the four cells around hold
           const qx = wx * PER_CELL + OFF, qz = wz * PER_CELL + OFF;
           const beside = kinds[((((qz + 0.5) | 0) & MASK) * SIZE) + (((qx + 0.5) | 0) & MASK)];
@@ -363,7 +372,7 @@ export function createPhoto(world: World) {
           let r = ((texel >> 16) & 255) * mr + ar, g = ((texel >> 8) & 255) * mg + ag, b = (texel & 255) * mb + ab;
           // woods stand up: they throw a shadow on the open land, and their sunny edge catches the light
           if (tree > 0.05 && (kind === M.farm || kind === M.meadow || kind === M.forest || kind === M.alp)) {
-            const sunward = kinds[(((((wz + bend[k + 1] + SUN[2] * 34) * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + ((((wx + bend[k] + SUN[0] * 34) * PER_CELL + OFF + 0.5) | 0) & MASK)];
+            const sunward = kinds[(((((wz + bz + SUN[2] * 34) * PER_CELL + OFF + 0.5) | 0) & MASK) * SIZE) + ((((wx + bx + SUN[0] * 34) * PER_CELL + OFF + 0.5) | 0) & MASK)];
             if ((sunward === M.forest) !== (kind === M.forest)) {
               const by = kind === M.forest ? 1 + 0.35 * tree : 1 - 0.45 * tree;
               r = (r - ar) * by + ar; g = (g - ag) * by + ag; b = (b - ab) * by + ab;

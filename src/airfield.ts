@@ -1,5 +1,5 @@
-import { place, runwayHeight, type Airport } from './airports';
-import type { Box, Face, Vec3 } from './world';
+import { local, place, runwayHeight, type Airport } from './airports';
+import { hash, type Box, type Face, type Vec3 } from './world';
 
 /*
  * Everything that makes an airport: runway markings, and, depending on the kind of field,
@@ -179,6 +179,73 @@ function field(p: Pen, a: Airport, f: Field) {
   p.shape([[wx, wv, 7], [wx, wv, 5.6], [wx + 5, wv, 5.9], [wx + 5, wv, 6.5]], '#ee7722', 1500);
 }
 
+// ---------------------------------------------------------------- small things, seen close up
+const PAINTS = ['#c23b32', '#2f5fa8', '#e8e8ea', '#2b2f36', '#9aa0a8', '#d8b23a', '#3d7a52'];
+
+/** A road vehicle standing along the runway: body and cab. */
+function car(p: Pen, along: number, across: number, colour: string, long = 2.2, high = 1.1, seen = 900) {
+  p.block(along, across, long, 0.95, 0.35, high, [colour, colour, colour], seen, false);
+  p.block(along - long * 0.15, across, long * 0.55, 0.9, high, high + 0.65, ['#3b4a5a', '#3b4a5a', colour], seen * 0.7, false);
+}
+
+/** A fence, a row of trees, a car park and the vehicles on the apron. None of it is solid. */
+function details(p: Pen, a: Airport, f: Field) {
+  const s = SIZES[f.kind], side = f.side, half = a.width / 2, L = a.length, taxi = half + s.gap, [from, to] = f.apron, edge = taxi + s.apron;
+  const v = (d: number) => side * d, strips = [a, ...(a.also ?? [])];
+  /** Nothing may stand on another runway of the field. */
+  const free = (along: number, across: number) => {
+    const [x, z] = place(a, along, across);
+    return strips.slice(1).every(r => { const q = local(r, x, z); return q.along < -60 || q.along > r.length + 60 || Math.abs(q.across) > r.width / 2 + 30; });
+  };
+  // skid marks where the wheels touch down
+  if (L > 900)
+    for (const [start, up] of [[0, 1], [L, -1]])
+      for (let k = 0; k < 14; k++) {
+        const u = start + up * (130 + hash(k, L) * 260), w = (hash(k, 7) - 0.5) * 7;
+        for (const wheel of [-2.6, 2.6]) {
+          const long = 14 + hash(k, 3) * 30;
+          p.paint(Math.min(u, u + up * long), Math.max(u, u + up * long), w + wheel - 0.3, w + wheel + 0.3, '#292a2c', 0.0058, 700);
+        }
+      }
+  if (f.kind === 'mountain') {
+    for (let k = 0; k < 3; k++) car(p, from + 6 + k * 4, v(edge + 16), PAINTS[(k * 3) % PAINTS.length]);
+    return;
+  }
+  // the fence across from the buildings, and behind it on their side
+  for (const across of [v(-(half + 56)), v(edge + 76)])
+    for (let u = -30; u < L + 30; u += 12) {
+      if (!free(u, across) || !free(u + 12, across)) continue;
+      p.shape([[u, across, 1.5], [u + 12, across, 1.5], [u + 12, across, 1.75], [u, across, 1.75]], '#8b9096', 500, 0.002);
+      p.shape([[u, across, 0], [u + 0.25, across, 0], [u + 0.25, across, 2.1], [u, across, 2.1]], '#6d7278', 700);
+    }
+  // cars behind the buildings
+  const rows = f.kind === 'club' ? 1 : 2, first = f.kind === 'club' ? to - 70 : from + 40, last = f.kind === 'club' ? to + 10 : to - 40;
+  p.paint(first - 4, last + 4, ...(side > 0 ? [edge + 54, edge + 72] : [-edge - 72, -edge - 54]) as [number, number], '#55575a', 0.0033, 2500);
+  for (let row = 0; row < rows; row++)
+    for (let u = first, n = 0; u < last; u += f.kind === 'club' ? 7 : 5.5, n++)
+      if (hash(n, row + 5) < 0.7 && free(u, v(edge + 58 + row * 10))) car(p, u, v(edge + 58 + row * 10), PAINTS[Math.floor(hash(n, row) * PAINTS.length)], 1.9, 1.05, 700);
+  // trees beyond the fence
+  for (let u = from - 200, n = 0; u < to + 200; u += 13, n++) {
+    const across = v(edge + 86 + hash(n, 2) * 9), tall = 8 + hash(n, 4) * 7, wide = tall * 0.3;
+    if (hash(n, 6) < 0.25 || !free(u, across)) continue;
+    const green = hash(n, 8) < 0.5 ? '#2f5230' : '#426238';
+    p.shape([[u - wide, across, 1.5], [u + wide, across, 1.5], [u, across, tall]], green, 2500);
+    p.shape([[u, across - wide, 1.5], [u, across + wide, 1.5], [u, across, tall]], green, 2500);
+  }
+  // on the apron: fuel lorry, tugs with baggage carts, and at the larger fields masts with lamps
+  const big = f.kind === 'international' || f.kind === 'regional';
+  car(p, from + 14, v(edge - 14), '#d9b23c', 4.2, 2.3, 1500);
+  if (!big) return;
+  for (let u = from + 90, n = 0; u < to - 60; u += 130, n++) {
+    car(p, u, v(taxi + 30), '#e0e2e4', 1.6, 1.2);
+    for (let k = 1; k <= 3; k++) p.block(u + 1 + k * 2.6, v(taxi + 30), 1, 0.8, 0.4, 1.3, ['#6d747c', '#80878f', '#5b6168'], 600, false);
+  }
+  for (let u = from + 30; u < to; u += 160) {
+    p.block(u, v(edge - 1), 0.3, 0.3, 0, 22, ['#c9ced3', '#aab0b6', '#c9ced3'], 2500, false);
+    p.block(u, v(edge - 1), 1.8, 0.5, 22, 23.2, ['#fff4c0', '#e8d890', '#fff4c0'], 2500, false);
+  }
+}
+
 /** The faces and solid boxes of one airport. `ground` gives the land's height, for what lies beyond the field. */
 export function airfield(a: Airport, f: Field | undefined, ground: (x: number, z: number) => number) {
   const faces: Face[] = [], boxes: Box[] = [];
@@ -188,6 +255,7 @@ export function airfield(a: Airport, f: Field | undefined, ground: (x: number, z
   }
   if (f) {
     field(pen(a, faces, boxes), a, f);
+    details(pen(a, faces, boxes), a, f);
     if (f.kind === 'international' || f.kind === 'regional')
       for (let d = 30; d <= 420; d += 30) { // approach lights
         const wide = d === 300 ? 15 : 3;
