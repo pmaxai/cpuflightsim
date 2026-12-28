@@ -69,12 +69,14 @@ A keyboard is needed.
 | 0 | Landing hoops off / on |
 | X | Terrain detailed / simple, as in the menu (simple needs far less CPU) |
 | G | View distance: 12, 18, 7 km |
-| T | Rendering threads (4 is the default) |
 | Y | Sound off / on (volume: in the menu) |
 | Esc | Pause and menu |
 
 The menu also has **Draw ahead** (on by default): the next picture is begun while the last one is shown, which gives
 more pictures a second at the price of controls that answer one picture later.
+
+**Threads** in the menu sets how many processor threads draw, up to 16. Detailed and simple terrain each keep their
+own number. Automatic takes half the processor's threads (at most 8) for detailed terrain and 4 for simple.
 
 ## Flying it
 

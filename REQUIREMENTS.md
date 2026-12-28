@@ -58,7 +58,9 @@ served by nginx. CI (`.github/workflows/publish.yml`) type-checks, tests, builds
 - Target 60 fps, floor 30 fps at 1280x720. The picture is drawn smaller and stretched if it cannot keep up.
 - Cloud measurements are only for comparing before and after; they are not the user's performance.
 - Measured by the user: about 14 ms per frame with the realistic look at 18 km view (2026-12-27, before the work of
-  that night). 4 threads were fastest (8 and 12 were slower), so 4 is the default.
+  that night). 4 threads were fastest (8 and 12 were slower).
+- 2026-12-28, with draw ahead: detailed terrain gets better with more threads, simple terrain is best with 4. So the
+  menu keeps a number for each, up to 16; automatic is half the processor's threads (at most 8) and 4.
 
 ## 7. State (2026-12-27)
 

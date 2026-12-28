@@ -11,13 +11,14 @@ import { createState, step, STEP, WINDS } from './flight';
 import { arm, createRadio, listen, nearestAirfield, stepTroubles } from './events';
 import { createInput } from './input';
 import { between, createPacer, pose } from './motion';
-import { checked, menuKey, PICTURES, showMenu, SOUNDS, TERRAINS, type Choice, type Menu } from './menu';
+import { checked, cores, menuKey, PICTURES, showMenu, SOUNDS, TERRAINS, threadCount, type Choice, type Menu } from './menu';
 import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
 import { createSound } from './sound';
 import { createStream, unzip } from './stream';
 import { createPool, type Drawn } from './renderer';
 import { createAhead } from './ahead';
+import type { View } from './raster';
 import { planeFaces, shadowFaces, standOn } from './plane';
 import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
 import { drawFall, makeSky } from './weather';
@@ -99,10 +100,8 @@ let home = first.airport, destination = first.destination, mapSize = 1;
 let view = 0, stale = false, redraw = true;
 // textured ground and sky, or plain colours: the menu's "Terrain", also key X
 let realistic = first.terrain === 0;
-const cores = navigator.hardwareConcurrency || 4;
-const THREADS = [...new Set([4, 6, 8, 1, 2].filter(n => n <= Math.max(2, cores)))]; // first is the default
 const DISTANCES = [12000, 18000, 7000];
-let threads = 0, distance = 0, assist = true;
+let distance = 0, assist = true;
 const GUIDE = 'cpuflightsim.guide';
 let guide = true; // key 0: the hoops along the glide path; remembered
 try { guide = localStorage.getItem(GUIDE) !== 'off'; } catch { /* private window */ }
@@ -155,6 +154,8 @@ function fly(mission: Run['mission']) {
   return missionState(world, mission, assist);
 }
 const drawing = createAhead<Shot>();
+// as many workers as the hungrier terrain wants, so that changing over (key X) needs no new ones
+const workersFor = (c: Choice) => Math.max(threadCount({ ...c, terrain: 0 }, cores), threadCount({ ...c, terrain: 1 }, cores));
 function startPool(count: number) {
   drawing.clear();
   pool?.close();
@@ -165,7 +166,7 @@ function startPool(count: number) {
       pool.detail({ ti, tj, tile, extra: here.extras?.get(id) ?? null });
     }
 }
-startPool(THREADS[0]);
+startPool(workersFor(first));
 
 const root = document.getElementById('menu')!;
 const firstVisit = (() => { try { return localStorage.getItem(STORE) === null; } catch { return false; } })();
@@ -243,7 +244,10 @@ function pressMenu(code: string) {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
       picture = menu.choice.picture;
-      chosen = { ...chosen, terrain: menu.choice.terrain, motion: menu.choice.motion, ahead: menu.choice.ahead };
+      chosen = {
+        ...chosen, terrain: menu.choice.terrain, motion: menu.choice.motion, ahead: menu.choice.ahead,
+        threads: menu.choice.threads, threadsSimple: menu.choice.threadsSimple,
+      };
       realistic = chosen.terrain === 0;
       try { localStorage.setItem(STORE, JSON.stringify(chosen)); } catch { /* private window */ }
       names = menu.choice.names === 0;
@@ -298,10 +302,6 @@ const controls = createInput(window, key => {
     if (state.autopilot) state.assist = assist = true; // the autopilot flies through the flight assist
   }
   if (key === 'KeyG') distance = (distance + 1) % DISTANCES.length;
-  if (key === 'KeyT') {
-    threads = (threads + 1) % THREADS.length;
-    stale = true;
-  }
   if (key === 'KeyH') state.assist = assist = !assist;
   if (key === 'KeyO') chase.orbit = chase.tilt = 0;
   if (key === 'KeyX') {
@@ -346,7 +346,7 @@ function present(shot: Shot, made: Drawn, now: number): void {
       ? { code: pad ? 'marker' : 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
       : { code: goal.code, distance: to.distance, bearing: to.bearing });
   }
-  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${chosen.motion ? '' : '  steady'}${w < W ? `  picture ${w}` : ''}`;
+  perf.info = `threads ${threadCount(chosen, cores)}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${chosen.motion ? '' : '  steady'}${w < W ? `  picture ${w}` : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   // on an approach the needles follow the runway that lies ahead, whichever it is
   let ahead = null;
@@ -457,8 +457,9 @@ async function frame(now: number) {
   }
   if (replay && !menu) replay.at = replay.at + dt * RATE >= tape.length ? Math.max(0, tape.length - 30 * RATE) : replay.at + dt * RATE;
 
+  if (!loading && pool && pool.size !== workersFor(chosen)) stale = true;
   if (stale && !loading) { // the number of threads or the world was changed
-    startPool(THREADS[threads]);
+    startPool(workersFor(chosen));
     stale = false;
   }
   if (!pool) { // between two worlds
@@ -500,7 +501,7 @@ async function frame(now: number) {
   const widest = PICTURES[picture][1] || WIDTHS[level], w = Math.min(W, widest), h = Math.round((H * w) / W);
   const view3d = { ...eye, distance: reach, realistic, sky };
   // copies, because the flight goes on while the picture is drawn
-  const mine: Shot = { job: pool.draw(w, h, view3d, moving), shown: { ...shown }, eye: { ...eye, pos: [...eye.pos] as typeof eye.pos }, waiting, mode, reach, others, W, H, w, h };
+  const mine: Shot = { job: pool.draw(w, h, view3d, moving, threadCount(chosen, cores)), shown: { ...shown }, eye: { ...eye, pos: [...eye.pos] as typeof eye.pos }, waiting, mode, reach, others, W, H, w, h };
   const drawAhead = chosen.ahead === 0 && !menu;
   if (!drawAhead) drawing.clear();
   const shot = drawAhead ? drawing.swap(mine, replay ? taped : state, W, H) : mine;

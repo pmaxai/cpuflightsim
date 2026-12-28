@@ -1,7 +1,7 @@
 import { FLEET } from '../src/aircraft';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checked, DEFAULT_CHOICE, menuKey, rows, type Menu } from '../src/menu';
+import { checked, DEFAULT_CHOICE, menuKey, rows, threadChoices, threadCount, type Menu } from '../src/menu';
 import { PLACES } from '../src/places';
 
 const press = (m: Menu, ...codes: string[]) => codes.reduce((state, code) => menuKey(state, code).menu, m);
@@ -45,4 +45,18 @@ test('the credits open from the menu and close again', () => {
   assert.ok(menuKey(m, 'ArrowDown').menu.info);
   m = menuKey(m, 'Escape').menu;
   assert.ok(!m.info && m.row === 'info');
+});
+
+test('detailed and simple terrain have their own number of threads', () => {
+  const auto = DEFAULT_CHOICE, simple = { ...auto, terrain: 1 };
+  assert.equal(threadCount(auto, 16), 8);
+  assert.equal(threadCount(simple, 16), 4);
+  assert.equal(threadCount(auto, 8), 4);
+  assert.equal(threadCount({ ...auto, threads: 16 }, 16), 16);
+  assert.equal(threadCount({ ...simple, threads: 16 }, 16), 4);
+  assert.equal(threadCount({ ...auto, threads: 16 }, 4), 4, 'no more than the processor has');
+  assert.deepEqual(threadChoices(16), [0, 1, 2, 4, 6, 8, 12, 16]);
+  assert.deepEqual(threadChoices(4), [0, 1, 2, 4]);
+  assert.equal(checked({ threads: 5 }).threads, 0);
+  assert.equal(checked({ threadsSimple: 12 }).threadsSimple, 12);
 });
