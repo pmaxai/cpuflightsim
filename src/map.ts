@@ -33,7 +33,54 @@ export function createMap(world: World) {
   const width = cols * CELL, tall = rows * CELL, mx = (i0 + cols / 2) * CELL, mz = (j0 + rows / 2) * CELL;
   let whole: ReturnType<typeof picture> | undefined, local: ReturnType<typeof picture> | undefined, age = 0;
 
+  const CACHE = typeof location !== 'undefined' && location.search.includes('mapcache');
+  let layer: { canvas: HTMLCanvasElement; x: number; z: number; side: number; goal: number; at: number } | undefined;
+
   /** size 1: corner map of the surroundings; size 2: the whole world. */
+  function drawRoads(ctx: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number]) {
+    // motorways and railways, as landmarks to find the way by
+    for (const r of world.mapRoads ?? world.roads ?? []) {
+      if (r.kind === 2 || r.kind === 3) continue; // too small for the map
+      ctx.strokeStyle = r.kind > 3 ? '#3f7fc4' : r.kind ? '#2a2a2a' : '#d9a441';
+      ctx.lineWidth = r.kind === 1 ? 1 : 1.5;
+      ctx.beginPath();
+      for (let n = 0; n < r.p.length; n += 3) (n ? ctx.lineTo(...at(r.p[n], r.p[n + 2])) : ctx.moveTo(...at(r.p[n], r.p[n + 2])));
+      ctx.stroke();
+    }
+
+  }
+
+  function drawPlaces(ctx: CanvasRenderingContext2D, at: (x: number, z: number) => [number, number], destination: number) {
+    ctx.font = '11px monospace';
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#ffd';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 3;
+    // a name is left out where it would run into an airport's code or another name
+    const taken = world.airports.map(a => at(...place(a, a.length / 2, 0))).map(([x, y]) => [x - 20, y - 20, x + 20, y - 4]);
+    for (const p of world.places) {
+      const [x, y] = at(p.x, p.z), half = ctx.measureText(p.name).width / 2, box = [x - half, y - 10, x + half, y + 2];
+      if (taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+      taken.push(box);
+      ctx.strokeText(p.name, x, y);
+      ctx.fillText(p.name, x, y);
+    }
+    ctx.font = 'bold 13px monospace';
+    world.airports.forEach((a, n) => {
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(...at(a.x, a.z));
+      ctx.lineTo(...at(...place(a, a.length, 0)));
+      ctx.stroke();
+      const [ax, ay] = at(...place(a, a.length / 2, 0));
+      ctx.fillStyle = n === destination ? '#ff4fd8' : '#fff';
+      ctx.strokeText(a.code, ax, ay - 8);
+      ctx.fillText(a.code, ax, ay - 8);
+    });
+
+  }
+
   return function drawMap(ctx: CanvasRenderingContext2D, W: number, H: number, s: State, destination: number, size: number, others: { x: number; z: number }[] = []): void {
     if (!size) return;
     // the whole map has the shape of the land
@@ -60,16 +107,26 @@ export function createMap(world: World) {
     const [x0, y0] = at(shown.cx - shown.width / 2, shown.cz + shown.tall / 2);
     ctx.drawImage(shown.canvas, x0, y0, shown.width * k, shown.tall * k);
 
-    // motorways and railways, as landmarks to find the way by
-    for (const r of world.mapRoads ?? world.roads ?? []) {
-      if (r.kind === 2 || r.kind === 3) continue; // too small for the map
-      ctx.strokeStyle = r.kind > 3 ? '#3f7fc4' : r.kind ? '#2a2a2a' : '#d9a441';
-      ctx.lineWidth = r.kind === 1 ? 1 : 1.5;
-      ctx.beginPath();
-      for (let n = 0; n < r.p.length; n += 3) (n ? ctx.lineTo(...at(r.p[n], r.p[n + 2])) : ctx.moveTo(...at(r.p[n], r.p[n + 2])));
-      ctx.stroke();
+    const MARGIN = 2000; // metres of spare map on every side of the cached layer
+    const cached = CACHE && size === 1;
+    if (!cached) drawRoads(ctx, at);
+    else {
+      const now = performance.now(), big = side + 2 * MARGIN * k;
+      if (!layer || layer.side !== side || layer.goal !== destination || Math.abs(s.x - layer.x) > MARGIN * 0.9 || Math.abs(s.z - layer.z) > MARGIN * 0.9 || now - layer.at > 5000) {
+        const canvas = layer?.canvas ?? document.createElement('canvas');
+        canvas.width = canvas.height = Math.ceil(big);
+        const g = canvas.getContext('2d')!;
+        g.fillStyle = world.outside.kind ? '#555a52' : '#346ea8';
+        g.fillRect(0, 0, big, big);
+        const there = (x: number, z: number): [number, number] => [big / 2 + (x - s.x) * k, big / 2 - (z - s.z) * k];
+        const [gx, gy] = there(shown.cx - shown.width / 2, shown.cz + shown.tall / 2);
+        g.drawImage(shown.canvas, gx, gy, shown.width * k, shown.tall * k);
+        drawRoads(g, there);
+        drawPlaces(g, there, destination);
+        layer = { canvas, x: s.x, z: s.z, side, goal: destination, at: now };
+      }
+      ctx.drawImage(layer.canvas, left + side / 2 + (layer.x - s.x) * k - layer.canvas.width / 2, top + high / 2 - (layer.z - s.z) * k - layer.canvas.height / 2);
     }
-
     // on the whole map: what there is to visit, and what has been
     if (size === 2)
       for (const l of LABELS) {
@@ -116,34 +173,7 @@ export function createMap(world: World) {
       ctx.closePath();
       ctx.stroke();
     }
-    ctx.font = '11px monospace';
-    ctx.lineJoin = 'round';
-    ctx.fillStyle = '#ffd';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 3;
-    // a name is left out where it would run into an airport's code or another name
-    const taken = world.airports.map(a => at(...place(a, a.length / 2, 0))).map(([x, y]) => [x - 20, y - 20, x + 20, y - 4]);
-    for (const p of world.places) {
-      const [x, y] = at(p.x, p.z), half = ctx.measureText(p.name).width / 2, box = [x - half, y - 10, x + half, y + 2];
-      if (taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
-      taken.push(box);
-      ctx.strokeText(p.name, x, y);
-      ctx.fillText(p.name, x, y);
-    }
-    ctx.font = 'bold 13px monospace';
-    world.airports.forEach((a, n) => {
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(...at(a.x, a.z));
-      ctx.lineTo(...at(...place(a, a.length, 0)));
-      ctx.stroke();
-      const [ax, ay] = at(...place(a, a.length / 2, 0));
-      ctx.fillStyle = n === destination ? '#ff4fd8' : '#fff';
-      ctx.strokeText(a.code, ax, ay - 8);
-      ctx.fillText(a.code, ax, ay - 8);
-    });
-
+    if (!cached) drawPlaces(ctx, at, destination);
     // the aircraft
     ctx.translate(px, py);
     ctx.rotate(s.yaw);
