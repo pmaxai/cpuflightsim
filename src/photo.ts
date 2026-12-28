@@ -311,6 +311,8 @@ export function createPhoto(world: World) {
           if (mark !== 0xfe && mark !== 0xfd) continue; // only the ground is textured
           const w = depth[index];
           if (w === 0) continue;
+          // EXPERIMENT: every second row takes the colour of the row above where the ground runs on
+          if ((globalThis as any).ROWS2 && (y & 1) && y > y0) { const a = depth[index - W]; if (a < w * 1.02 && a > w * 0.96) { pixels[index] = pixels[index - W]; continue; } }
           // the ground is coloured for every second pixel: the next one takes the same
           if (done === x - 1 && w < last * 1.02 && w > last * 0.98) { pixels[index] = pixels[index - 1]; continue; }
           const z = 1 / w, wx = px + rx * z, wz = pz + rz * z;
@@ -423,16 +425,35 @@ export function createPhoto(world: World) {
         // clouds at 3500 m, seen from below
         if (py >= 3300) { index += W; continue; }
         let cx = a0 * c.cy + b0 * c.sy, cz = -a0 * c.sy + b0 * c.cy, cu = up0;
+        let seenAt = -99, c0v = 0, c1v = 0;
         for (let x = 0; x < W; x++, index++, cx += drx, cu += dry, cz += drz) {
           if (depth[index] !== 0 || cu <= 0.012) continue;
           if (night && threshold > 0.4) { // stars, fixed to the sky
             const l = 420 / Math.sqrt(cx * cx + cu * cu + cz * cz);
             if (hash((cx * l + OFF) | 0, ((cz * l + OFF) | 0) * 911 + ((cu * l) | 0)) < 0.0009) pixels[index] = 0xfff0e8e0;
           }
-          const t = (3500 - py) / cu;
-          let cover = cloudAt(px + cx * t, pz + cz * t, threshold);
-          if (cover <= 0) continue;
-          cover *= Math.max(0, 1 - t * Math.sqrt(cx * cx + cz * cz) / 60000);
+          // EXPERIMENT: clouds worked out every CLOUD pixels and blended between
+          const CLOUD: number = (globalThis as any).CLOUD ?? 1;
+          let cover: number;
+          if (CLOUD === 1) {
+            const t = (3500 - py) / cu;
+            cover = cloudAt(px + cx * t, pz + cz * t, threshold);
+            if (cover <= 0) continue;
+            cover *= Math.max(0, 1 - t * Math.sqrt(cx * cx + cz * cz) / 60000);
+          } else {
+            const at = x - (x % CLOUD), f = (x - at) / CLOUD;
+            if (at !== seenAt) {
+              const sample = (n: number) => {
+                const ox = cx + drx * (n - x), oz = cz + drz * (n - x), ou = cu + dry * (n - x), t = (3500 - py) / Math.max(0.012, ou);
+                return Math.max(0, cloudAt(px + ox * t, pz + oz * t, threshold)) * Math.max(0, 1 - t * Math.sqrt(ox * ox + oz * oz) / 60000);
+              };
+              c0v = at === seenAt + CLOUD ? c1v : sample(at);
+              c1v = sample(at + CLOUD);
+              seenAt = at;
+            }
+            cover = c0v + (c1v - c0v) * f;
+            if (cover <= 0.004) continue;
+          }
           const p = pixels[index], r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
           pixels[index] = 0xff000000 | ((b + (cloudRgb[2] - b) * cover) << 16) | ((g + (cloudRgb[1] - g) * cover) << 8) | (r + (cloudRgb[0] - r) * cover);
         }
