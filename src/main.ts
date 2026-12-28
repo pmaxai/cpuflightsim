@@ -320,6 +320,8 @@ let before = pose(state), flown = state, drawn = { ...state };
 const taped = { ...state };
 let asked = 0; // when the screen last called without a picture being made
 
+const PIPE = location.search.includes('pipe');
+let inflight: any;
 async function frame(now: number) {
   if (asked) pacer.idle(now - asked);
   asked = 0;
@@ -379,6 +381,7 @@ async function frame(now: number) {
 
   if (stale && !loading) { // the number of threads or the world was changed
     startPool(THREADS[threads]);
+    inflight = undefined;
     stale = false;
   }
   if (!pool) { // between two worlds
@@ -419,10 +422,18 @@ async function frame(now: number) {
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4, sky.visibility + Math.max(0, height - 600) * 8);
   const widest = PICTURES[picture][1] || WIDTHS[level], w = Math.min(W, widest), h = Math.round((H * w) / W);
   const view3d = { ...eye, distance: reach, realistic, sky };
-  if (w === W) await pool.draw(g, W, H, view3d, moving);
+  // EXPERIMENT ?pipe: the next picture is begun before the last one is shown
+  const mine = { job: pool.start(w, h, view3d, moving), shown: { ...shown }, eye, mode, reach, others, w, h, W, H };
+  const use = PIPE && inflight ? inflight : mine;
+  inflight = mine;
+  const put = await use.job;
+  {
+  const { shown, eye, mode, reach, others, w, h, W, H } = use;
+  const inside = mode === 'front' || mode === 'cockpit';
+  if (w === W) put(g);
   else {
     if (scene.width !== w || scene.height !== h) { scene.width = w; scene.height = h; }
-    await pool.draw(sg, w, h, view3d, moving);
+    put(sg);
     g.drawImage(scene, 0, 0, W, H);
   }
   if (document.getElementById('loading')) {
@@ -485,6 +496,7 @@ async function frame(now: number) {
     g.fillText('Loading terrain...', W / 2, H / 3);
   }
 
+  }
   frames++;
   const work = performance.now() - start;
   busy += work;

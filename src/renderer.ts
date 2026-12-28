@@ -13,12 +13,15 @@ export function createPool(threads: number, place: string, base: Base | null) {
   URL.revokeObjectURL(url);
   const init: Init = { init: true, place, base };
   workers.forEach(w => w.postMessage(init)); // copies the data
+  // answers come in the order of the jobs, also when the next job is sent before the last is done
+  const waitingFor = workers.map(() => [] as ((d: Done) => void)[]);
+  workers.forEach((w, n) => w.onmessage = ({ data }: { data: Done }) => waitingFor[n].shift()!(data));
   let share = workers.map(() => 1 / threads);
 
   return {
     close: () => workers.forEach(w => w.terminate()),
     detail: (d: Detail) => workers.forEach(w => w.postMessage(d)),
-    draw(g: CanvasRenderingContext2D, W: number, H: number, view: View, moving: Face[]): Promise<void> {
+    start(W: number, H: number, view: View, moving: Face[]): Promise<(g: CanvasRenderingContext2D) => void> {
       let y = 0, sum = 0;
       const bands = share.map((s, n) => {
         sum += s;
@@ -32,19 +35,18 @@ export function createPool(threads: number, place: string, base: Base | null) {
         workers.forEach((worker, n) => {
           const { y0, y1 } = bands[n];
           worker.onerror = e => reject(new Error(e.message));
-          worker.onmessage = ({ data }: { data: Done }) => {
+          waitingFor[n].push((data: Done) => {
             results[n] = data;
             if (--waiting) return;
-            results.forEach((r, i) => {
-              const rows = bands[i].y1 - bands[i].y0;
-              if (rows > 0) g.putImageData(new ImageData(new Uint8ClampedArray(r!.buffer), W, rows), 0, r!.y0);
-            });
             // give slow bands fewer rows next time
             const speed = results.map((r, i) => (bands[i].y1 - bands[i].y0 + 1) / (r!.ms + 0.5));
             const total = speed.reduce((a, b) => a + b, 0);
             share = share.map((s, i) => s * 0.7 + (speed[i] / total) * 0.3);
-            resolve();
-          };
+            resolve(g => results.forEach((r, i) => {
+              const rows = bands[i].y1 - bands[i].y0;
+              if (rows > 0) g.putImageData(new ImageData(new Uint8ClampedArray(r!.buffer), W, rows), 0, r!.y0);
+            }));
+          });
           const job: Job = { view, moving: packed, W, H, y0, y1, buffer: new ArrayBuffer(W * Math.max(0, y1 - y0) * 4) };
           worker.postMessage(job, [job.buffer]);
         });
