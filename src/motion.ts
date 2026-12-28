@@ -44,7 +44,8 @@ export function between(before: Pose, now: State, t: number, into: State): State
 
 /**
  * Decides for how many screen refreshes each picture is shown: the smallest number that nearly every
- * picture can be made in. It slows down at once and speeds up only after seconds of spare time.
+ * picture can be made in, but never so many that there are fewer than 30 a second: a few late pictures
+ * are less bad than a slow pace all the time. It slows down at once and speeds up after spare time.
  */
 export function createPacer() {
   let refresh = 1000 / 60, every = 1, spare = 0;
@@ -61,7 +62,8 @@ export function createPacer() {
       // all but the slowest few, so that a single hitch changes nothing
       const slow = works.sort((a, b) => a - b)[26];
       works.length = 0;
-      const needed = Math.min(4, Math.max(1, Math.ceil(slow / (refresh * 0.9))));
+      const most = Math.max(1, Math.round(1000 / 30 / refresh));
+      const needed = Math.min(most, Math.max(1, Math.ceil(slow / (refresh * 0.9))));
       if (needed > every) { every = needed; spare = 0; }
       else if (needed < every && slow < refresh * (every - 1) * 0.75) { if (++spare >= 6) { every--; spare = 0; } }
       else spare = 0;

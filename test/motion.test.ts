@@ -39,6 +39,9 @@ test('the pace settles on what nearly every picture can keep', () => {
   assert.ok(p.wait(16.7) && !p.wait(33.3));
   run(14, 300); // not clearly fast enough for every refresh
   assert.equal(p.every, 2);
+  run(45, 90); // slower than 30 a second allows: late pictures, but the pace stays
+  assert.equal(p.every, 2);
+  assert.ok(!p.wait(33.3));
   run(8, 200);
   assert.equal(p.every, 1);
 });

@@ -191,7 +191,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   field('sound', 'Sound', SOUNDS[c.sound][0], 'Y mutes in flight');
   field('picture', 'Picture', PICTURES[c.picture][0], c.picture ? '' : 'Drawn coarser only if the machine cannot keep up');
   field('terrain', 'Terrain', TERRAINS[c.terrain], c.terrain ? 'Plain colours: much faster. X switches in flight' : 'Textured ground and sky. Choose simple if flying stutters');
-  field('motion', 'Motion', MOTIONS[c.motion], c.motion ? 'Every picture at once: more of them, unevenly spaced' : 'Evenly spaced pictures: fewer at times, but no jerking');
+  field('motion', 'Motion', MOTIONS[c.motion], c.motion ? 'Every picture at once: more of them, unevenly spaced' : 'Evenly spaced: 30 a second, or 60 if there is time for it');
   field('names', 'Names', c.names ? 'off' : 'on', c.names ? '' : 'Summits and sights are named in the view');
   button('start', m.flying ? 'Start new flight' : 'Fly');
   add(box, 'div', busy || 'Arrows choose, Enter confirms' + (m.flying ? ', Esc continues' : '. Esc opens this menu in flight'), 'font-size:13px;margin-top:6px;color:#cde');
