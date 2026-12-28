@@ -51,26 +51,27 @@ export function project(eye: Eye, W: number, H: number, x: number, y: number, z:
 }
 
 /** No hill between the eye and the point? The last stretch is left out: that is the hill it stands on. */
-function inSight(world: World, eye: Eye, x: number, y: number, z: number): boolean {
+function inSight(world: World, eye: Eye, x: number, y: number, z: number, bend: number): boolean {
   const [px, py, pz] = eye.pos, far = Math.hypot(x - px, z - pz), steps = Math.min(90, Math.ceil(far / 300));
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     if ((1 - t) * far < 700) break;
-    if (world.heightAt(px + (x - px) * t, pz + (z - pz) * t) > py + (y - py) * t) return false;
+    if (world.heightAt(px + (x - px) * t, pz + (z - pz) * t) - bend * (t * far) ** 2 > py + (y - py) * t) return false;
   }
   return true;
 }
 
 /** The labels to show: those closest to the middle of the view first, never one over another. */
-export function labelsInView(world: World, eye: Eye, W: number, H: number, visibility: number, most = 5): Placed[] {
+export function labelsInView(world: World, eye: Eye, W: number, H: number, visibility: number, most = 5, bend = 0): Placed[] {
   const found: (Placed & { off: number })[] = [];
   for (const l of LABELS) {
     const far = Math.hypot(l.x - eye.pos[0], l.z - eye.pos[2]);
     if (far > Math.min(l.range, visibility) || far < 250) continue;
-    const y = l.summit ?? Math.max(0, world.heightAt(l.x, l.z)) + l.height!;
+    // on the round earth the far point lies lower, as the renderer draws it
+    const y = (l.summit ?? Math.max(0, world.heightAt(l.x, l.z)) + l.height!) - bend * far * far;
     const p = project(eye, W, H, l.x, y, l.z);
     // clear of the instruments at the top and bottom
-    if (!p || p[0] < 40 || p[0] > W - 40 || p[1] < 130 || p[1] > H - 130 || !inSight(world, eye, l.x, y, l.z)) continue;
+    if (!p || p[0] < 40 || p[0] > W - 40 || p[1] < 130 || p[1] > H - 130 || !inSight(world, eye, l.x, y, l.z, bend)) continue;
     const text = `${l.name}${l.summit ? ` ${l.summit} m` : ''}  ${far < 9500 ? (far / 1000).toFixed(1) : Math.round(far / 1000)} km`;
     found.push({ text, x: p[0], y: p[1], off: Math.hypot(p[0] - W / 2, p[1] - H / 2) });
   }

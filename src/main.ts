@@ -11,14 +11,14 @@ import { createState, step, STEP, WINDS } from './flight';
 import { arm, createRadio, listen, nearestAirfield, stepTroubles } from './events';
 import { createInput } from './input';
 import { between, createPacer, pose } from './motion';
-import { checked, cores, menuKey, PICTURES, showMenu, SOUNDS, TERRAINS, threadCount, type Choice, type Menu } from './menu';
+import { checked, cores, HORIZONS, menuKey, PICTURES, showMenu, SOUNDS, TERRAINS, threadCount, type Choice, type Menu } from './menu';
 import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
 import { createSound } from './sound';
 import { createStream, unzip } from './stream';
 import { createPool, type Drawn } from './renderer';
 import { createAhead } from './ahead';
-import type { View } from './raster';
+import { bendAt, type View } from './raster';
 import { planeFaces, shadowFaces, standOn } from './plane';
 import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
 import { drawFall, makeSky } from './weather';
@@ -336,7 +336,7 @@ function present(shot: Shot, made: Drawn, now: number): void {
     show();
   }
   drawFall(g, W, H, now / 1000, shown.airspeed, conditions.weather);
-  if (names && here.id === 'austria') drawLabels(g, labelsInView(world, eye, W, H, reach));
+  if (names && here.id === 'austria') drawLabels(g, labelsInView(world, eye, W, H, reach, 5, bendAt(HORIZONS[chosen.horizon][1], eye.pos[1])));
   if (inside) drawFlightPath(g, W, H, shown, eye);
   if (mode === 'cockpit') {
     const pad = run && missionPads(run.mission)[run.pad];
@@ -346,7 +346,7 @@ function present(shot: Shot, made: Drawn, now: number): void {
       ? { code: pad ? 'marker' : 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
       : { code: goal.code, distance: to.distance, bearing: to.bearing });
   }
-  perf.info = `threads ${threadCount(chosen, cores)}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${chosen.motion ? '' : '  steady'}${w < W ? `  picture ${w}` : ''}`;
+  perf.info = `threads ${threadCount(chosen, cores)}  view ${Math.round(reach / 1000)} km  terrain ${TERRAINS[realistic ? 0 : 1]}${chosen.motion ? '' : '  steady'}${w < W ? `  picture ${w}` : ''}`;
   drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
   // on an approach the needles follow the runway that lies ahead, whichever it is
   let ahead = null;
@@ -497,9 +497,10 @@ async function frame(now: number) {
   if (!inside) moving.push(...standOn(craft, shown, world));
   // the higher the aircraft, the farther one can see
   const height = shown.y - Math.max(0, world.heightAt(shown.x, shown.z));
-  const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4, sky.visibility + Math.max(0, height - 600) * 8);
+  // and from very high far beyond the usual, where the land costs little to draw
+  const reach = Math.min(250000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4 + Math.max(0, shown.y - 5000) * 25, sky.visibility + Math.max(0, height - 600) * 8);
   const widest = PICTURES[picture][1] || WIDTHS[level], w = Math.min(W, widest), h = Math.round((H * w) / W);
-  const view3d = { ...eye, distance: reach, realistic, sky };
+  const view3d = { ...eye, distance: reach, realistic, sky, curve: HORIZONS[chosen.horizon][1] };
   // copies, because the flight goes on while the picture is drawn
   const mine: Shot = { job: pool.draw(w, h, view3d, moving, threadCount(chosen, cores)), shown: { ...shown }, eye: { ...eye, pos: [...eye.pos] as typeof eye.pos }, waiting, mode, reach, others, W, H, w, h };
   const drawAhead = chosen.ahead === 0 && !menu;

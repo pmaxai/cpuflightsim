@@ -106,6 +106,11 @@ bluish and soft.
 The top right shows canvas size, frames per second, the time the sim's own code takes per frame, thread count and
 view distance.
 
+High up one sees further: from 10 km some 180 km, at 14 km and above 250 km. The land out there is drawn in large plain
+pieces, which costs little. The earth curves away, the horizon sinks below the level of the eye and the sky above turns
+from a bright rim through blue into dark. Menu **Horizon**: *curved* draws the curve stronger than real when high up,
+*true to life* draws it as large as it is, which at these heights is only a slight bow.
+
 ## What is real and what is not
 
 Terrain (75 m), roads, railways, rivers, lakes, the outlines and places of buildings, woods and fields, and the

@@ -96,3 +96,6 @@ reversed end run into mountains; rings and buildings have simple collision shape
 
 `before-realistic`, `before-graphics-2`, `before-airports`, `before-all-austria`, `before-planes`, and
 `first-version` (the state before the unattended session of 2026-12-27).
+
+High altitude: the view grows with height up to 250 km, far land costing little; a round earth with a curved horizon
+(menu: stronger than real, or true to life) and a sky that darkens upwards. Revert point: branch `before-high-altitude`.

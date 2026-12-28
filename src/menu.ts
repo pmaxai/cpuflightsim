@@ -7,11 +7,11 @@ import { bestText, MISSIONS } from './missions';
 import { visitedText } from './explore';
 
 /** What the next flight will be. */
-export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number; names: number; troubles: number; radio: number; terrain: number; motion: number; ahead: number; threads: number; threadsSimple: number }
-export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'troubles' | 'radio' | 'sound' | 'picture' | 'terrain' | 'threads' | 'motion' | 'ahead' | 'names' | 'start' | 'help' | 'info';
+export interface Choice { mission: number; place: string; airport: number; destination: number; plane: number; wind: number; sound: number; time: number; weather: number; season: number; picture: number; names: number; troubles: number; radio: number; terrain: number; motion: number; ahead: number; threads: number; threadsSimple: number; horizon: number }
+export type Row = 'continue' | 'mission' | 'place' | 'airport' | 'destination' | 'plane' | 'wind' | 'time' | 'weather' | 'season' | 'troubles' | 'radio' | 'sound' | 'picture' | 'terrain' | 'threads' | 'motion' | 'ahead' | 'horizon' | 'names' | 'start' | 'help' | 'info';
 export interface Menu { choice: Choice; row: Row; flying: boolean; info?: boolean; help?: boolean } // flying: there is a flight to go back to
 
-export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0, picture: 0, names: 0, troubles: 0, radio: 0, terrain: 0, motion: 0, ahead: 0, threads: 0, threadsSimple: 0 };
+export const DEFAULT_CHOICE: Choice = { mission: 0, place: PLACES[0].id, airport: 0, destination: 1, plane: 0, wind: 0, sound: 2, time: 0, weather: 0, season: 0, picture: 0, names: 0, troubles: 0, radio: 0, terrain: 0, motion: 0, ahead: 0, threads: 0, threadsSimple: 0, horizon: 0 };
 /** Width in pixels the scenery is drawn at; 0: chosen by how fast the machine is. */
 export const PICTURES = [['automatic', 0], ['full', 1280], ['medium', 960], ['fast', 640]] as const;
 /** The ground: with a texture at every pixel, or in plain colours, which takes far less computing. */
@@ -20,6 +20,8 @@ export const TERRAINS = ['detailed', 'simple'] as const;
 export const MOTIONS = ['steady', 'fastest'] as const;
 /** The next picture begun while the last is shown: more of them, each one picture later. */
 export const AHEADS = ['on', 'off'] as const;
+/** How the round earth shows from high up, and by how much its curve is drawn: more than real, or as it is. */
+export const HORIZONS = [['curved', 7], ['true to life', 1]] as const;
 /** Threads that draw: a number, or 0 for automatic. Detailed and simple terrain each keep their own. */
 export const THREADS = [0, 1, 2, 4, 6, 8, 12, 16];
 export const cores: number = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
@@ -36,7 +38,7 @@ export function threadCount(c: Choice, n: number): number {
 export const SOUNDS = [['off', 0], ['quiet', 0.15], ['normal', 0.4], ['loud', 0.9]] as const;
 /** A set task decides everything but the sound. */
 export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : []), 'mission',
-  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season', 'troubles'] as const), 'radio', 'sound', 'picture', 'terrain', 'threads', 'motion', 'ahead', 'names', 'start', 'help', 'info'];
+  ...(m.choice.mission ? [] : ['place', 'airport', 'destination', 'plane', 'wind', 'time', 'weather', 'season', 'troubles'] as const), 'radio', 'sound', 'picture', 'terrain', 'threads', 'motion', 'ahead', 'horizon', 'names', 'start', 'help', 'info'];
 
 /** Whose work the sim shows: title, text, link. The licences ask for these to be given. */
 const INFO: [string, string, string?][] = [
@@ -79,6 +81,7 @@ export function checked(c: Partial<Choice> | null): Choice {
     terrain: index(out.terrain, TERRAINS.length, 0),
     motion: index(out.motion, MOTIONS.length, 0),
     ahead: index(out.ahead, AHEADS.length, 0),
+    horizon: index(out.horizon, HORIZONS.length, 0),
     threads: THREADS.includes(out.threads) ? out.threads : 0,
     threadsSimple: THREADS.includes(out.threadsSimple) ? out.threadsSimple : 0,
     names: index(out.names, 2, 0),
@@ -126,6 +129,7 @@ export function menuKey(m: Menu, code: string): { menu: Menu; action?: 'start' |
   }
   if (m.row === 'motion') c.motion = next(c.motion, MOTIONS.length);
   if (m.row === 'ahead') c.ahead = next(c.ahead, AHEADS.length);
+  if (m.row === 'horizon') c.horizon = next(c.horizon, HORIZONS.length);
   if (m.row === 'names') c.names = next(c.names, 2);
   if (m.row === 'troubles') c.troubles = next(c.troubles, TROUBLES.length);
   if (m.row === 'radio') c.radio = next(c.radio, 2);
@@ -176,7 +180,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
   let chosen: HTMLElement | undefined;
   const field = (row: Row, label: string, value: string, note: string) => {
     const on = m.row === row;
-    const line = add(box, 'div', '', `display:flex;gap:10px;padding:3px 8px;border-radius:4px;cursor:pointer;background:${on ? '#2d5f9a' : 'transparent'}`);
+    const line = add(box, 'div', '', `display:flex;gap:10px;padding:2px 8px;border-radius:4px;cursor:pointer;background:${on ? '#2d5f9a' : 'transparent'}`);
     add(line, 'span', label, 'width:110px;flex:none;color:#9bd');
     const arrow = (text: string, code: string) => {
       const a = add(line, 'span', text, `visibility:${on ? 'visible' : 'hidden'}`);
@@ -219,6 +223,7 @@ export function showMenu(root: HTMLElement, m: Menu | null, press: (row: Row, co
     `For ${TERRAINS[c.terrain]} terrain; the other kind has its own. This processor has ${cores}`);
   field('motion', 'Motion', MOTIONS[c.motion], c.motion ? 'Every picture at once: more of them, unevenly spaced' : 'Evenly spaced: 30 a second, or 60 if there is time for it');
   field('ahead', 'Draw ahead', AHEADS[c.ahead], c.ahead ? 'The controls answer soonest' : 'Smoother and faster; the controls answer one picture later');
+  field('horizon', 'Horizon', HORIZONS[c.horizon][0], c.horizon ? 'The earth curves as it really does: only slightly' : 'High up the earth curves more strongly than it really would');
   field('names', 'Names', c.names ? 'off' : 'on', c.names ? '' : 'Summits and sights are named in the view');
   button('start', m.flying ? 'Start new flight' : 'Fly');
   add(box, 'div', busy || 'Arrows choose, Enter confirms' + (m.flying ? ', Esc continues' : '. Esc opens this menu in flight'), 'font-size:13px;margin-top:6px;color:#cde');

@@ -58,7 +58,7 @@ export const hash = (x: number, z: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 const smooth = (t: number) => t * t * (3 - 2 * t);
-function noise(x: number, z: number): number {
+export function noise(x: number, z: number): number {
   const ix = Math.floor(x), iz = Math.floor(z), tx = smooth(x - ix), tz = smooth(z - iz);
   const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * tx;
   const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * tx;

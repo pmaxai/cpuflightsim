@@ -3,12 +3,21 @@ import { roadFaces, SEEN } from './roads';
 import { exposure, FULL, groundColor, SUN, type Look } from './look';
 import { createPhoto } from './photo';
 import { FINE, type Sky } from './weather';
-import { CELL, COARSE, hash, TILE, type Face, type Tile, type World } from './world';
+import { CELL, COARSE, hash, noise, TILE, type Face, type Tile, type World } from './world';
 
-export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number; realistic?: boolean; sky?: Sky }
+export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number; realistic?: boolean; sky?: Sky; curve?: number } // curve: how much the earth bends; 1 as it does, 0 flat
+
+export const EARTH = 6371000;
+/** How far the ground sinks below the flat, per square metre of distance. More than in nature only high up. */
+export const bendAt = (curve: number, height: number) => curve ? (1 + (curve - 1) * Math.max(0, Math.min(1, (height - 2000) / 8000))) / (2 * EARTH) : 0;
 
 const NEAR = 1;
 const CHUNK = 16; // cells per side
+const BLOCK = 8;  // chunks per side of a block of far land
+const FAR_FROM = 36000; // metres: land beyond this is drawn a block at a time, in plain colours
+const SPACE = [6, 11, 32]; // the sky straight up from very high
+const SPOTS = 17 * 17 + 17; // corners of the finest far block, and one edge of them again
+const SHADES = 1024;
 const OLD_SUN = [-0.5, 0.75, -0.43];
 const LAND = [[52, 110, 168], [82, 138, 62], [116, 146, 66], [66, 118, 58], [128, 116, 100], [238, 242, 246], [190, 176, 128], [46, 96, 50], [150, 138, 128], [128, 112, 108]];
 const WALLS = [[214, 204, 186], [196, 170, 140], [180, 186, 194], [222, 216, 208]];
@@ -70,6 +79,7 @@ export function createRenderer(world: World, look: Look = FULL) {
     return { list, sizes, x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, z: (lo[2] + hi[2]) / 2, r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 };
   });
   const lines = new WeakMap<object, { list: ReturnType<typeof lit>[]; y: number; r: number }>();
+  const shades = new Uint32Array(SHADES);
   let painter: ReturnType<typeof createPhoto> | undefined; // made when first asked for
   let photo: typeof painter | null = null;
   const terrain = world.terrain, { coarse } = terrain;
@@ -136,6 +146,79 @@ export function createRenderer(world: World, look: Look = FULL) {
     return chunk;
   }
 
+  interface Land { h: Float32Array; colors: Uint8Array; light: Float32Array; lit?: Float32Array; under?: string }
+  const blocks = new Map<string, Land>();
+  /** The land beyond the map: rolling country at about the height of its nearest edge. */
+  const height = (i: number, j: number) => {
+    const ci = Math.max(terrain.i0, Math.min(terrain.i0 + terrain.cols, i)), cj = Math.max(terrain.j0, Math.min(terrain.j0 + terrain.rows, j));
+    if (ci === i && cj === j) return coarse!.height(i, j);
+    const beyond = Math.min(1, Math.hypot(i - ci, j - cj) / 300);
+    let mean = 0;
+    for (const [a, b] of [[-500, 0], [500, 0], [0, -500], [0, 500], [0, 0]]) mean += coarse!.height(ci + a, cj + b) / 5;
+    const rolling = Math.max(100, mean * (0.55 + 0.9 * noise(i / 170, j / 170)));
+    return coarse!.height(ci, cj) * (1 - beyond) + rolling * beyond;
+  };
+  /** Heights, colours and light of one block with `quads` quads a side, two triangles each. */
+  function blockAt(bi: number, bj: number, quads: number): Land {
+    const detailed = !!photo, id = `${bi},${bj},${quads},${detailed ? seasonNow : -1}`;
+    let land = blocks.get(id);
+    if (land) return land;
+    const cells = (BLOCK * CHUNK) / quads, wide = cells * CELL, i0b = bi * BLOCK * CHUNK, j0b = bj * BLOCK * CHUNK;
+    const h = new Float32Array((quads + 1) * (quads + 1)), colors = new Uint8Array(quads * quads * 6), light = new Float32Array(quads * quads * 4); // sun and sky for each triangle
+    for (let j = 0; j <= quads; j++) for (let i = 0; i <= quads; i++) h[j * (quads + 1) + i] = height(i0b + i * cells, j0b + j * cells);
+    for (let j = 0; j < quads; j++)
+      for (let i = 0; i < quads; i++)
+        for (let t = 0; t < 2; t++) {
+          const m = j * (quads + 1) + i, a = h[m], b = h[m + 1], c = h[m + quads + 1], d = h[m + quads + 2];
+          const dx = t ? d - c : b - a, dz = t ? c - a : d - b, slope = Math.hypot(dx, dz) / wide;
+          const facing = Math.max(0, (-dx * sun[0] + wide * sun[1] - dz * sun[2]) / Math.hypot(dx, wide, dz));
+          // several samples, so that the colour is that of the country and not of one spot
+          const sum = [0, 0, 0];
+          for (let n = 0; n < 10; n++) {
+            const gi = i0b + i * cells + Math.floor(hash(i * 7 + n + t * 13, bi + j) * cells), gj = j0b + j * cells + Math.floor(hash(j * 5 + n + t * 29, bj + i) * cells);
+            const y = height(gi, gj), outside = gi < terrain.i0 || gj < terrain.j0 || gi > terrain.i0 + terrain.cols || gj > terrain.j0 + terrain.rows;
+            // beyond the map there are no records: woods and open land in patches
+            const wood = outside && noise(gi / 45, gj / 45) > 0.55;
+            let base: ArrayLike<number>;
+            if (detailed) base = painter!.tone(gi, gj, y, slope, seasonNow, outside ? wood : undefined);
+            else {
+              const kind = outside ? (y > world.peaks.snow ? 5 : y > world.peaks.rock ? 4 : wood ? 7 : 1) : world.groundKind(gi, gj, y, slope);
+              base = look.colors ? groundColor(world, kind, LAND[kind], gi, gj, y, slope) : LAND[kind];
+            }
+            for (let q = 0; q < 3; q++) sum[q] += base[q] / 10;
+          }
+          const k = (j * quads + i) * 6 + t * 3, l = (j * quads + i) * 4 + t * 2;
+          colors.set(sum, k);
+          light[l] = sun[1] + (facing - sun[1]) * 0.45;
+          light[l + 1] = 0.9;
+        }
+    if (blocks.size > 3000) blocks.clear();
+    blocks.set(id, land = { h, colors, light });
+    return land;
+  }
+  /** A block's colours in the light of this sky. */
+  function litBlock(land: Land, air: Sky): Float32Array {
+    const detailed = !!photo, under = `${air.tint},${air.sun},${air.ambient},${air.season},${detailed}`;
+    if (land.under === under) return land.lit!;
+    const { colors, light } = land, lit = land.lit ??= new Float32Array(colors.length);
+    for (let t = 0; t * 3 < colors.length; t++) {
+      const beam = light[t * 2], dome = light[t * 2 + 1];
+      let r: number, g: number, b: number;
+      if (detailed) {
+        const s = beam * air.sun, d = dome * air.ambient;
+        r = 1.02 * s + 0.5 * d; g = 0.95 * s + 0.55 * d; b = 0.82 * s + 0.66 * d;
+      } else { r = 0.9 * beam + 0.58 * dome; g = 0.84 * beam + 0.64 * dome; b = 0.72 * beam + 0.76 * dome; }
+      let cr = colors[t * 3], cg = colors[t * 3 + 1], cb = colors[t * 3 + 2];
+      if (!detailed && air.season === 2 && !(cb > cr * 1.5)) { cr += (225 - cr) * 0.6; cg += (230 - cg) * 0.6; cb += (238 - cb) * 0.6; }
+      lit[t * 3] = Math.min(255, cr * r * air.tint[0]);
+      lit[t * 3 + 1] = Math.min(255, cg * g * air.tint[1]);
+      lit[t * 3 + 2] = Math.min(255, cb * b * air.tint[2]);
+    }
+    land.under = under;
+    return lit;
+  }
+  let seasonNow = 0;
+
   /** Trees and houses of one chunk: x, y, z, height, and 0 for a tree or 1 for a house. */
   function objects(chunk: Chunk): number[] {
     if (chunk.trees) return chunk.trees;
@@ -164,23 +247,44 @@ export function createRenderer(world: World, look: Look = FULL) {
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch),
       cr = Math.cos(view.roll), sr = Math.sin(view.roll);
     const [px, py, pz] = view.pos;
-    const air = view.sky ?? FINE, { haze: HAZE, top: SKY_TOP, tint } = air;
+    const air = view.sky ?? FINE, { top: SKY_TOP, tint } = air;
+    // the earth is round: what is far lies lower, and the horizon sinks below the level of the eye
+    const bend = bendAt(view.curve ?? 0, py), dip = 2 * Math.sqrt(bend * Math.max(0, py));
+    // from high up the land fades into a deeper blue, which sets it off from the bright rim of the sky
+    const high = Math.max(0, Math.min(1, (py - 3000) / 9000));
+    const HAZE = air.haze.map((v, k) => v * (1 - high * [0.34, 0.24, 0.1][k])) as typeof air.haze;
+    const shown = high ? { ...air, haze: HAZE } : air;
     photo?.clouds(air);
+    seasonNow = air.season;
     const clear = look.air ? Math.max(0, Math.min(1, (py - 1500) / 6000)) : 0;
     depth.fill(0);
 
-    // sky: bluer the higher the ray points
+    // sky: bluer the higher the ray points; from high up a thin bright rim, then blue, then the dark of space
+    // the colours by height above the horizon, worked out once for the picture
+    const LOW = -0.02, TOP = 0.6, PER = (SHADES - 1) / (TOP - LOW);
+    for (let n = 0; n < SHADES; n++) {
+      const above = LOW + n / PER;
+      const t = Math.max(0, Math.min(1, above * (2.2 + 6 * high)));
+      const space = high * Math.max(0, Math.min(1, (above - 0.05) / 0.32));
+      // below the horizon: the colour the far land fades into
+      const under = high ? Math.max(0, Math.min(1, -above / 0.006 + 0.5)) : 0;
+      let rgba = 0xff000000;
+      for (let k = 0; k < 3; k++) {
+        const sky = air.haze[k] + (SKY_TOP[k] - air.haze[k]) * t, c = sky + (SPACE[k] - sky) * space;
+        rgba |= (c + (HAZE[k] - c) * under) << (k * 8);
+      }
+      shades[n] = rgba >>> 0;
+    }
+    const block = high ? 8 : 32;
     for (let y = y0; y < y1; y++) {
       const v = (H / 2 - y) / F;
-      for (let x0 = 0; x0 < W; x0 += 32) {
-        const h = (x0 + 16 - W / 2) / F;
+      for (let x0 = 0; x0 < W; x0 += block) {
+        const h = (x0 + block / 2 - W / 2) / F;
         const up = (-h * sr + v * cr) * cp + sp;
-        const t = Math.max(0, Math.min(1, up / Math.hypot(1, h, v) * 2.2));
-        // the sky darkens towards space with height
-        const thin = Math.max(0, Math.min(0.8, (py - 3000) / 20000)) * t;
-        const r = (HAZE[0] + (SKY_TOP[0] - HAZE[0]) * t) * (1 - thin), g = (HAZE[1] + (SKY_TOP[1] - HAZE[1]) * t) * (1 - thin), b = (HAZE[2] + (SKY_TOP[2] - HAZE[2]) * t) * (1 - thin * 0.6);
+        const n = (up / Math.sqrt(1 + h * h + v * v) + dip - LOW) * PER; // above the horizon
         const row = (y - y0) * W;
-        pixels.fill(((0xff000000 | (b << 16) | (g << 8) | r) >>> 0), row + x0, row + Math.min(W, x0 + 32));
+        const shade = shades[n <= 0 ? 0 : n >= SHADES - 1 ? SHADES - 1 : n | 0];
+        for (let x = row + x0, end = row + Math.min(W, x0 + block); x < end; x++) pixels[x] = shade;
       }
     }
 
@@ -189,7 +293,7 @@ export function createRenderer(world: World, look: Look = FULL) {
     const sx = new Float64Array(20), syy = new Float64Array(20), sw = new Float64Array(20);
     let count = 0;
     const vertex = (x: number, y: number, z: number) => {
-      const dx = x - px, dy = y - py, dz = z - pz;
+      const dx = x - px, dz = z - pz, dy = y - py - bend * (dx * dx + dz * dz);
       const a = dx * cy - dz * sy, b = dx * sy + dz * cy, c = dy * cp - b * sp, d = dy * sp + b * cp;
       cx[count] = a * cr - c * sr;
       cyy[count] = a * sr + c * cr;
@@ -289,7 +393,7 @@ export function createRenderer(world: World, look: Look = FULL) {
 
     /** As `draw`, with a colour at each corner. */
     const smooth = (colours: number[], bias: number) => {
-      const distance = Math.hypot(cx[0], cyy[0], cz[0]);
+      const distance = Math.sqrt(cx[0] * cx[0] + cyy[0] * cyy[0] + cz[0] * cz[0]);
       let haze = Math.min(1, distance / view.distance);
       haze *= haze;
       haze += (haze * haze - haze) * clear;
@@ -460,7 +564,7 @@ export function createRenderer(world: World, look: Look = FULL) {
         }
       }
       if (n < 3) return;
-      const distance = Math.hypot(cx[0], cyy[0], cz[0]);
+      const distance = Math.sqrt(cx[0] * cx[0] + cyy[0] * cyy[0] + cz[0] * cz[0]);
       let haze = Math.min(1, distance / view.distance);
       haze *= haze;
       haze += (haze * haze - haze) * clear; // no pow(): this runs for every polygon
@@ -550,14 +654,96 @@ export function createRenderer(world: World, look: Look = FULL) {
       }
     };
 
+    // corners of a far block on the screen; depth 0: behind the eye
+    const gx = new Float64Array(SPOTS), gy = new Float64Array(SPOTS), gw = new Float64Array(SPOTS), veils = new Float64Array(SPOTS), hazes = new Float64Array(SPOTS);
+    const spot = (n: number, x: number, y: number, z: number) => {
+      const dx = x - px, dz = z - pz, flat = dx * dx + dz * dz, dy = y - py - bend * flat;
+      const a = dx * cy - dz * sy, b = dx * sy + dz * cy, c = dy * cp - b * sp, d = dy * sp + b * cp;
+      if (d <= NEAR) { gw[n] = 0; return; }
+      const w = 1 / d;
+      gx[n] = W / 2 + (a * cr - c * sr) * F * w;
+      gy[n] = H / 2 - (a * sr + c * cr) * F * w;
+      gw[n] = w;
+    };
+    const blue0 = HAZE[0] * 0.45 + SKY_TOP[0] * 0.55, blue1 = HAZE[1] * 0.45 + SKY_TOP[1] * 0.55, blue2 = HAZE[2] * 0.45 + SKY_TOP[2] * 0.55;
+    const triangle = (i: number, j: number, k: number, lit: Float32Array, at: number, n: number) => {
+      if (gw[i] === 0 || gw[j] === 0 || gw[k] === 0) return;
+      const a = gy[i], b = gy[j], c = gy[k];
+      if ((a < y0 && b < y0 && c < y0) || (a > y1 && b > y1 && c > y1)) return;
+      const d = gx[i], e = gx[j], f = gx[k];
+      if ((d < 0 && e < 0 && f < 0) || (d > W && e > W && f > W)) return;
+      sx[0] = d; syy[0] = a; sw[0] = gw[i]; sx[1] = e; syy[1] = b; sw[1] = gw[j]; sx[2] = f; syy[2] = c; sw[2] = gw[k];
+      const v = veils[n], clearer = 1 - v, haze = hazes[n];
+      let r = lit[at] * clearer + blue0 * v, g = lit[at + 1] * clearer + blue1 * v, q = lit[at + 2] * clearer + blue2 * v;
+      r += (HAZE[0] - r) * haze; g += (HAZE[1] - g) * haze; q += (HAZE[2] - q) * haze;
+      fill(0, 1, 2, (0xff000000 | (q << 16) | (g << 8) | r) >>> 0, false);
+    };
+
+    /** A block of far land: quads of plain colour, fading into the distance as the textured ground does. */
+    const farBlock = (bi: number, bj: number, quads: number) => {
+      const land = blockAt(bi, bj, quads), { h } = land, size = (BLOCK * CHUNK * CELL) / quads, wide = quads + 1;
+      const bx = bi * BLOCK * CHUNK * CELL, bz = bj * BLOCK * CHUNK * CELL;
+      const lit = litBlock(land, air);
+      for (let j = 0; j <= quads; j++)
+        for (let i = 0; i <= quads; i++) {
+          const n = j * wide + i, x = bx + i * size, z = bz + j * size;
+          spot(n, x, h[n], z);
+          const away = Math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz) + py * py);
+          // as over the textured ground: bluish air, less of it in front of high land
+          veils[n] = photo ? (away / (away + 22000)) * 0.8 * Math.max(0, Math.min(1, 1 - (h[n] - 600) / 2500)) : 0;
+          let haze = Math.min(1, away / view.distance);
+          haze *= haze;
+          hazes[n] = haze + (haze * haze - haze) * clear;
+        }
+      for (let j = 0; j < quads; j++)
+        for (let i = 0; i < quads; i++) {
+          const n = j * wide + i, at = (j * quads + i) * 6;
+          triangle(n, n + 1, n + wide + 1, lit, at, n);
+          triangle(n, n + wide + 1, n + wide, lit, at + 3, n);
+        }
+      // skirts hide the cracks to the neighbours
+      const low = wide * wide;
+      for (let edge = 0; edge < 4; edge++) {
+        const first = edge === 1 ? quads * wide : edge === 3 ? quads : 0, step = edge < 2 ? 1 : wide;
+        for (let s = 0; s <= quads; s++) {
+          const n = first + s * step;
+          spot(low + s, bx + (n % wide) * size, h[n] - 500, bz + Math.floor(n / wide) * size);
+        }
+        for (let s = 0; s < quads; s++) {
+          const n = first + s * step, i = Math.min(n % wide, quads - 1), j = Math.min(Math.floor(n / wide), quads - 1), at = (j * quads + i) * 6;
+          triangle(n, n + step, low + s + 1, lit, at, n);
+          triangle(n, low + s + 1, low + s, lit, at, n);
+        }
+      }
+    };
+
     // terrain: fine near the aircraft, coarse far away
     const span = CHUNK * CELL;
-    const around = Math.ceil(view.distance / span) + 1;
+    const around = Math.ceil(Math.min(view.distance, 80000) / span) + 1;
     const hereI = Math.floor(px / span), hereJ = Math.floor(pz / span);
-    for (let cj = hereJ - around; cj <= hereJ + around; cj++)
-    for (let ci = hereI - around; ci <= hereI + around; ci++) {
+    const near: number[] = [];
+    if (coarse && view.distance > FAR_FROM) {
+      // block by block: those close by chunk by chunk, the far ones as a whole
+      const wide = BLOCK * span, radius = wide * 0.71;
+      const horizon = bend ? Math.sqrt(Math.max(0, py) / bend) + Math.sqrt(3800 / bend) : Infinity;
+      const most = Math.min(view.distance, horizon);
+      for (let bj = Math.floor((pz - most) / wide); bj <= Math.floor((pz + most) / wide); bj++)
+        for (let bi = Math.floor((px - most) / wide); bi <= Math.floor((px + most) / wide); bi++) {
+          const mx = (bi + 0.5) * wide, mz = (bj + 0.5) * wide;
+          const closest = Math.hypot(Math.max(0, Math.abs(mx - px) - wide / 2), Math.max(0, Math.abs(mz - pz) - wide / 2));
+          if (closest > most) continue;
+          if (closest < FAR_FROM) {
+            for (let j = 0; j < BLOCK; j++) for (let i = 0; i < BLOCK; i++) near.push(bi * BLOCK + i, bj * BLOCK + j);
+          } else if (!hidden(mx, 1500, mz, radius + 2500)) farBlock(bi, bj, closest < 60000 ? 16 : closest < 110000 ? 8 : closest < 170000 ? 4 : 2);
+        }
+    } else
+      for (let cj = hereJ - around; cj <= hereJ + around; cj++)
+        for (let ci = hereI - around; ci <= hereI + around; ci++) near.push(ci, cj);
+    for (let at = 0; at < near.length; at += 2) {
+      const ci = near[at], cj = near[at + 1];
       const mx = (ci + 0.5) * span, mz = (cj + 0.5) * span;
       const away = Math.hypot(mx - px, mz - pz);
+      // within a near block all of it is drawn, or there would be gaps up to the far blocks
       if (away > view.distance + span) continue;
       if (!coarse && (ci < i0 || cj < j0 || ci >= i1 || cj >= j1)) { // flat land or sea beyond the edge
         const edge = world.outside.height, beyond = LAND[world.outside.kind], x = ci * span, z = cj * span;
@@ -675,7 +861,7 @@ export function createRenderer(world: World, look: Look = FULL) {
           for (const f of made.list) if (away - span < f.near) polygon(f);
         }
     }
-    photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear, sky: air }, W, H, y0, y1, pixels, depth);
+    photo?.paint({ px, py, pz, cy, sy, cp, sp, cr, sr, F, distance: view.distance, clear, bend, sky: shown }, W, H, y0, y1, pixels, depth);
     for (const f of misty) f.flare ? flare(f) : mist(f);
     soften();
   }

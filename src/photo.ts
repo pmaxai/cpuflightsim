@@ -177,7 +177,7 @@ function paintTextures(season: number): Int32Array[][] {
   });
 }
 
-export interface Camera { px: number; py: number; pz: number; cy: number; sy: number; cp: number; sp: number; cr: number; sr: number; F: number; distance: number; clear: number; sky: Sky }
+export interface Camera { px: number; py: number; pz: number; cy: number; sy: number; cp: number; sp: number; cr: number; sr: number; F: number; distance: number; clear: number; bend: number; sky: Sky }
 
 export function createPhoto(world: World) {
   const seasons: Int32Array[][][] = [];
@@ -236,6 +236,14 @@ export function createPhoto(world: World) {
   let overhead = 1e9; // the cloud cover whose shadows are in the map; 1e9: none
 
   return {
+    /** The average colour of the ground at a cell, for land too far off for its texture. `wood`: beyond the map. */
+    tone(gi: number, gj: number, h: number, slope: number, season: number, wood?: boolean): number[] {
+      const { rock, snow } = world.peaks;
+      const kind = wood === undefined ? material(gi, gj, h, slope) : h > snow ? M.snow : h > rock + 60 ? M.rock : wood ? M.forest : h > 850 ? M.meadow : M.farm;
+      const texel = (seasons[season] ??= paintTextures(season))[kind][9][0];
+      return [(texel >> 16) & 255, (texel >> 8) & 255, texel & 255];
+    },
+
     /** Tells which clouds throw shadows. A change of weather has the map filled afresh. */
     clouds(air: Sky) {
       const now = !air.night && air.sun > 0.5 ? air.cloud : 1e9;
@@ -340,7 +348,7 @@ export function createPhoto(world: World) {
             const w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
             const sun = (direct[r0 + c0i] * w00 + direct[r0 + c1i] * w10 + direct[r1 + c0i] * w01 + direct[r1 + c1i] * w11) / 255;
             const sky = (open[r0 + c0i] * w00 + open[r0 + c1i] * w10 + open[r1 + c0i] * w01 + open[r1 + c1i] * w11) / 200;
-            const up = py + ry * z; // height of the ground here
+            const up = py + ry * z + c.bend * z * z * (rx * rx + rz * rz); // height of the ground here
             // the air between is bluish, more of it the further and the lower one looks
             const veil = far / (far + 22000) * (up < 600 ? 0.8 : 0.8 * Math.max(0, 1 - (up - 600) / 2500));
             // the texture's size that suits the distance; flat views need a smaller one
