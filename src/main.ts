@@ -16,7 +16,8 @@ import { placeById } from './places';
 import { decodeBase, type Base, type RealWorld } from './realworld';
 import { createSound } from './sound';
 import { createStream, unzip } from './stream';
-import { createPool } from './renderer';
+import { createPool, type Drawn } from './renderer';
+import { createAhead } from './ahead';
 import { planeFaces, shadowFaces, standOn } from './plane';
 import { approach, approachSpeed, drawRating, guideFaces, rate, record, type Rating } from './landing';
 import { drawFall, makeSky } from './weather';
@@ -68,6 +69,11 @@ async function open(id: string, airport: number) {
 const NEAR = 14000; // metres of detailed terrain kept around the aircraft
 let pool: ReturnType<typeof createPool> | undefined;
 
+/** A picture that has been asked for, and what was so at that moment, for drawing over it. */
+interface Shot {
+  job: Promise<Drawn>; shown: State; eye: ReturnType<typeof eyeCamera>; waiting: boolean; mode: (typeof VIEWS)[number]; reach: number; others: State[];
+  W: number; H: number; w: number; h: number;
+}
 const STORE = 'cpuflightsim.choice';
 function remembered(): Choice {
   try {
@@ -148,7 +154,9 @@ function fly(mission: Run['mission']) {
   rating = seen = undefined;
   return missionState(world, mission, assist);
 }
+const drawing = createAhead<Shot>();
 function startPool(count: number) {
+  drawing.clear();
   pool?.close();
   pool = createPool(count, here.id, here.base);
   if (here.stream)
@@ -235,7 +243,7 @@ function pressMenu(code: string) {
     if (result.action === 'continue') {
       volume = menu.choice.sound;
       picture = menu.choice.picture;
-      chosen = { ...chosen, terrain: menu.choice.terrain, motion: menu.choice.motion };
+      chosen = { ...chosen, terrain: menu.choice.terrain, motion: menu.choice.motion, ahead: menu.choice.ahead };
       realistic = chosen.terrain === 0;
       try { localStorage.setItem(STORE, JSON.stringify(chosen)); } catch { /* private window */ }
       names = menu.choice.names === 0;
@@ -312,6 +320,78 @@ const controls = createInput(window, key => {
 });
 
 const perf: Perf = { fps: 0, ms: 0, info: '' };
+
+/** Shows a finished picture and draws over it what belongs to that moment. */
+function present(shot: Shot, made: Drawn, now: number): void {
+  const { shown, eye, waiting, mode, reach, others, W, H, w, h } = shot;
+  const inside = mode === 'front' || mode === 'cockpit';
+  if (w === W) made.put(g);
+  else {
+    if (scene.width !== w || scene.height !== h) { scene.width = w; scene.height = h; }
+    made.put(sg);
+    g.drawImage(scene, 0, 0, W, H);
+  }
+  if (document.getElementById('loading')) {
+    document.getElementById('loading')!.remove();
+    show();
+  }
+  drawFall(g, W, H, now / 1000, shown.airspeed, conditions.weather);
+  if (names && here.id === 'austria') drawLabels(g, labelsInView(world, eye, W, H, reach));
+  if (inside) drawFlightPath(g, W, H, shown, eye);
+  if (mode === 'cockpit') {
+    const pad = run && missionPads(run.mission)[run.pad];
+    const next = pad ? { x: pad[0], z: pad[1] } : run && world.rings[shown.passed.indexOf(false)], goal = world.airports[destination];
+    const to = guidance(shown, goal);
+    drawCockpit(g, W, H, shown, world.heightAt(shown.x, shown.z), next
+      ? { code: pad ? 'marker' : 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
+      : { code: goal.code, distance: to.distance, bearing: to.bearing });
+  }
+  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${chosen.motion ? '' : '  steady'}${w < W ? `  picture ${w}` : ''}`;
+  drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
+  // on an approach the needles follow the runway that lies ahead, whichever it is
+  let ahead = null;
+  for (const a of world.airports) if (shown.airborne && !FLEET[shown.plane].rotor && (ahead = approach(shown, a))) break;
+  drawNavigation(g, W, H, shown, ahead ?? world.airports[destination]);
+  if (ahead) {
+    g.fillStyle = '#9fffc0';
+    g.font = '14px monospace';
+    g.textAlign = 'center';
+    g.fillText(`APPROACH ${ahead.code}  fly about ${Math.round(approachSpeed(shown.plane) * 3.6 / 5) * 5} km/h${guide ? '  through the hoops' : ''}`, W / 2, H - 100);
+    g.textAlign = 'left';
+  }
+  if (!replay && shown.touch !== seen) {
+    seen = shown.touch;
+    const r = seen && rate(seen, shown.plane, world.airports);
+    if (r) rating = { r, best: record(r, shown.plane), until: now + 9000, plane: shown.plane };
+  }
+  if (rating && (now > rating.until || (shown.airborne && (shown.flown ?? 0) > 5))) rating = undefined;
+  if (speaking && !replay && radio.time < radio.until && radio.text) {
+    g.font = '14px monospace';
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(10,18,30,.6)';
+    const wide = g.measureText(radio.text).width + 20;
+    g.fillRect((W - wide) / 2, run ? 152 : 60, wide, 22);
+    g.fillStyle = '#ffd9a0';
+    g.fillText(radio.text, W / 2, run ? 168 : 76, W - 30);
+    g.textAlign = 'left';
+  }
+  if (run) drawMission(g, W, H, run, shown, world.rings);
+  if (rating && !replay) drawRating(g, W, H, rating.r, rating.best);
+  if (replay) {
+    g.fillStyle = '#ff6a5a';
+    g.font = 'bold 20px monospace';
+    g.textAlign = 'center';
+    g.fillText(`REPLAY  -${Math.ceil((tape.length - replay.at) / RATE)} s    C camera, Enter flies on`, W / 2, H - 120);
+  }
+  drawMap(g, W, H, shown, destination, mapSize, others);
+  if (waiting) {
+    g.fillStyle = '#fff';
+    g.font = 'bold 18px monospace';
+    g.textAlign = 'center';
+    g.fillText('Loading terrain...', W / 2, H / 3);
+  }
+}
+
 let last = 0, pending = 0, frames = 0, busy = 0, since = 0;
 
 // the aircraft as drawn: between the last two steps of the flight, or between two moments of a replay
@@ -419,74 +499,21 @@ async function frame(now: number) {
   const reach = Math.min(70000, DISTANCES[distance] + Math.max(0, shown.y - 500) * 4, sky.visibility + Math.max(0, height - 600) * 8);
   const widest = PICTURES[picture][1] || WIDTHS[level], w = Math.min(W, widest), h = Math.round((H * w) / W);
   const view3d = { ...eye, distance: reach, realistic, sky };
-  if (w === W) await pool.draw(g, W, H, view3d, moving);
-  else {
-    if (scene.width !== w || scene.height !== h) { scene.width = w; scene.height = h; }
-    await pool.draw(sg, w, h, view3d, moving);
-    g.drawImage(scene, 0, 0, W, H);
+  // copies, because the flight goes on while the picture is drawn
+  const mine: Shot = { job: pool.draw(w, h, view3d, moving), shown: { ...shown }, eye: { ...eye, pos: [...eye.pos] as typeof eye.pos }, waiting, mode, reach, others, W, H, w, h };
+  const drawAhead = chosen.ahead === 0 && !menu;
+  if (!drawAhead) drawing.clear();
+  const shot = drawAhead ? drawing.swap(mine, replay ? taped : state, W, H) : mine;
+  if (!shot) { // the first after a break: it is shown when the next one has been begun
+    requestAnimationFrame(frame);
+    return;
   }
-  if (document.getElementById('loading')) {
-    document.getElementById('loading')!.remove();
-    show();
-  }
-  drawFall(g, W, H, now / 1000, shown.airspeed, conditions.weather);
-  if (names && here.id === 'austria') drawLabels(g, labelsInView(world, eye, W, H, reach));
-  if (inside) drawFlightPath(g, W, H, shown, eye);
-  if (mode === 'cockpit') {
-    const pad = run && missionPads(run.mission)[run.pad];
-    const next = pad ? { x: pad[0], z: pad[1] } : run && world.rings[shown.passed.indexOf(false)], goal = world.airports[destination];
-    const to = guidance(shown, goal);
-    drawCockpit(g, W, H, shown, world.heightAt(shown.x, shown.z), next
-      ? { code: pad ? 'marker' : 'ring', distance: Math.hypot(next.x - shown.x, next.z - shown.z), bearing: (Math.atan2(next.x - shown.x, next.z - shown.z) * 180) / Math.PI }
-      : { code: goal.code, distance: to.distance, bearing: to.bearing });
-  }
-  perf.info = `threads ${THREADS[threads]}  view ${DISTANCES[distance] / 1000} km  terrain ${TERRAINS[realistic ? 0 : 1]}${chosen.motion ? '' : '  steady'}${w < W ? `  picture ${w}` : ''}`;
-  drawHud(g, W, H, shown, perf, mode, world.heightAt(shown.x, shown.z));
-  // on an approach the needles follow the runway that lies ahead, whichever it is
-  let ahead = null;
-  for (const a of world.airports) if (shown.airborne && !FLEET[shown.plane].rotor && (ahead = approach(shown, a))) break;
-  drawNavigation(g, W, H, shown, ahead ?? world.airports[destination]);
-  if (ahead) {
-    g.fillStyle = '#9fffc0';
-    g.font = '14px monospace';
-    g.textAlign = 'center';
-    g.fillText(`APPROACH ${ahead.code}  fly about ${Math.round(approachSpeed(shown.plane) * 3.6 / 5) * 5} km/h${guide ? '  through the hoops' : ''}`, W / 2, H - 100);
-    g.textAlign = 'left';
-  }
-  if (!replay && shown.touch !== seen) {
-    seen = shown.touch;
-    const r = seen && rate(seen, shown.plane, world.airports);
-    if (r) rating = { r, best: record(r, shown.plane), until: now + 9000, plane: shown.plane };
-  }
-  if (rating && (now > rating.until || (shown.airborne && (shown.flown ?? 0) > 5))) rating = undefined;
-  if (speaking && !replay && radio.time < radio.until && radio.text) {
-    g.font = '14px monospace';
-    g.textAlign = 'center';
-    g.fillStyle = 'rgba(10,18,30,.6)';
-    const wide = g.measureText(radio.text).width + 20;
-    g.fillRect((W - wide) / 2, run ? 152 : 60, wide, 22);
-    g.fillStyle = '#ffd9a0';
-    g.fillText(radio.text, W / 2, run ? 168 : 76, W - 30);
-    g.textAlign = 'left';
-  }
-  if (run) drawMission(g, W, H, run, shown, world.rings);
-  if (rating && !replay) drawRating(g, W, H, rating.r, rating.best);
-  if (replay) {
-    g.fillStyle = '#ff6a5a';
-    g.font = 'bold 20px monospace';
-    g.textAlign = 'center';
-    g.fillText(`REPLAY  -${Math.ceil((tape.length - replay.at) / RATE)} s    C camera, Enter flies on`, W / 2, H - 120);
-  }
-  drawMap(g, W, H, shown, destination, mapSize, others);
-  if (waiting) {
-    g.fillStyle = '#fff';
-    g.font = 'bold 18px monospace';
-    g.textAlign = 'center';
-    g.fillText('Loading terrain...', W / 2, H / 3);
-  }
+  const picture3d = await shot.job;
+  present(shot, picture3d, now);
 
   frames++;
-  const work = performance.now() - start;
+  // drawn ahead, the two sides work at once, and the slower of them sets the pace
+  const spent = performance.now() - start, work = drawAhead ? Math.max(spent, picture3d.ms) : spent;
   busy += work;
   if (!menu) pacer.made(work);
   if (now - since >= 500) {

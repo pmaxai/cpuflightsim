@@ -73,6 +73,9 @@ A keyboard is needed.
 | Y | Sound off / on (volume: in the menu) |
 | Esc | Pause and menu |
 
+The menu also has **Draw ahead** (on by default): the next picture is begun while the last one is shown, which gives
+more pictures a second at the price of controls that answer one picture later.
+
 ## Flying it
 
 With the assist on (and always in the jets), letting go of the arrows holds the flight path, so there is no trimming,
