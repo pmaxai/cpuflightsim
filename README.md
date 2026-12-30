@@ -57,6 +57,7 @@ A keyboard is needed.
 | B | Afterburner (jet fighter) |
 | H | Flight assist on / off (propeller planes and helicopter) |
 | Z | Autopilot (in the air): off, hold, navigate, land |
+| . | Time-lapse: 8 times as fast, while the autopilot flies |
 | P | Next destination |
 | 1 to 6, U | Change aircraft (restarts on the runway); U steps through all of them |
 | 7 / 8 / 9 | Restart at Vöslau, Schwechat or Mariazell (the first three in the list) |
@@ -119,7 +120,7 @@ climb and tight circle. There is no programme. Lower (under 400 m, 150 m, 60 m) 
 again pays less. A run is counted when you land or have been outside the arena (4 km around, 2000 m high) for 12 s; a
 crash loses it. The best score per aircraft is kept in the browser.
 
-Start above the ring with the menu's **Flight** setting, or just fly there. **Q** smoke on and off, **T** watch the best
+Start above the ring with the menu's **Flight** setting, or just fly there. **,** smoke on and off, **T** watch the best
 run of this visit (it is not kept after closing the page).
 
 ## What is real and what is not

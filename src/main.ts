@@ -4,6 +4,7 @@ import { autopilot, cycleAutopilot } from './autopilot';
 import { createMap } from './map';
 import { drawLabels, labelsInView } from './labels';
 import { drawNavigation } from './navhud';
+import { held, WARP } from './warp';
 import { guidance } from './nav';
 import { createChase, createFlyby, eyeCamera, VIEWS } from './camera';
 import type { State } from './flight';
@@ -308,7 +309,12 @@ const controls = createInput(window, key => {
   if (key === 'KeyG') distance = (distance + 1) % DISTANCES.length;
   if (key === 'KeyH') state.assist = assist = !assist;
   if (key === 'KeyO') chase.orbit = chase.tilt = 0;
-  if (key === 'KeyQ') {
+  if (key === 'Period') {
+    const why = run ? 'No time-lapse during a task' : held(state, world.airports[destination]);
+    warp = warp > 1 || why ? 1 : WARP;
+    state.msg = why ?? (warp > 1 ? `Time runs ${WARP} times as fast. Press . again to stop` : 'Time as usual');
+  }
+  if (key === 'Comma') {
     arena.smoke = !arena.smoke;
     state.msg = `Smoke ${arena.smoke ? 'on' : 'off'}`;
     try { localStorage.setItem(SMOKE, arena.smoke ? 'on' : 'off'); } catch { /* private window */ }
@@ -406,6 +412,7 @@ function present(shot: Shot, made: Drawn, now: number): void {
   }
 }
 
+let warp = 1; // time-lapse
 let last = 0, pending = 0, frames = 0, busy = 0, since = 0;
 
 // the aircraft as drawn: between the last two steps of the flight, or between two moments of a replay
@@ -433,18 +440,24 @@ async function frame(now: number) {
   }
   redraw = false;
   if (menu) sound.update(state, false, true, 0);
-  if (!menu) pending += dt;
+  if (warp > 1) {
+    const why = run ? 'No time-lapse during a task' : held(state, world.airports[destination]);
+    if (why) { warp = 1; state.msg = why; }
+  }
+  if (!menu) pending += dt * warp;
   const c = controls();
   chase.orbit += c.orbit! * 1.8 * dt;
   chase.tilt = Math.max(-0.5, Math.min(1.2, chase.tilt + c.tilt! * 1.2 * dt));
-  // ask for the terrain here and where the aircraft will be in 20 seconds
-  here.stream?.update([[state.x, state.z], [state.x + Math.sin(state.yaw) * state.airspeed * 20, state.z + Math.cos(state.yaw) * state.airspeed * 20]], NEAR);
+  // ask for the terrain here and where the aircraft will be soon
+  const lead = 20 * Math.min(4, warp); // seconds of flight
+  here.stream?.update([[state.x, state.z], [state.x + Math.sin(state.yaw) * state.airspeed * lead, state.z + Math.cos(state.yaw) * state.airspeed * lead]], NEAR);
   const waiting = here.stream ? !here.stream.ready(state.x, state.z) : false;
   if (waiting || replay) pending = 0; // the flight holds until the ground has arrived
   state.warmth = sky.warmth;
   if (!menu && !waiting) airTime += dt;
   if (flown !== state) { // another flight
     flown = state;
+    warp = 1;
     before = pose(state);
     drawn = { ...state };
   }

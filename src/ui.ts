@@ -35,7 +35,7 @@ export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: St
     g.fillStyle = '#fff';
   }
   g.font = '13px monospace';
-  g.fillText('W/S throttle  Arrows fly  F/V flaps  Space brake  1-6/U plane  7-9 field  P to  Z auto  M map  C camera  Enter replay  X look  R restart  Q smoke  T best run  0 hoops  Y sound  Esc menu', 14, H - 14, W - 28);
+  g.fillText('W/S throttle  Arrows fly  F/V flaps  Space brake  1-6/U plane  7-9 field  P to  Z auto  . time-lapse  M map  C camera  Enter replay  X look  R restart  , smoke  T best run  0 hoops  Y sound  Esc menu', 14, H - 14, W - 28);
   g.textAlign = 'right';
   g.fillText(`${W}x${H}  ${perf.fps.toFixed(0)} FPS  ${perf.ms.toFixed(1)} ms`, W - 10, 54);
   g.fillText(perf.info, W - 10, 72);
