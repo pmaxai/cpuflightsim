@@ -14,11 +14,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      # roads, rivers and buildings, from the branch "mapdata" (see .github/workflows/mapdata.yml)
+      # the built map, from the branch "map" (tools/push_map.sh)
       - run: |
-          git fetch --depth 1 origin mapdata
+          git fetch --depth 1 origin map
+          mkdir -p data
+          git archive FETCH_HEAD austria | tar -x -C data
+      # roads, rivers and buildings, from the branch "osm-regions" (see .github/workflows/mapdata.yml)
+      - run: |
+          git fetch --depth 1 origin osm-regions
           mkdir -p /tmp/osm
-          for f in lines.json.gz buildings.bin.gz; do git show FETCH_HEAD:$f > /tmp/osm/$f; done
+          git archive FETCH_HEAD | tar -x -C /tmp/osm
           npm run osm -- /tmp/osm
       - run: npm run typecheck
       - run: npm test

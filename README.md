@@ -171,9 +171,13 @@ GitHub job from Copernicus, with a `.wbm` water mask beside each). The map's pro
 [`src/geo.ts`](src/geo.ts), [`tools/geo.py`](tools/geo.py)) is true in shape and within a percent in distance from
 Barcelona to Berlin.
 
-`OSM_DIR` holds the three files of the branch `mapdata`, which a GitHub job makes from OpenStreetMap
-(`.github/workflows/mapdata.yml`; push to the branch `fetch-mapdata` to run it again). `npm run osm` writes
-`data/austria-osm/`, which is not committed: the publishing job makes it anew. Without `OSM_DIR`, roads and rivers
-are worked out from the heights instead.
+`OSM_DIR` holds the folders of the branch `osm-regions`, one per extract, which a GitHub job makes from
+OpenStreetMap (`.github/workflows/mapdata.yml`; push to the branch `fetch-mapdata` to run it again). Without
+`OSM_DIR`, roads and rivers are worked out from the heights instead.
+
+`data/` is not committed. The built map lives on the branch `map` (`tools/push_map.sh area.raw` puts it there),
+from where the publishing job takes it; it makes `data/austria-osm/` itself. To work on the game:
+
+    git fetch origin map && git archive FETCH_HEAD austria | tar -x -C data
 
 Changes to airfields, buildings or the circuit need `npm run bake` again, as the ground is shaped there.

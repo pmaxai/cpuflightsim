@@ -5,7 +5,7 @@
   "credit": "Terrain: sonny.4lima.de (CC BY 4.0), Copernicus DEM. Map: (c) OpenStreetMap contributors (ODbL). Circuit: T. Bacinger (MIT)",
   "origin": [47.6, 13.35],
   "parallels": [44, 51],
-  "bounds": [[45.3, 9.50], [49.02, 17.28]],
+  "bounds": [[41.5, 9.50], [49.02, 17.28]],
   "rock": 2100,
   "snow": 2700
 }

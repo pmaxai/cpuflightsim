@@ -2,13 +2,13 @@
  * Cuts the OpenStreetMap data of the branch "mapdata" into one file per terrain tile (format:
  * src/osm.ts), in data/austria-osm/. Usage (from the repository root): npm run osm -- DIR
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { project } from '../src/geo';
+import { parts } from './osmdir';
 import { BUILDING, CHUNK_SIDE, MARGIN, SIDE, STEP } from '../src/osm';
 
 const dir = process.argv[2], OUT = 'data/austria-osm';
-const read = (name: string) => gunzipSync(readFileSync(`${dir}/${name}`));
 /** kind in the download: motorway, railway, main road, lesser road, river; in the game: see src/roads.ts */
 const KIND = [0, 1, 2, 6, 4];
 
@@ -21,7 +21,7 @@ const tileAt = (x: number, z: number) => {
   return t;
 };
 
-for (const line of JSON.parse(read('lines.json.gz').toString()) as number[][]) {
+for (const part of parts(dir, 'lines.json.gz')) for (const line of JSON.parse(part.toString()) as number[][]) {
   const kind = KIND[line[0]];
   const points: [number, number][] = [];
   for (let k = 1; k < line.length; k += 2) {
@@ -44,8 +44,9 @@ for (const line of JSON.parse(read('lines.json.gz').toString()) as number[][]) {
   }
 }
 
-const all = read('buildings.bin.gz');
-for (let at = 0; at + 12 <= all.length; at += 12) {
+let buildings = 0;
+for (const all of parts(dir, 'buildings.bin.gz')) for (let at = 0; at + 12 <= all.length; at += 12) {
+  buildings++;
   const [x, z] = project(all.readInt32LE(at + 4) / 1e7, all.readInt32LE(at) / 1e7);
   const ti = Math.floor(x / SIDE), tj = Math.floor(z / SIDE);
   const chunk = Math.floor((z - tj * SIDE) / CHUNK_SIDE) * 16 + Math.floor((x - ti * SIDE) / CHUNK_SIDE);
@@ -81,4 +82,4 @@ for (const [id, t] of tiles) {
   total += packed.length;
   writeFileSync(`${OUT}/${id}.bin`, packed);
 }
-console.log(`${OUT}: ${tiles.size} tiles, ${(total / 1e6).toFixed(1)} MB, ${all.length / 12} buildings`);
+console.log(`${OUT}: ${tiles.size} tiles, ${(total / 1e6).toFixed(1)} MB, ${buildings} buildings`);

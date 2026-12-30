@@ -23,6 +23,7 @@ import { CELL, COARSE, createBuilder, TILE } from '../src/world';
 import { buildCircuit } from './circuit';
 import { landmark, type Built } from './landmarks';
 import { packRoutes, type Route } from '../src/roads';
+import { parts } from './osmdir';
 import { routes } from './roads';
 import { streams } from './streams';
 
@@ -42,8 +43,8 @@ const grid: Grid = { height: Float32Array.from(heights), cover: new Uint8Array(r
  * cover 1 water, 2 town, 4 forest, 5 farmland, 6 grass, 7 other open land, 8 rock, 9 ice.
  */
 if (process.argv[3]) {
-  const all = gunzipSync(readFileSync(`${process.argv[3]}/ground.bin.gz`)), at = all.indexOf(10);
-  const g = JSON.parse(all.subarray(0, at).toString()) as Grid, cells = all.subarray(at + 1);
+  for (const all of parts(process.argv[3], 'ground.bin.gz')) {
+  const at = all.indexOf(10), g = JSON.parse(all.subarray(0, at).toString()) as Grid, cells = all.subarray(at + 1);
   const COVER = [0, 7, 4, 2, 2, 1, 5, 6, 8, 9]; // by the class there
   for (let j = Math.max(j0, g.j0); j < Math.min(j0 + rows, g.j0 + g.rows); j++)
     for (let i = Math.max(i0, g.i0); i < Math.min(i0 + cols, g.i0 + g.cols); i++) {
@@ -51,9 +52,10 @@ if (process.argv[3]) {
       // the sea stays sea, though borders reach out into it: only woods and built land in it count (islands)
       if (c && !(grid.cover[k] === 10 && !(c >= 2 && c <= 4))) grid.cover[k] = COVER[c];
     }
+  }
   // where houses stand there is land, whatever an area of water drawn over them says (Venice and its lagoon)
-  const houses = new Uint8Array(cols * rows), list = gunzipSync(readFileSync(`${process.argv[3]}/buildings.bin.gz`));
-  for (let p = 0; p + 12 <= list.length; p += 12) {
+  const houses = new Uint8Array(cols * rows);
+  for (const list of parts(process.argv[3], 'buildings.bin.gz')) for (let p = 0; p + 12 <= list.length; p += 12) {
     const [x, z] = project(list.readInt32LE(p + 4) / 1e7, list.readInt32LE(p) / 1e7), i = Math.round(x / CELL) - i0, j = Math.round(z / CELL) - j0;
     if (i >= 0 && j >= 0 && i < cols && j < rows && houses[j * cols + i] < 2) houses[j * cols + i]++;
   }
@@ -208,12 +210,12 @@ for (const [lat, lon, above] of REGIONS.flatMap(r => r.rings)) {
 // with OpenStreetMap, roads and rivers come with the tiles (tools/osm.ts); only the map's main ones are kept here.
 // Without it, they are worked out from the heights.
 const roads = process.argv[3] ? [] : routes(roadSpec, at, grid, ground, airports, track?.line).concat(streams(grid, ground, airports, track?.line));
-const mapRoads = process.argv[3] ? mapLines(`${process.argv[3]}/lines.json.gz`) : undefined;
+const mapRoads = process.argv[3] ? mapLines(process.argv[3]) : undefined;
 
 /** Motorways, railways and rivers, coarsely. */
-function mapLines(file: string): Route[] {
+function mapLines(dir: string): Route[] {
   const out: Route[] = [];
-  for (const line of JSON.parse(gunzipSync(readFileSync(file)).toString()) as number[][]) {
+  for (const part of parts(dir, 'lines.json.gz')) for (const line of JSON.parse(part.toString()) as number[][]) {
     const kind = [0, 1, -1, -1, 4][line[0]];
     if (kind < 0) continue;
     const p: number[] = [];

@@ -1,4 +1,4 @@
 dist/
-data/austria-osm/
+data/
 node_modules/
 .test-build/

@@ -7,7 +7,7 @@
     "build": "node build.mjs",
     "bake": "esbuild tools/bake.ts --bundle --platform=node --outfile=.test-build/bake.js --log-level=warning && node .test-build/bake.js",
     "typecheck": "tsc --noEmit",
-    "osm": "esbuild tools/osm.ts --bundle --platform=node --outfile=.test-build/osm.js --log-level=warning && node .test-build/osm.js",
+    "osm": "esbuild tools/osm.ts --bundle --platform=node --outfile=.test-build/osm.js --log-level=warning && node --max-old-space-size=8192 .test-build/osm.js",
     "test": "esbuild test/*.test.ts --bundle --platform=node --outdir=.test-build --log-level=warning && node --test .test-build/*.test.js"
   },
   "devDependencies": {
