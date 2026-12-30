@@ -21,6 +21,7 @@ export interface Mission extends Conditions {
   air?: [number, number, number, number];      // or: latitude, longitude, altitude, heading
   rings?: [number, number, number][];          // latitude, longitude, altitude; flown in this order
   land?: boolean;                              // done only once landed at `at`
+  free?: boolean;                              // no end: aerobatics, scored by src/aerobatics.ts
   from?: [number, number];                     // for a take-off from `at`: its threshold, to face the first ring
   hints?: string[];                            // what to do, before take-off and then after each ring
   pads?: [number, number][];                   // helicopter: latitude, longitude, to be landed on in this order
@@ -28,9 +29,13 @@ export interface Mission extends Conditions {
 }
 
 const day = { time: 0, weather: 0, season: 0, wind: 0 };
-const [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, , , HELI] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const [TRAINER, AEROBATIC, FIGHTER, AIRLINER, GLIDER, TURBOPROP, BIZJET, INTERCEPTOR, , HELI] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const arena = { ...day, at: 'LOXZ', air: [47.212, 14.735, 1350, 66] as [number, number, number, number], free: true };
+const aerobatics = 'Start above the ring. Roll, loop, fly low: every figure scores. Leave the ring to count the run; a crash loses it.';
 
 export const MISSIONS: Mission[] = [
+  { ...arena, id: 'aero-interceptor', name: 'Aerobatics: interceptor at the Ring', about: aerobatics, plane: INTERCEPTOR },
+  { ...arena, id: 'aero-fighter', name: 'Aerobatics: jet fighter at the Ring', about: aerobatics, plane: FIGHTER },
   { ...day, id: 'school', name: 'Flight school: once round', about: 'Take off, fly round the airfield through the rings and land again. Each step is explained.', plane: TRAINER, at: 'LOAV',
     from: [47.9672, 16.2563], land: true, rings: [[47.9524, 16.2827, 362], [47.9546, 16.3079, 492], [47.9783, 16.2781, 532], [47.9924, 16.2383, 482], [47.9788, 16.2355, 355]],
     hints: [
@@ -111,7 +116,7 @@ export function missionState(world: World, m: Mission, assist: boolean): State {
     [s.x, s.z] = spot(lat, lon);
     s.y = y;
     heading = (degrees * Math.PI) / 180;
-    speed = m.plane === FIGHTER ? 150 : m.plane === TURBOPROP ? 110 : m.plane === GLIDER ? 38 : 55;
+    speed = m.free ? 220 : m.plane === FIGHTER ? 150 : m.plane === TURBOPROP ? 110 : m.plane === GLIDER ? 38 : 55;
     s.thr = m.plane === GLIDER ? 0 : 0.6;
     s.flaps = 0;
   }
@@ -176,8 +181,8 @@ function keep(id: string, now: { stars: number; time?: number; score?: number })
 
 /** Moves the clock on by one step and sees whether the task is finished. */
 export function advance(run: Run, s: State, world: World, dt: number): void {
-  if (run.done || s.crashed) return;
   const m = run.mission;
+  if (run.done || s.crashed || m.free) return;
   run.time += dt;
   if (m.pads) {
     const pads = missionPads(m), [x, z] = pads[run.pad];
@@ -232,6 +237,7 @@ export function hintNumber(s: State): number {
 export function drawMission(g: CanvasRenderingContext2D, W: number, H: number, run: Run, s: State, rings: Ring[]): void {
   g.textAlign = 'center';
   g.font = 'bold 18px monospace';
+  if (run.mission.free) return; // the arena shows its own
   if (!run.done) {
     g.fillStyle = '#ffe070';
     const pads = missionPads(run.mission), n = pads.length ? run.pad : s.passed.indexOf(false);

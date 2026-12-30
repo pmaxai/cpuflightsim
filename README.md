@@ -111,6 +111,17 @@ pieces, which costs little. The earth curves away, the horizon sinks below the l
 from a bright rim through blue into dark. Menu **Horizon**: *curved* draws the curve stronger than real when high up,
 *true to life* draws it as large as it is, which at these heights is only a slight bow.
 
+## Aerobatics
+
+Over the Red Bull Ring, in the interceptor, jet fighter or aerobatic plane, figures are recognised as you fly them and
+scored: roll, barrel roll, loop, Immelmann, Split-S, knife edge, inverted flight, low pass (also inverted), vertical
+climb and tight circle. There is no programme. Lower (under 400 m, 150 m, 60 m) and cleaner pays more; the same figure
+again pays less. A run is counted when you land or have been outside the arena (4 km around, 2000 m high) for 12 s; a
+crash loses it. The best score per aircraft is kept in the browser.
+
+Start above the ring with the menu's **Flight** setting, or just fly there. **Q** smoke on and off, **T** watch the best
+run of this visit (it is not kept after closing the page).
+
 ## What is real and what is not
 
 Terrain (75 m), roads, railways, rivers, lakes, the outlines and places of buildings, woods and fields, and the

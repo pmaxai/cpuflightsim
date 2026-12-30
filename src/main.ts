@@ -1,4 +1,5 @@
 import { FLEET } from './aircraft';
+import { bestScore, createArena } from './aerobatics';
 import { autopilot, cycleAutopilot } from './autopilot';
 import { createMap } from './map';
 import { drawLabels, labelsInView } from './labels';
@@ -124,7 +125,10 @@ const chase = createChase(), flyby = createFlyby();
 // the last minute of flight, thirty pictures a second, for watching again
 const tape: State[] = [];
 const RATE = 30, LENGTH = 60 * RATE;
-let replay: { at: number; view: number } | undefined, sinceTaped = 0;
+let replay: { at: number; view: number; tape: State[] } | undefined, sinceTaped = 0;
+const arena = createArena();
+const SMOKE = 'cpuflightsim.smoke';
+try { arena.smoke = localStorage.getItem(SMOKE) !== 'off'; } catch { /* private window */ }
 let airTime = 0; // for the other aircraft
 let state = { ...createState(world, first.wind, first.plane, home), assist };
 let drawMap = createMap(world);
@@ -271,7 +275,7 @@ const controls = createInput(window, key => {
     return;
   }
   if ((key === 'Enter' || key === 'NumpadEnter') && tape.length > RATE) {
-    replay = { at: Math.max(0, tape.length - 30 * RATE), view: VIEWS.indexOf('flyby') };
+    replay = { at: Math.max(0, tape.length - 30 * RATE), view: VIEWS.indexOf('flyby'), tape };
     return;
   }
   if (key === 'Escape') { // pause and choose
@@ -304,6 +308,15 @@ const controls = createInput(window, key => {
   if (key === 'KeyG') distance = (distance + 1) % DISTANCES.length;
   if (key === 'KeyH') state.assist = assist = !assist;
   if (key === 'KeyO') chase.orbit = chase.tilt = 0;
+  if (key === 'KeyQ') {
+    arena.smoke = !arena.smoke;
+    state.msg = `Smoke ${arena.smoke ? 'on' : 'off'}`;
+    try { localStorage.setItem(SMOKE, arena.smoke ? 'on' : 'off'); } catch { /* private window */ }
+  }
+  if (key === 'KeyT') {
+    if (arena.bestRun) replay = { at: 0, view: VIEWS.indexOf('flyby'), tape: arena.bestRun };
+    else state.msg = 'No best run yet on this visit: fly one over the Red Bull Ring';
+  }
   if (key === 'KeyX') {
     chosen = { ...chosen, terrain: 1 - chosen.terrain };
     realistic = chosen.terrain === 0;
@@ -376,12 +389,13 @@ function present(shot: Shot, made: Drawn, now: number): void {
     g.textAlign = 'left';
   }
   if (run) drawMission(g, W, H, run, shown, world.rings);
+  if (!replay && here.id === 'austria') arena.draw(g, W, shown.plane);
   if (rating && !replay) drawRating(g, W, H, rating.r, rating.best);
   if (replay) {
     g.fillStyle = '#ff6a5a';
     g.font = 'bold 20px monospace';
     g.textAlign = 'center';
-    g.fillText(`REPLAY  -${Math.ceil((tape.length - replay.at) / RATE)} s    C camera, Enter flies on`, W / 2, H - 120);
+    g.fillText(`${replay.tape === tape ? 'REPLAY' : 'BEST RUN'}  -${Math.ceil((replay.tape.length - replay.at) / RATE)} s    C camera, Enter flies on`, W / 2, H - 120);
   }
   drawMap(g, W, H, shown, destination, mapSize, others);
   if (waiting) {
@@ -442,6 +456,7 @@ async function frame(now: number) {
       destination = nearestAirfield(state, world, n => !!placeById(here.id).airports[n].short);
     }
     listen(radio, state, world, STEP);
+    if (here.id === 'austria') arena.update(state, world, STEP);
     if (run) advance(run, state, world, STEP);
     if ((sinceTaped += STEP) >= 1 / RATE && !state.crashed) {
       sinceTaped -= 1 / RATE;
@@ -455,7 +470,7 @@ async function frame(now: number) {
     const found = discover(world, state.x, state.y, state.z);
     if (found) state.msg = `${found.name}: visited. ${visitedText()}`;
   }
-  if (replay && !menu) replay.at = replay.at + dt * RATE >= tape.length ? Math.max(0, tape.length - 30 * RATE) : replay.at + dt * RATE;
+  if (replay && !menu) replay.at = replay.at + dt * RATE >= replay.tape.length ? Math.max(0, replay.tape === tape ? tape.length - 30 * RATE : 0) : replay.at + dt * RATE;
 
   if (!loading && pool && pool.size !== workersFor(chosen)) stale = true;
   if (stale && !loading) { // the number of threads or the world was changed
@@ -470,7 +485,7 @@ async function frame(now: number) {
   const mode = VIEWS[replay ? replay.view : view], W = canvas.width, H = canvas.height;
   // a restart while the workers draw must not mix two states
   const at = replay ? Math.floor(replay.at) : 0;
-  const shown = replay ? between(pose(tape[at]), tape[Math.min(tape.length - 1, at + 1)], replay.at - at, taped)
+  const shown = replay ? between(pose(replay.tape[at]), replay.tape[Math.min(replay.tape.length - 1, at + 1)], replay.at - at, taped)
     : between(before, state, Math.min(1, pending / STEP), drawn);
   const inside = mode === 'front' || mode === 'cockpit';
   sound.update(shown, inside, !!menu || waiting || document.hidden, shown.y - 2 - Math.max(0, world.heightAt(shown.x, shown.z)));
@@ -481,6 +496,7 @@ async function frame(now: number) {
   moving.push(...trafficOnRoutes(world.roads, airTime, shown.x, shown.y, shown.z, sky.night));
   moving.push(...lifeFaces(world, airTime, sky, shown.x, shown.z));
   if (run) moving.push(...padFaces(world, run));
+  const smoke = here.id === 'austria' && !replay;
   if (shown.plane === GLIDER) moving.push(...cloudCaps(world, shown.x, shown.z, sky.warmth));
   const others: State[] = [];
   for (const a of world.airports) {
@@ -489,6 +505,7 @@ async function frame(now: number) {
     if (other && Math.hypot(other.x - shown.x, other.z - shown.z) < 6000 && Math.hypot(other.x - shown.x, other.y - shown.y, other.z - shown.z) > 80) others.push(other);
   }
   const eye = mode === 'chase' ? chase.camera(shown, world, dt) : mode === 'flyby' ? flyby(shown, world) : eyeCamera(shown);
+  if (smoke) moving.push(...arena.smokeFaces(eye.pos));
   for (const other of others.slice(0, 2)) // further off than this, one that small needs no fine work
     moving.push(...planeFaces(other, now / 1000, eye.pos, Math.hypot(other.x - eye.pos[0], other.y - eye.pos[1], other.z - eye.pos[2]) < 250 ? 'full' : 'far'));
   // seen from inside, one's own aircraft only matters for the shadow it casts
