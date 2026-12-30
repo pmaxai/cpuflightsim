@@ -285,11 +285,12 @@ with out.open('wb') as f:
     f.write(cover.tobytes())
 print(f'heights {h.min()}..{h.max()} m, water {np.mean(cover == 1):.1%}, town {np.mean(cover == 2):.1%}')
 
-# a preview picture, north up
-shade = np.clip(0.8 + np.gradient(level, axis=1) / 60, 0.4, 1.2)
-rgb = np.zeros((ROWS, COLS, 3), np.uint8)
+# a preview picture, north up (of every third cell: the whole map is large)
+level, cover = level[::3, ::3], cover[::3, ::3]
+shade = np.clip(0.8 + np.gradient(level, axis=1) / 180, 0.4, 1.2)
+rgb = np.zeros((*level.shape, 3), np.uint8)
 for limit, colour in ((-1e9, (110, 150, 80)), (500, (70, 115, 60)), (1800, (135, 125, 110)), (2100, (235, 238, 242))):
     rgb[level > limit] = colour
 rgb[cover == 2] = (170, 150, 140)
 rgb[(cover == 1) | (cover == 10)] = (50, 110, 170)
-Image.fromarray(np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)[::-1]).resize((COLS // 3, ROWS // 3)).save('/tmp/austria.png')
+Image.fromarray(np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)[::-1]).save('/tmp/austria.png')
