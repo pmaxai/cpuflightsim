@@ -99,3 +99,13 @@ reversed end run into mountains; rings and buildings have simple collision shape
 
 High altitude: the view grows with height up to 250 km, far land costing little; a round earth with a curved horizon
 (menu: stronger than real, or true to life) and a sky that darkens upwards. Revert point: branch `before-high-altitude`.
+
+## Version 2 (version 1 is the branch `version-1`)
+
+The sim is for its owner; free flying stays the heart of it.
+- 2.0 Aerobatics scoring over the Red Bull Ring with fighter or interceptor: figures recognised as they are flown, lower
+  and cleaner pays more, repeats pay less. A crash loses the current run, the best score stays. Programmes optional.
+- 2.1 A map base that works far from Austria (the flat projection and the all-at-once coarse map do not), then Italy
+  as far as Grado.
+- Later, one at a time: Rome, Berlin, Amsterdam, Barcelona, with their landmarks. One can start at any of them, and a
+  time-lapse key shortens long cruises. Container size does not matter.

@@ -2,7 +2,7 @@ import { lift } from './air';
 import { stepHeli, type HeliMemory } from './heli';
 import { place, runwayHeight } from './airports';
 import type { Autopilot } from './autopilot';
-import { airDensity, dragCoefficient, engineThrust, FLEET, G, liftCoefficient, RHO, speedOfSound, stallAlpha, stallSpeed, waveDrag } from './aircraft';
+import { airDensity, dragCoefficient, engineThrust, FLEET, G, liftCoefficient, reheat, RHO, speedOfSound, stallAlpha, stallSpeed, waveDrag } from './aircraft';
 import type { Vec3, World } from './world';
 
 export const GEAR_HEIGHT = 2;
@@ -154,7 +154,7 @@ export function step(s: State, c: Controls, world: World, dt: number): void {
   const liftDir = unit(add(s.up, flow, -dot(s.up, flow)));
   let force: Vec3 = [0, -craft.mass * G, 0];
   const engines = s.fuel === 0 ? 0 : s.power ?? 1;
-  force = add(force, s.fwd, s.thr * engines * engineThrust(craft, Math.max(0, along), height) * (s.afterburner ? craft.afterburner ?? 1 : 1));
+  force = add(force, s.fwd, s.thr * engines * engineThrust(craft, Math.max(0, along), height) * (s.afterburner ? reheat(craft, height) : 1));
   force = add(force, liftDir, qS * liftCoefficient(craft, s.alpha, s.flaps) * (1 - spoiled));
   // near the ground the wing meets less induced drag: the aircraft floats a little before it settles
   const near = 16 * (s.y - Math.max(0, world.heightAt(s.x, s.z))) / Math.sqrt(craft.aspectRatio * craft.wingArea);

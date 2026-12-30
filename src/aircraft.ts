@@ -233,6 +233,12 @@ export function engineThrust(a: Aircraft, v: number, height: number): number {
   const ram = a.ram ? (1 + a.ram * Math.max(0, Math.min(mach, 2.5) - 0.6)) * Math.max(0, Math.min(1, (2.9 - mach) / 0.4)) : 1;
   return a.thrust(v) * (airDensity(height) / RHO) ** a.lapse * ram;
 }
+/** What the afterburner multiplies the thrust by: more high up, so that the fast jets get to their speed there
+ *  in about a minute of level flight. Low down it is as the aircraft says. */
+export function reheat(a: Aircraft, height: number): number {
+  return a.afterburner ? a.afterburner * (1 + 0.6 * Math.max(0, Math.min(1, (height - 3000) / 7000))) : 1;
+}
+
 export function waveDrag(a: Aircraft, mach: number): number {
   const r = a.dragRise;
   if (!r || mach <= r.from) return 0;

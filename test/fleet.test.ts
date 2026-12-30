@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FLEET } from '../src/aircraft';
-import { createState, neutral, step, STEP } from '../src/flight';
+import { createState, neutral, setAttitude, step, STEP } from '../src/flight';
 import { airport, world } from './austria';
 
 test('every aircraft climbs, then flies on hands off without stalling or diving', () => {
@@ -28,4 +28,21 @@ test('the motor glider glides far with the engine off', () => {
   for (let i = 0; i < 60 / STEP; i++) step(s, neutral(), world, STEP);
   const sink = (1500 - s.y) / 60;
   assert.ok(!s.crashed && sink < 2, `sinks ${sink.toFixed(1)} m/s`);
+});
+
+test('high up with the afterburner the fast jets reach Mach 2 in level flight within two minutes', () => {
+  for (const craft of FLEET.filter(a => a.afterburner)) {
+    const s = Object.assign(createState(world, 0, FLEET.indexOf(craft), airport('LOWW')), { airborne: true, y: 11000, thr: 1, afterburner: true, assist: true, flaps: 0, gear: 0 });
+    setAttitude(s, 0, 0, 0);
+    s.vel = [0, 0, 295]; // Mach 1
+    let t = 0;
+    // the height is held, as a pilot does: without the climb or dive that would give or take speed
+    for (; t < 120 && s.mach < 2; t += STEP) {
+      step(s, neutral(), world, STEP);
+      s.y = 11000;
+      s.vel[1] = 0;
+    }
+    assert.ok(s.mach >= 2 && !s.crashed, `${craft.name}: Mach ${s.mach.toFixed(2)} after ${t.toFixed(0)} s`);
+    console.log(craft.name, 'Mach 2 after', t.toFixed(0), 's');
+  }
 });
