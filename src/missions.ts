@@ -1,6 +1,6 @@
 /*
  * Set tasks: landings to be flown to a mark, and courses of rings against the clock.
- * All of them are in Austria.
+ * Most are in Austria, one is over Rome.
  */
 import { FLEET } from './aircraft';
 import { place, runwayHeight } from './airports';
@@ -74,6 +74,8 @@ export const MISSIONS: Mission[] = [
     pads: [[47.20839, 11.46073], [47.26, 11.385]], season: 2 },
   { ...day, id: 'rescue-rax', name: 'Rescue: night on the Rax', about: 'A hiker is lost on the plateau of the Rax. Bring her down to Wiener Neustadt. It is dark.', plane: HELI, at: 'LOAV',
     air: [47.74, 15.83, 1800, 230], pads: [[47.71764, 15.774], [47.8135, 16.235]], time: 2 },
+  { ...day, id: 'rome', name: 'Sightseeing: Rome', about: 'St Peter\'s, the Tiber, the Vittoriano and the Colosseum, against the clock.', plane: TRAINER, at: 'LIRU',
+    air: [41.938, 12.470, 450, 195], rings: [[41.912, 12.459, 350], [41.9022, 12.4600, 300], [41.897, 12.472, 280], [41.8935, 12.4845, 260], [41.8885, 12.4945, 250]] },
 ];
 
 export const RING_RADIUS = 45;

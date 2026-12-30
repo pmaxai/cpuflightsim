@@ -112,3 +112,9 @@ The sim is for its owner; free flying stays the heart of it.
 2.1 done as far as: Lambert projection (src/geo.ts), Italy down to Venice and Grado (Copernicus heights south of 46°,
 branch `heights`), time-lapse key. The coarse overview is still loaded at once (2.4 MB for this map); load it in
 pieces when a much larger area makes that slow. Revert point: branch `before-italy`.
+
+2.2 done: Rome. The map reaches 41.5° north with both coasts; Colosseum, St Peter's and other sights, seven airfields,
+a sightseeing mission. Towns OpenStreetMap has mapped no land use for are recognised by their buildings. Because of the
+size of a repository, the built map lives on the branch `map` and the OpenStreetMap extracts on `osm-regions`, one
+folder each. Revert point: branch `before-rome`. Also fixed: since the high-altitude change, buildings and the lines of
+roads and rivers had not been drawn at all.

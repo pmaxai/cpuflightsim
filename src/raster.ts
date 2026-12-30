@@ -264,9 +264,9 @@ export function createRenderer(world: World, look: Look = FULL) {
 
     // sky: bluer the higher the ray points; from high up a thin bright rim, then blue, then the dark of space
     // the colours by height above the horizon, worked out once for the picture
-    const LOW = -0.02, TOP = 0.6, PER = (SHADES - 1) / (TOP - LOW);
+    const LOW = -0.02, TOP = 0.6, PER_SHADE = (SHADES - 1) / (TOP - LOW);
     for (let n = 0; n < SHADES; n++) {
-      const above = LOW + n / PER;
+      const above = LOW + n / PER_SHADE;
       const t = Math.max(0, Math.min(1, above * (2.2 + 6 * high)));
       const space = high * Math.max(0, Math.min(1, (above - 0.05) / 0.32));
       // below the horizon: the colour the far land fades into
@@ -284,7 +284,7 @@ export function createRenderer(world: World, look: Look = FULL) {
       for (let x0 = 0; x0 < W; x0 += block) {
         const h = (x0 + block / 2 - W / 2) / F;
         const up = (-h * sr + v * cr) * cp + sp;
-        const n = (up / Math.sqrt(1 + h * h + v * v) + dip - LOW) * PER; // above the horizon
+        const n = (up / Math.sqrt(1 + h * h + v * v) + dip - LOW) * PER_SHADE; // above the horizon
         const row = (y - y0) * W;
         const shade = shades[n <= 0 ? 0 : n >= SHADES - 1 ? SHADES - 1 : n | 0];
         for (let x = row + x0, end = row + Math.min(W, x0 + block); x < end; x++) pixels[x] = shade;

@@ -1,6 +1,189 @@
 {
  "name": "From the Po to Rome",
- "airports": [],
+ "airports": [
+  {
+   "code": "LIRF",
+   "name": "Rome Fiumicino",
+   "note": "3.9 km, by the sea",
+   "width": 60,
+   "runway": [
+    [
+     41.81552,
+     12.22636
+    ],
+    [
+     41.78201,
+     12.24041
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     1300,
+     2400
+    ]
+   },
+   "also": [
+    [
+     [
+      41.84592,
+      12.26155
+     ],
+     [
+      41.81248,
+      12.27551
+     ]
+    ]
+   ]
+  },
+  {
+   "code": "LIRA",
+   "name": "Rome Ciampino",
+   "note": "2.2 km, close to the city",
+   "width": 45,
+   "runway": [
+    [
+     41.808,
+     12.58888
+    ],
+    [
+     41.79047,
+     12.60096
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     700,
+     1300
+    ]
+   }
+  },
+  {
+   "code": "LIRU",
+   "name": "Rome Urbe",
+   "note": "700 m, in the Tiber bend",
+   "short": true,
+   "width": 30,
+   "runway": [
+    [
+     41.9499,
+     12.50345
+    ],
+    [
+     41.95605,
+     12.50045
+    ]
+   ],
+   "field": {
+    "kind": "club",
+    "side": 1,
+    "apron": [
+     200,
+     500
+    ]
+   }
+  },
+  {
+   "code": "LIRQ",
+   "name": "Florence Peretola",
+   "note": "1.5 km, by the city",
+   "short": true,
+   "width": 45,
+   "runway": [
+    [
+     43.80535,
+     11.19783
+    ],
+    [
+     43.81471,
+     11.2123
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     400,
+     900
+    ]
+   }
+  },
+  {
+   "code": "LIRP",
+   "name": "Pisa",
+   "note": "2.6 km, south of the city",
+   "width": 45,
+   "runway": [
+    [
+     43.6928,
+     10.40361
+    ],
+    [
+     43.67414,
+     10.38437
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     800,
+     1500
+    ]
+   }
+  },
+  {
+   "code": "LIPE",
+   "name": "Bologna",
+   "note": "2.1 km",
+   "width": 45,
+   "runway": [
+    [
+     44.54001,
+     11.27597
+    ],
+    [
+     44.53137,
+     11.29996
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     700,
+     1300
+    ]
+   }
+  },
+  {
+   "code": "LIPY",
+   "name": "Ancona",
+   "note": "2.6 km, near the coast",
+   "width": 45,
+   "runway": [
+    [
+     43.62481,
+     13.37392
+    ],
+    [
+     43.60814,
+     13.35107
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     800,
+     1500
+    ]
+   }
+  }
+ ],
  "landmarks": [
   [
    "Colosseo",

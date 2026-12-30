@@ -3,7 +3,7 @@
 A browser flight sim that draws everything on the CPU: no WebGL, no WebGPU, no login. It is for machines where
 hardware acceleration is off. A software renderer draws the landscape across several CPU threads.
 
-You fly over **Austria and northern Italy, down to Grado and Venice,** as one seamless map with real terrain, or over a small invented world.
+You fly over **Austria and Italy down to Rome,** as one seamless map with real terrain, or over a small invented world.
 
 ## Run
 
@@ -12,18 +12,20 @@ Download [`docker-compose.yml`](docker-compose.yml), then in its folder run `doc
 
 **On a website:** the container is a plain static web server on port 80 (published on 127.0.0.1:8080 by the compose
 file). Put your reverse proxy with HTTPS in front of it. The page is small; the terrain (a small overview, then tiles
-along the flight path, about 90 MB if one flew everywhere) is fetched as needed and cached by the browser.
+along the flight path, about 145 MB if one flew everywhere) is fetched as needed and cached by the browser.
 
 ## What is in it
 
 - **Aircraft (11):** trainer, aerobatic plane, jet fighter, airliner, motor glider, turboprop, business jet,
   interceptor, transport, a rescue helicopter and Concorde (with its drooping nose), with position lamps, flashing strobes and a beacon.
-- **Airfields (20):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
-  Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems, Punitz, Bozen, Trieste Ronchi (for Grado), Venice Marco Polo and Venice Lido.
+- **Airfields (27):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
+  Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems, Punitz, Bozen, Trieste Ronchi (for Grado), Venice Marco Polo, Venice Lido, Bologna, Ferrara, Pisa,
+  Florence, Rome Fiumicino, Ciampino and Urbe.
 - **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant
-  wheel, the Bergisel ski jump; Grado's old town, Aquileia, Miramare and St Mark's in Venice. Summits and sights are named in the view.
-- **Real map:** every road down to the lesser through roads, the railways, the rivers, some four million buildings, and
-  where the woods, fields and towns are, from OpenStreetMap (Austria and north-eastern Italy). Cars, lorries and trains run on
+  wheel, the Bergisel ski jump; Grado's old town, Aquileia, Miramare and St Mark's in Venice; in Rome the Colosseum, St Peter's, the Pantheon,
+  Castel Sant'Angelo and the Vittoriano; Florence, Siena, Pisa's leaning tower, Assisi, Orvieto and San Marino. Summits and sights are named in the view.
+- **Real map:** every road down to the lesser through roads, the railways, the rivers, some ten million buildings, and
+  where the woods, fields and towns are, from OpenStreetMap (Austria, north-eastern and central Italy). Cars, lorries and trains run on
   them (lamps only at night). Cable cars run up thirteen of the best known mountains, on fine days there are hot-air balloons, and sailing
   boats on the larger lakes.
 - **Exploring:** fly close by a summit or a sight to collect it. The whole map (M) shows which are left, the menu counts
