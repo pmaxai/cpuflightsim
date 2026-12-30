@@ -2,9 +2,12 @@
 """Turns OpenStreetMap extracts into the few things the map needs. Runs on GitHub (see
 .github/workflows/mapdata.yml), which can reach the extracts.
 
-  fetch_osm.py OUT_DIR FILE.osm.pbf...
+  fetch_osm.py OUT_DIR FILE.osm.pbf... [--within OUTLINE.poly]
 
-Only what lies inside Austria, or the regions of Italy from the Alps to Rome, is kept. Writes into OUT_DIR:
+With --within, "inside" is the outline of the extract (as Geofabrik publishes it) instead of the
+borders found in the data: a region border that does not close would drop the whole region.
+
+Only what lies inside Austria (or the outline given) is kept. Writes into OUT_DIR:
 
 lines.json.gz     [[kind, lon, lat, lon, lat, ...], ...] in 1e-5 degrees; kind 0 motorway,
                   1 railway, 2 main road, 3 lesser road, 4 river. Tunnels are left out.
@@ -28,9 +31,6 @@ from geo import project, unproject
 
 CELL = 75.0
 I0, J0, COLS, ROWS = -4352, -9216, 8960, 11520  # covers the grid of tools/make_terrain.py
-# Trentino-South Tyrol, Veneto, Friuli-Venezia Giulia; Emilia-Romagna, Tuscany, Umbria, Marche, Lazio
-ITALY = ('IT-32', 'IT-34', 'IT-36', 'IT-45', 'IT-52', 'IT-55', 'IT-57', 'IT-62')
-COUNTRIES = ('AT', 'VA', 'SM')
 ROADS = {'motorway': 0, 'trunk': 0, 'primary': 2, 'secondary': 2, 'tertiary': 3}
 LANDUSE = {'forest': 2, 'residential': 3, 'industrial': 4, 'commercial': 4, 'retail': 4,
            'farmland': 6, 'orchard': 6, 'vineyard': 6, 'meadow': 7, 'grass': 7, 'reservoir': 5, 'basin': 5}
@@ -120,7 +120,7 @@ class Read(osmium.SimpleHandler):
     def area(self, a):
         tags = a.tags
         country = tags.get('boundary') == 'administrative' and (
-            tags.get('ISO3166-1') in COUNTRIES or tags.get('ISO3166-2') in ITALY)
+            tags.get('ISO3166-1') == 'AT')
         value = LANDUSE.get(tags.get('landuse')) or NATURAL.get(tags.get('natural'))
         if not value and not country or ('a', a.id) in self.seen:
             return
@@ -138,12 +138,37 @@ class Read(osmium.SimpleHandler):
                 if size > 0.3:  # smaller than a cell: not to be seen
                     self.areas.append((size, value, o, holes))
 
+def outline(path, borders):
+    """Draws a .poly file: a name, then rings of "lon lat" lines, each closed by END; "!" marks a hole."""
+    draw, ring, hole = ImageDraw.Draw(borders), None, False
+    for line in Path(path).read_text().split('\n')[1:]:
+        words = line.split()
+        if not words:
+            continue
+        if ring is None:
+            if words[0] != 'END':
+                ring, hole = [], words[0].startswith('!')
+        elif words[0] == 'END':
+            x, z = project(*np.array(ring).T)
+            draw.polygon(list(zip(x / CELL - I0, z / CELL - J0)), fill=0 if hole else 1)
+            ring = None
+        else:
+            ring.append((float(words[0]), float(words[1])))
+
 def main():
+    within_file = None
+    if '--within' in sys.argv:
+        at = sys.argv.index('--within')
+        within_file = sys.argv[at + 1]
+        del sys.argv[at:at + 2]
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     read = Read()
     for f in sys.argv[2:]:
         read.apply_file(f, locations=True, idx='flex_mem')
+    if within_file:
+        read.borders = Image.new('1', (COLS, ROWS))
+        outline(within_file, read.borders)
     inside = np.array(read.borders)
     if not inside.any():
         raise SystemExit('neither boundary was found')

@@ -45,7 +45,11 @@ for (const part of parts(dir, 'lines.json.gz')) for (const line of JSON.parse(pa
 }
 
 let buildings = 0;
+const seen = new Set<string>(); // the outlines of neighbouring extracts overlap
 for (const all of parts(dir, 'buildings.bin.gz')) for (let at = 0; at + 12 <= all.length; at += 12) {
+  const key = `${all.readInt32LE(at)},${all.readInt32LE(at + 4)}`;
+  if (seen.has(key)) continue;
+  seen.add(key);
   buildings++;
   const [x, z] = project(all.readInt32LE(at + 4) / 1e7, all.readInt32LE(at) / 1e7);
   const ti = Math.floor(x / SIDE), tj = Math.floor(z / SIDE);

@@ -12,7 +12,6 @@ jobs:
   osm:
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
         include:
           - { region: austria, path: europe/austria }
@@ -28,13 +27,16 @@ jobs:
       - run: pip install osmium numpy pillow
       - name: Download
         run: curl -fsSL --retry 10 --retry-delay 30 --retry-all-errors -o region.osm.pbf https://download.geofabrik.de/${{ matrix.path }}-latest.osm.pbf
+      - name: Outline of the extract
+        if: startsWith(matrix.path, 'europe/italy/')
+        run: curl -fsSL --retry 10 --retry-delay 30 --retry-all-errors -o region.poly https://download.geofabrik.de/${{ matrix.path }}.poly
       - name: Keep what is needed
         run: |
           osmium tags-filter -o small.osm.pbf region.osm.pbf \
             w/highway=motorway,trunk,primary,secondary,tertiary w/railway=rail w/waterway=river w/building \
             w/aeroway=runway wr/landuse wr/natural=wood,water,bare_rock,scree,glacier,grassland r/boundary=administrative
           rm region.osm.pbf
-          python tools/fetch_osm.py out small.osm.pbf
+          python tools/fetch_osm.py out small.osm.pbf $(test -f region.poly && echo --within region.poly)
           ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: 'osm-${{ matrix.region }}', path: out, retention-days: 3 }

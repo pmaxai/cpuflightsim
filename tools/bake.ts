@@ -44,6 +44,7 @@ const grid: Grid = { height: Float32Array.from(heights), cover: new Uint8Array(r
  * cover 1 water, 2 town, 4 forest, 5 farmland, 6 grass, 7 other open land, 8 rock, 9 ice.
  */
 if (process.argv[3]) {
+  const known = new Uint8Array(cols * rows);
   for (const all of parts(process.argv[3], 'ground.bin.gz')) {
   const at = all.indexOf(10), g = JSON.parse(all.subarray(0, at).toString()) as Grid, cells = all.subarray(at + 1);
   const COVER = [0, 7, 4, 2, 2, 1, 5, 6, 8, 9]; // by the class there
@@ -51,6 +52,9 @@ if (process.argv[3]) {
     for (let i = Math.max(i0, g.i0); i < Math.min(i0 + cols, g.i0 + g.cols); i++) {
       const c = cells[(j - g.j0) * g.cols + i - g.i0], k = (j - j0) * cols + i - i0;
       // the sea stays sea, though borders reach out into it: only woods and built land in it count (islands)
+      // "open" (1) only says that nothing is mapped: it does not undo water, or what a neighbouring extract knows
+      if (c === 1 && (grid.cover[k] === 1 || known[k])) continue;
+      if (c > 1) known[k] = 1;
       if (c && !(grid.cover[k] === 10 && !(c >= 2 && c <= 4))) grid.cover[k] = COVER[c];
     }
   }
