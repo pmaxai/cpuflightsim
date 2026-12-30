@@ -23,7 +23,7 @@ from geo import project, unproject
 
 CELL, TILE = 75.0, 256
 config = json.loads(Path('places/austria.json').read_text())
-regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south', 'southtyrol', 'italy')]
+regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south', 'southtyrol', 'italy', 'rome')]
 (south, west), (north, east) = config['bounds']
 LON_MID = config['origin'][1]
 hgt_dir, ne_dir, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])

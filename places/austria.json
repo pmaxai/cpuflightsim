@@ -1,7 +1,7 @@
 {
   "id": "austria",
-  "name": "Austria and northern Italy",
-  "about": "Real terrain, one seamless map: fly from Vienna to Zeltweg, Bozen, Grado or Venice",
+  "name": "Austria and Italy",
+  "about": "Real terrain, one seamless map: fly from Vienna to Zeltweg, Grado, Venice or Rome",
   "credit": "Terrain: sonny.4lima.de (CC BY 4.0), Copernicus DEM. Map: (c) OpenStreetMap contributors (ODbL). Circuit: T. Bacinger (MIT)",
   "origin": [47.6, 13.35],
   "parallels": [44, 51],

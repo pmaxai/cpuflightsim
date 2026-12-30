@@ -97,6 +97,71 @@ export function landmark(style: string, x: number, z: number, w: number, h: numb
     dome(0, 0, h * 0.34 > w * 0.75 ? w * 0.75 : h * 0.34, h * 0.45);
     for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dome(a * w * 0.72, b * w * 0.72, w * 0.28, h * 0.45);
     solid(w, h * 0.6);
+  } else if (style === 'colosseum') { // an oval ring of arches round a floor, part of its crown broken away
+    const floor = '#c9b48d', stone = '#d8c6a0', arch = '#6d5a44', n = 32;
+    const at = (i: number, r: number, y: number): Vec3 => [Math.cos((i / n) * Math.PI * 2) * w * r, y, Math.sin((i / n) * Math.PI * 2) * w * r * 0.83];
+    for (let i = 0; i < n; i++) {
+      const top = h * (i > 3 && i < 15 ? 0.68 : 1);
+      m.face(floor, at(i, 0.55, 2), at(i + 1, 0.55, 2), [0, 2, 0]);
+      m.face(floor, at(i, 0.55, 2), at(i, 0.74, h * 0.55), at(i + 1, 0.74, h * 0.55), at(i + 1, 0.55, 2));
+      m.face(stone, at(i, 0.74, h * 0.55), at(i, 1, top), at(i + 1, 1, top), at(i + 1, 0.74, h * 0.55));
+      m.face(stone, at(i, 1, -3), at(i + 1, 1, -3), at(i + 1, 1, top), at(i, 1, top));
+      for (let row = 0; row < 3; row++) {
+        const low = 2 + row * h * 0.23;
+        if (low + h * 0.16 < top) m.face(arch, at(i + 0.2, 1.006, low), at(i + 0.8, 1.006, low), at(i + 0.8, 1.006, low + h * 0.16), at(i + 0.2, 1.006, low + h * 0.16));
+      }
+    }
+    solid(w * 0.6, h * 0.5);
+  } else if (style === 'stpeters') { // the great dome over a long nave, and the two arms of the colonnade round the square
+    const stone = '#e8dfcb', lead = '#8c9ca3';
+    m.block(0, 0, w, w * 0.8, -3, h * 0.34, stone, lead);
+    m.block(w * 1.3, 0, w * 1.1, w * 0.55, -3, h * 0.34, stone, lead);
+    m.round(0, 0, h * 0.34, h * 0.55, w * 0.56, w * 0.56, stone, 16);
+    m.round(0, 0, h * 0.55, h * 0.68, w * 0.56, w * 0.48, lead, 16);
+    m.round(0, 0, h * 0.68, h * 0.8, w * 0.48, w * 0.14, lead, 16);
+    m.round(0, 0, h * 0.8, h * 0.9, w * 0.1, w * 0.1, stone, 8);
+    m.round(0, 0, h * 0.9, h, w * 0.1, 0, lead, 8);
+    for (const side of [-1, 1])
+      for (let i = 0; i <= 14; i++) {
+        const a = 0.35 + (i / 14) * 2.45, x2 = w * 3.9 - Math.cos(a) * w * 1.7, z2 = side * Math.sin(a) * w * 1.9;
+        m.block(x2, z2, w * 0.14, w * 0.14, -3, 18, stone);
+      }
+    solid(w * 1.2, h * 0.5);
+  } else if (style === 'rotunda') { // a round stone building under a low dome (the Pantheon, Sant'Angelo)
+    const stone = '#c9a982';
+    m.round(0, 0, -3, h * 0.65, w, w, stone, 20);
+    m.round(0, 0, h * 0.65, h * 0.72, w * 1.04, w * 1.04, '#e4d6bb', 20);
+    m.round(0, 0, h * 0.72, h * 0.9, w * 0.85, w * 0.55, '#9a9690', 20);
+    m.round(0, 0, h * 0.9, h, w * 0.55, 0, '#9a9690', 20);
+    solid(w * 0.8, h * 0.7);
+  } else if (style === 'monument') { // the white terraces and colonnade of the Vittoriano
+    const white = '#f4f1e8';
+    for (let step = 0; step < 3; step++) m.block(0, step * w * 0.12, w * (1 - step * 0.08), w * (0.5 - step * 0.12), -3, h * (0.14 + step * 0.13), white);
+    for (let i = -5; i <= 5; i++) m.block(i * w * 0.14, w * 0.3, w * 0.028, w * 0.04, h * 0.4, h * 0.72, white);
+    m.block(0, w * 0.3, w * 0.76, w * 0.09, h * 0.72, h * 0.82, white);
+    for (const side of [-1, 1]) {
+      m.block(side * w * 0.88, w * 0.3, w * 0.14, w * 0.14, h * 0.4, h * 0.84, white);
+      m.round(side * w * 0.88, w * 0.3, h * 0.84, h, w * 0.1, 0, '#5d7f6c', 6);
+    }
+    solid(w, h * 0.6);
+  } else if (style === 'cupola') { // Florence: a red eight-sided dome, the nave before it, the belfry beside
+    const marble = '#e9e6dc', tile = '#b5533a';
+    m.block(0, 0, w, w, -3, h * 0.38, marble, tile);
+    m.block(w * 2, 0, w * 1.6, w * 0.7, -3, h * 0.4, marble, tile);
+    m.round(0, 0, h * 0.38, h * 0.52, w * 1.05, w * 1.05, marble, 8);
+    m.round(0, 0, h * 0.52, h * 0.72, w * 1.05, w * 0.8, tile, 8);
+    m.round(0, 0, h * 0.72, h * 0.86, w * 0.8, w * 0.22, tile, 8);
+    m.round(0, 0, h * 0.86, h * 0.94, w * 0.18, w * 0.18, marble, 8);
+    m.round(0, 0, h * 0.94, h, w * 0.18, 0, marble, 8);
+    m.block(w * 3.3, w, w * 0.28, w * 0.28, -3, h * 0.74, marble, tile);
+    solid(w * 1.1, h * 0.6);
+  } else if (style === 'leaning') { // the tower of Pisa: storeys of arcades, each a little further over
+    for (let s = 0; s < 8; s++) {
+      const low = (h * s) / 8, lean = (s / 8) * 4;
+      m.round(lean, 0, low - (s ? 0 : 3), low + h / 8 - 1.5, w, w, '#efece2', 12);
+      m.round(lean, 0, low + h / 8 - 1.5, low + h / 8, w * 1.15, w * 1.15, '#b9b4a6', 12);
+    }
+    solid(w, h);
   } else if (style === 'castle') {
     const wall = h * 0.55, stone = '#e6e0d2';
     m.block(0, 0, w, w * 0.6, -6, wall, stone);
