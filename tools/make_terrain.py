@@ -18,55 +18,68 @@ import gzip, heapq, json, math, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
+sys.path.insert(0, str(Path(__file__).parent))
+from geo import project, unproject
 
 CELL, TILE = 75.0, 256
 config = json.loads(Path('places/austria.json').read_text())
 regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south', 'southtyrol')]
-(LAT0, LON0), ((south, west), (north, east)) = config['origin'], config['bounds']
-M_LAT = 111200.0
-M_LON = 111320.0 * math.cos(math.radians(LAT0))
+(south, west), (north, east) = config['bounds']
 hgt_dir, ne_dir, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-# whole tiles that cover the bounds
-i0 = math.floor((west - LON0) * M_LON / CELL / TILE) * TILE
-i1 = math.ceil((east - LON0) * M_LON / CELL / TILE) * TILE
-j0 = math.floor((south - LAT0) * M_LAT / CELL / TILE) * TILE
-j1 = math.ceil((north - LAT0) * M_LAT / CELL / TILE) * TILE
+# whole tiles that cover the bounds (their edges are curves on the map: walk along them)
+lons, lats = np.linspace(west, east, 200), np.linspace(south, north, 200)
+ex, ez = project(np.concatenate([lons, lons, np.full(200, west), np.full(200, east)]),
+                 np.concatenate([np.full(200, south), np.full(200, north), lats, lats]))
+i0 = math.floor(ex.min() / CELL / TILE) * TILE
+i1 = math.ceil(ex.max() / CELL / TILE) * TILE
+j0 = math.floor(ez.min() / CELL / TILE) * TILE
+j1 = math.ceil(ez.max() / CELL / TILE) * TILE
 COLS, ROWS = i1 - i0, j1 - j0
-print('grid', COLS, 'x', ROWS)
+print('grid', i0, j0, COLS, 'x', ROWS)
 
-# heights: average of 3 x 3 bilinear samples per cell
-xs = (i0 + np.arange(COLS)) * CELL
-ys = (j0 + np.arange(ROWS)) * CELL
-lon_all, lat_all = LON0 + xs / M_LON, LAT0 + ys / M_LAT
-total = np.zeros((ROWS, COLS), np.float32)
+# The tiles: N47E015.hgt are heights; N45E013.wbm, where there is one, says what is water
+# (0 land, 1 sea, 2 lake, 3 river), one byte per height.
+tiles, water = {}, {}
+for f in sorted(hgt_dir.glob('N*E*.hgt')):
+    la, lo = int(f.stem[1:3]), int(f.stem[4:7])
+    tiles[la, lo] = np.fromfile(f, '>i2').reshape(3601, 3601).astype('<i2') # kept small: there are many
+    if f.with_suffix('.wbm').exists():
+        water[la, lo] = np.fromfile(f.with_suffix('.wbm'), np.uint8).reshape(3601, 3601)
+print('source tiles', len(tiles), 'with water', sorted(water))
+
+# heights: average of 3 x 3 bilinear samples per cell, a band of rows at a time
+height = np.empty((ROWS, COLS), np.float32)
+kinds = np.zeros((ROWS, COLS), np.uint8)  # from the water masks, at the middle of the cell
 offsets = (-CELL / 3, 0, CELL / 3)
-tiles = {}
-for la in range(math.floor(lat_all[0] - 0.01), math.floor(lat_all[-1] + 0.01) + 1):
-    for lo in range(math.floor(lon_all[0] - 0.01), math.floor(lon_all[-1] + 0.01) + 1):
-        f = hgt_dir / f'N{la:02}E{lo:03}.hgt'
-        if f.exists():
-            t = np.fromfile(f, '>i2').reshape(3601, 3601).astype('<i2') # kept small: there are many
-            tiles[la, lo] = t
-print('source tiles', sorted(tiles))
-for dz in offsets:
-    for dx in offsets:
-        lon, lat = lon_all + dx / M_LON, lat_all + dz / M_LAT
-        sample = np.full((ROWS, COLS), np.nan, np.float32)
-        for (la, lo), t in tiles.items():
-            j, i = np.where((lat >= la) & (lat < la + 1))[0], np.where((lon >= lo) & (lon < lo + 1))[0]
-            if not len(i) or not len(j):
-                continue
-            row, col = (la + 1 - lat[j]) * 3600, (lon[i] - lo) * 3600
-            r, c = np.minimum(row.astype(int), 3599), np.minimum(col.astype(int), 3599)
-            v, u = (row - r).astype(np.float32)[:, None], (col - c).astype(np.float32)[None, :]
-            def corner(dr, dc):
-                part = t[np.ix_(r + dr, c + dc)].astype(np.float32)
-                part[part < -100] = np.nan
-                return part
-            a, b, d, e = corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)
-            sample[np.ix_(j, i)] = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v
-        total += sample
-height = total / 9
+for start in range(0, ROWS, 256):
+    ys = (j0 + np.arange(start, min(ROWS, start + 256))) * CELL
+    xs = (i0 + np.arange(COLS)) * CELL
+    total = np.zeros((len(ys), COLS), np.float32)
+    for dz in offsets:
+        for dx in offsets:
+            lon, lat = unproject((xs + dx)[None, :], (ys + dz)[:, None])
+            sample = np.full(lat.shape, np.nan, np.float32)
+            la_all, lo_all = np.floor(lat).astype(np.int16), np.floor(lon).astype(np.int16)
+            for la in range(int(la_all.min()), int(la_all.max()) + 1):
+                for lo in range(int(lo_all.min()), int(lo_all.max()) + 1):
+                    t = tiles.get((la, lo))
+                    if t is None:
+                        continue
+                    here = np.nonzero((la_all == la) & (lo_all == lo))
+                    row, col = (la + 1 - lat[here]) * 3600, (lon[here] - lo) * 3600
+                    r, c = np.minimum(row.astype(int), 3599), np.minimum(col.astype(int), 3599)
+                    v, u = (row - r).astype(np.float32), (col - c).astype(np.float32)
+                    def corner(dr, dc):
+                        part = t[r + dr, c + dc].astype(np.float32)
+                        part[part < -100] = np.nan
+                        return part
+                    a, b, d, e = corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)
+                    sample[here] = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v
+                    if dx == 0 and dz == 0 and (la, lo) in water:
+                        kinds[here[0] + start, here[1]] = water[la, lo][np.rint(row).astype(int), np.rint(col).astype(int)]
+            total += sample
+    height[start:start + len(ys)] = total / 9
+del tiles, water
 missing = np.isnan(height)
 print('cells without data', int(missing.sum()))
 # the edges of the rectangle may reach past the tiles: repeat the nearest known height
@@ -87,7 +100,8 @@ def parts(geometry, kind):
     c = geometry['coordinates']
     return c if geometry['type'] == 'Multi' + kind else [c] if geometry['type'] == kind else []
 def cell(lon, lat):
-    return (lon - LON0) * M_LON / CELL - i0, (lat - LAT0) * M_LAT / CELL - j0
+    x, z = project(lon, lat)
+    return float(x) / CELL - i0, float(z) / CELL - j0
 def inside(i, j):
     return 0 <= i < COLS and 0 <= j < ROWS
 
@@ -208,6 +222,11 @@ for lat, lon in (p for r in regions for p in r.get('lakes', [])):
     for i, j in seen:
         cover[j, i] = 1
 
+# sea and, where the water masks reach, lakes and rivers
+cover[(kinds == 2) | (kinds == 3)] = 1
+height[kinds == 1] = 0
+level[kinds == 1] = 0
+
 # water lies flat
 pad = np.pad(height, 2, mode='edge')
 low = height.copy()
@@ -232,6 +251,7 @@ if lakes.any():
         rows, columns = np.array(part).T
         level[rows, columns] = np.minimum(level[rows, columns], np.percentile(height[rows, columns], 20))
 
+cover[kinds == 1] = 10  # the sea: tools/bake.ts keeps it, whatever the map says about the ground
 h = np.round(level).astype('<i2')
 with out.open('wb') as f:
     f.write((json.dumps({'i0': i0, 'j0': j0, 'cols': COLS, 'rows': ROWS}) + '\n').encode())
@@ -245,5 +265,5 @@ rgb = np.zeros((ROWS, COLS, 3), np.uint8)
 for limit, colour in ((-1e9, (110, 150, 80)), (500, (70, 115, 60)), (1800, (135, 125, 110)), (2100, (235, 238, 242))):
     rgb[level > limit] = colour
 rgb[cover == 2] = (170, 150, 140)
-rgb[cover == 1] = (50, 110, 170)
+rgb[(cover == 1) | (cover == 10)] = (50, 110, 170)
 Image.fromarray(np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)[::-1]).resize((COLS // 3, ROWS // 3)).save('/tmp/austria.png')

@@ -1,6 +1,7 @@
 import { FLEET } from './aircraft';
 import type { Camera } from './camera';
 import { GEAR_HEIGHT, type State } from './flight';
+import { convergence } from './geo';
 
 const DEG = Math.PI / 180;
 type G = CanvasRenderingContext2D;
@@ -177,7 +178,7 @@ function compass(g: G, x: number, y: number, r: number, s: State, aim: Aim): voi
   g.stroke();
   g.save();
   g.translate(x, y);
-  g.rotate(-s.yaw);
+  g.rotate(-s.yaw - convergence(s.x, s.z));
   g.strokeStyle = g.fillStyle = '#dde3e9';
   g.font = '11px monospace';
   g.textAlign = 'center';
@@ -192,7 +193,7 @@ function compass(g: G, x: number, y: number, r: number, s: State, aim: Aim): voi
     if (d % 90 === 0) g.fillText('NESW'[d / 90], 0, -r + 17);
     g.restore();
   }
-  g.rotate(aim.bearing * DEG);
+  g.rotate(aim.bearing * DEG + convergence(s.x, s.z));
   g.fillStyle = '#ff4fd8';
   g.beginPath();
   g.moveTo(0, -r + 20); g.lineTo(-6, -r + 32); g.lineTo(-2, -r + 30); g.lineTo(-2, -r * 0.2); g.lineTo(2, -r * 0.2); g.lineTo(2, -r + 30); g.lineTo(6, -r + 32);

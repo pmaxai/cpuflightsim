@@ -4,13 +4,14 @@
 
   fetch_osm.py OUT_DIR FILE.osm.pbf...
 
-Only what lies inside Austria or South Tyrol is kept. Writes into OUT_DIR:
+Only what lies inside Austria or north-eastern Italy is kept. Writes into OUT_DIR:
 
 lines.json.gz     [[kind, lon, lat, lon, lat, ...], ...] in 1e-5 degrees; kind 0 motorway,
                   1 railway, 2 main road, 3 lesser road, 4 river. Tunnels are left out.
 buildings.bin.gz  per building 12 bytes, little endian: lon, lat (int32, 1e-7 degrees),
                   length, width (metres), direction of the length (0..179 degrees from north),
                   levels (0: not mapped)
+runways.json      [[ref, surface, lat, lon, lat, lon], ...] to place airfields by
 ground.bin.gz     a JSON line {"i0","j0","cols","rows"}, then one byte per 75 m cell of the
                   game's grid, south row first: 0 outside, 1 open, 2 forest, 3 residential,
                   4 industry and commerce, 5 water, 6 farmland, 7 meadow and grass, 8 rock, 9 ice
@@ -22,23 +23,26 @@ from pathlib import Path
 import numpy as np
 import osmium
 from PIL import Image, ImageDraw
+sys.path.insert(0, str(Path(__file__).parent))
+from geo import project, unproject
 
-CELL, I0, J0, COLS, ROWS = 75.0, -4096, -2048, 8192, 4352
-LAT0, LON0 = 47.6, 13.35
-M_LAT, M_LON = 111200.0, 111320.0 * math.cos(math.radians(LAT0))
+CELL = 75.0
+I0, J0, COLS, ROWS = -4096, -3584, 8192, 5888  # covers the grid of tools/make_terrain.py
+ITALY = ('IT-32', 'IT-34', 'IT-36')  # Trentino-South Tyrol, Veneto, Friuli-Venezia Giulia
 ROADS = {'motorway': 0, 'trunk': 0, 'primary': 2, 'secondary': 2, 'tertiary': 3}
 LANDUSE = {'forest': 2, 'residential': 3, 'industrial': 4, 'commercial': 4, 'retail': 4,
            'farmland': 6, 'orchard': 6, 'vineyard': 6, 'meadow': 7, 'grass': 7, 'reservoir': 5, 'basin': 5}
 NATURAL = {'wood': 2, 'water': 5, 'bare_rock': 8, 'scree': 8, 'glacier': 9, 'grassland': 7}
 
 def metres(lon, lat):
-    return (lon - LON0) * M_LON, (lat - LAT0) * M_LAT
+    x, z = project(lon, lat)
+    return float(x), float(z)
 
 def thin(points, far):
     """Douglas-Peucker: drop the points that lie within `far` metres of the line."""
     if len(points) < 3:
         return points
-    xy = np.array([metres(*p) for p in points])
+    xy = np.stack(project(*np.array(points).T), axis=1)
     keep = np.zeros(len(points), bool)
     keep[0] = keep[-1] = True
     todo = [(0, len(points) - 1)]
@@ -62,6 +66,7 @@ class Read(osmium.SimpleHandler):
         self.ground = Image.new('L', (COLS, ROWS), 1)
         self.borders = Image.new('1', (COLS, ROWS))
         self.areas = []  # (class, outer, inners), drawn largest first
+        self.runways = []
 
     def way(self, w):
         tags = w.tags
@@ -71,6 +76,10 @@ class Read(osmium.SimpleHandler):
         if tags.get('waterway') == 'river':
             kind = 4
         building = 'building' in tags and w.is_closed()
+        if tags.get('aeroway') == 'runway' and not w.is_closed() and len(w.nodes) > 1:
+            a, b = w.nodes[0], w.nodes[-1]
+            if a.location.valid() and b.location.valid():
+                self.runways.append([tags.get('ref', ''), tags.get('surface', ''), round(a.lat, 5), round(a.lon, 5), round(b.lat, 5), round(b.lon, 5)])
         if (kind is None and not building) or ('w', w.id) in self.seen:
             return
         self.seen.add(('w', w.id))
@@ -86,7 +95,7 @@ class Read(osmium.SimpleHandler):
     def building(self, points, levels):
         if len(points) < 4:
             return
-        xy = np.array([metres(*p) for p in points[:-1]])
+        xy = np.stack(project(*np.array(points[:-1]).T), axis=1)
         edges = np.roll(xy, -1, axis=0) - xy
         e = edges[np.hypot(edges[:, 0], edges[:, 1]).argmax()]
         turn = math.atan2(e[0], e[1])  # from north
@@ -103,13 +112,14 @@ class Read(osmium.SimpleHandler):
             high = min(255, max(0, int(float(levels or 0))))
         except ValueError:
             high = 0
-        self.buildings.append((round((LON0 + x / M_LON) * 1e7), round((LAT0 + z / M_LAT) * 1e7),
+        lon, lat = unproject(x, z)
+        self.buildings.append((round(float(lon) * 1e7), round(float(lat) * 1e7),
                                min(255, round(length)), min(255, round(width)), round(math.degrees(turn)) % 180, high))
 
     def area(self, a):
         tags = a.tags
         country = tags.get('boundary') == 'administrative' and (
-            tags.get('ISO3166-1') == 'AT' or tags.get('ISO3166-2') == 'IT-BZ')
+            tags.get('ISO3166-1') == 'AT' or tags.get('ISO3166-2') in ITALY)
         value = LANDUSE.get(tags.get('landuse')) or NATURAL.get(tags.get('natural'))
         if not value and not country or ('a', a.id) in self.seen:
             return
@@ -149,6 +159,9 @@ def main():
             lines.append([kind] + [round(v * 1e5) for p in points for v in p])
     with gzip.open(out / 'lines.json.gz', 'wt') as f:
         json.dump(lines, f, separators=(',', ':'))
+
+    with open(out / 'runways.json', 'w') as f:
+        json.dump([r for r in read.runways if within(r[3], r[2])], f)
 
     # sorted by place, so that it packs well
     buildings = sorted((b for b in read.buildings if within(b[0] / 1e7, b[1] / 1e7)),

@@ -4,11 +4,10 @@
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import austria from '../places/austria.json';
+import { project } from '../src/geo';
 import { BUILDING, CHUNK_SIDE, MARGIN, SIDE, STEP } from '../src/osm';
 
 const dir = process.argv[2], OUT = 'data/austria-osm';
-const [lat0, lon0] = austria.origin, M_LON = 111320 * Math.cos((lat0 * Math.PI) / 180);
 const read = (name: string) => gunzipSync(readFileSync(`${dir}/${name}`));
 /** kind in the download: motorway, railway, main road, lesser road, river; in the game: see src/roads.ts */
 const KIND = [0, 1, 2, 6, 4];
@@ -26,7 +25,7 @@ for (const line of JSON.parse(read('lines.json.gz').toString()) as number[][]) {
   const kind = KIND[line[0]];
   const points: [number, number][] = [];
   for (let k = 1; k < line.length; k += 2) {
-    const x = (line[k] / 1e5 - lon0) * M_LON, z = (line[k + 1] / 1e5 - lat0) * 111200;
+    const [x, z] = project(line[k + 1] / 1e5, line[k] / 1e5);
     const last = points[points.length - 1];
     if (last) { // no stretch longer than 500 m, so that none reaches far out of its tile
       const n = Math.ceil(Math.hypot(x - last[0], z - last[1]) / 500), [ax, az] = last;
@@ -47,7 +46,7 @@ for (const line of JSON.parse(read('lines.json.gz').toString()) as number[][]) {
 
 const all = read('buildings.bin.gz');
 for (let at = 0; at + 12 <= all.length; at += 12) {
-  const x = (all.readInt32LE(at) / 1e7 - lon0) * M_LON, z = (all.readInt32LE(at + 4) / 1e7 - lat0) * 111200;
+  const [x, z] = project(all.readInt32LE(at + 4) / 1e7, all.readInt32LE(at) / 1e7);
   const ti = Math.floor(x / SIDE), tj = Math.floor(z / SIDE);
   const chunk = Math.floor((z - tj * SIDE) / CHUNK_SIDE) * 16 + Math.floor((x - ti * SIDE) / CHUNK_SIDE);
   tileAt(x, z).buildings[chunk].push([x, z, all[at + 8], all[at + 9], all[at + 10], all[at + 11]]);

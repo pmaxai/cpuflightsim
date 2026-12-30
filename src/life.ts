@@ -2,10 +2,11 @@
  * What else is out there: cable cars up the mountains, hot-air balloons on fine days and sailing
  * boats on the lakes. All only made when the viewer is near enough to see them.
  */
+import { project } from './geo';
 import { CELL, hash, type Face, type Vec3, type World } from './world';
 import type { Sky } from './weather';
 
-const at = (lat: number, lon: number): [number, number] => [(lon - 13.35) * 111320 * Math.cos((47.6 * Math.PI) / 180), (lat - 47.6) * 111200];
+const at = project;
 
 /** Where balloons like to go up. */
 const BALLOONS = [[47.238, 15.82], [47.215, 14.74], [47.29, 15.8], [47.78, 13.02], [48.12, 16.05], [47.33, 11.87], [47.5, 12.4]].map(([a, b]) => at(a, b));

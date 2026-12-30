@@ -15,6 +15,7 @@ import west from '../places/west.json';
 import { local, place, runwayHeight, type Airport } from '../src/airports';
 import { airfield, levelled } from '../src/airfield';
 import { encodeGrid } from '../src/codec';
+import { convergence, project } from '../src/geo';
 import type { Meta } from '../src/realworld';
 import type { AirportSpec, PlaceSpec } from '../src/spec';
 import { CELL, COARSE, createBuilder, TILE } from '../src/world';
@@ -27,10 +28,7 @@ import { streams } from './streams';
 const REGIONS = [vienna, styria, west, south, southtyrol] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
 const OUT = `data/${austria.id}`;
 
-/** Metres east and north of the map's origin (the same formula as in the Python tool). */
-const [lat0, lon0] = austria.origin;
-export const at = (lat: number, lon: number): [number, number] =>
-  [(lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (lat - lat0) * 111200];
+export const at = project;
 
 export interface Grid { height: Float32Array; cover: Uint8Array; i0: number; j0: number; cols: number; rows: number }
 
@@ -48,8 +46,9 @@ if (process.argv[3]) {
   const COVER = [0, 7, 4, 2, 2, 1, 5, 6, 8, 9]; // by the class there
   for (let j = Math.max(j0, g.j0); j < Math.min(j0 + rows, g.j0 + g.rows); j++)
     for (let i = Math.max(i0, g.i0); i < Math.min(i0 + cols, g.i0 + g.cols); i++) {
-      const c = cells[(j - g.j0) * g.cols + i - g.i0];
-      if (c) grid.cover[(j - j0) * cols + i - i0] = COVER[c];
+      const c = cells[(j - g.j0) * g.cols + i - g.i0], k = (j - j0) * cols + i - i0;
+      // the sea stays sea, though borders reach out into it: only woods and built land in it count (islands)
+      if (c && !(grid.cover[k] === 10 && !(c >= 2 && c <= 4))) grid.cover[k] = COVER[c];
     }
   // ponds, pools and basins would each be a lake of 75 m: only water with water around it counts
   const was = grid.cover.slice();
@@ -62,6 +61,7 @@ if (process.argv[3]) {
       if (beside < 3) grid.cover[k] = 7;
     }
 }
+grid.cover.forEach((c, k) => { if (c === 10) grid.cover[k] = 1; });
 const index = (i: number, j: number) => Math.max(0, Math.min(rows - 1, j - j0)) * cols + Math.max(0, Math.min(cols - 1, i - i0));
 
 /** The height of the ground, as the game will draw it. */
@@ -84,7 +84,8 @@ function airport(spec: AirportSpec, project: typeof at): Airport {
   let main: Airport;
   if (spec.runway) main = between(spec.runway);
   else {
-    const [cx, cz] = project(spec.middle![0], spec.middle![1]), heading = (spec.heading! * Math.PI) / 180, length = spec.length!;
+    const [cx, cz] = project(spec.middle![0], spec.middle![1]), length = spec.length!;
+    const heading = (spec.heading! * Math.PI) / 180 - convergence(cx, cz); // given from true north
     main = strip(cx - (Math.sin(heading) * length) / 2, cz - (Math.cos(heading) * length) / 2, heading, length);
   }
   if (spec.takeoffReversed) main.start = { along: main.length - 30, reverse: true };

@@ -23,13 +23,12 @@ jobs:
           curl -fsSL --retry 3 -o nordest.osm.pbf https://download.geofabrik.de/europe/italy/nord-est-latest.osm.pbf
       - name: Keep what is needed
         run: |
-          osmium extract -b 10.35,46.2,12.5,47.12 -s smart nordest.osm.pbf -o south-tyrol.osm.pbf
-          for f in austria south-tyrol; do
+          for f in austria nordest; do
             osmium tags-filter -o $f.small.osm.pbf $f.osm.pbf \
               w/highway=motorway,trunk,primary,secondary,tertiary w/railway=rail w/waterway=river w/building \
-              wr/landuse wr/natural=wood,water,bare_rock,scree,glacier,grassland r/boundary=administrative
+              w/aeroway=runway wr/landuse wr/natural=wood,water,bare_rock,scree,glacier,grassland r/boundary=administrative
           done
-          python tools/fetch_osm.py out austria.small.osm.pbf south-tyrol.small.osm.pbf
+          python tools/fetch_osm.py out austria.small.osm.pbf nordest.small.osm.pbf
       - name: Publish on the branch "mapdata"
         run: |
           printf 'Data (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright\nMade by tools/fetch_osm.py from the extracts of download.geofabrik.de, %s.\n' "$(date -I)" > out/README.md
@@ -39,3 +38,21 @@ jobs:
           git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Map data from OpenStreetMap"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" mapdata
+  heights:  # south of Sonny's area: onto the branch "heights" (see tools/fetch_heights.py)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy tifffile imagecodecs
+      - run: python tools/fetch_heights.py out
+      - name: Publish on the branch "heights"
+        run: |
+          cd out
+          printf 'Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.\nMade by tools/fetch_heights.py.\n' > README.md
+          ls -l
+          git init -q -b heights
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Heights and water south of Austria"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" heights

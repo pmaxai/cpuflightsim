@@ -2,16 +2,15 @@
  * Set tasks: landings to be flown to a mark, and courses of rings against the clock.
  * All of them are in Austria.
  */
-import austria from '../places/austria.json';
 import { FLEET } from './aircraft';
 import { place, runwayHeight } from './airports';
 import { createState, setAttitude, type State } from './flight';
+import { convergence, project } from './geo';
 import { aimPoint, approachSpeed, rate, type Rating } from './landing';
 import type { Conditions } from './weather';
 import type { Face, Ring, Vec3, World } from './world';
 
-const [lat0, lon0] = austria.origin;
-const spot = (lat: number, lon: number): [number, number] => [(lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), (lat - lat0) * 111200];
+const spot = project;
 
 export interface Mission extends Conditions {
   id: string; name: string; about: string;
@@ -115,7 +114,7 @@ export function missionState(world: World, m: Mission, assist: boolean): State {
     const [lat, lon, y, degrees] = m.air!;
     [s.x, s.z] = spot(lat, lon);
     s.y = y;
-    heading = (degrees * Math.PI) / 180;
+    heading = (degrees * Math.PI) / 180 - convergence(s.x, s.z);
     speed = m.free ? 220 : m.plane === FIGHTER ? 150 : m.plane === TURBOPROP ? 110 : m.plane === GLIDER ? 38 : 55;
     s.thr = m.plane === GLIDER ? 0 : 0.6;
     s.flaps = 0;

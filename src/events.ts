@@ -7,6 +7,7 @@ import { FLEET } from './aircraft';
 import { windVector, WINDS, type State } from './flight';
 import { approach } from './landing';
 import type { World } from './world';
+import { compass } from './geo';
 
 export const TROUBLES = ['none', 'engine failure', 'limited fuel', 'engine failure and fuel'] as const;
 export const TANK = 600;                 // seconds of full throttle
@@ -73,7 +74,7 @@ export const powerOf = (s: State) => (s.fuel === 0 ? 0 : s.power ?? 1);
 export interface Radio { said: Set<string>; text: string; until: number; time: number }
 export const createRadio = (): Radio => ({ said: new Set(), text: '', until: 0, time: 0 });
 
-const runwayName = (a: Airport) => String(Math.round((((a.heading * 180) / Math.PI + 360) % 360) / 10) || 36).padStart(2, '0');
+const runwayName = (a: Airport) => String(Math.round(compass(a.heading, a.x, a.z) / 10) % 36 || 36).padStart(2, '0');
 const windSaid = (s: State) => {
   const w = WINDS[s.wind], [x, , z] = windVector(s.wind);
   return Math.hypot(x, z) ? `wind ${w.from} degrees, ${Math.round(w.speed * 1.944)} knots` : 'wind calm';

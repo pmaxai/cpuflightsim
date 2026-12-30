@@ -4,7 +4,8 @@
   "about": "Real terrain, one seamless map: fly from Vienna to Innsbruck, Salzburg, Zeltweg or Bozen",
   "credit": "Terrain: sonny.4lima.de (CC BY 4.0). Map: (c) OpenStreetMap contributors (ODbL). Circuit: T. Bacinger (MIT)",
   "origin": [47.6, 13.35],
-  "bounds": [[46.36, 9.50], [49.02, 17.28]],
+  "parallels": [44, 51],
+  "bounds": [[45.3, 9.50], [49.02, 17.28]],
   "rock": 2100,
   "snow": 2700
 }

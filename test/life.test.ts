@@ -1,3 +1,4 @@
+import { project } from '../src/geo';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lifeFaces } from '../src/life';
@@ -5,7 +6,7 @@ import { makeSky } from '../src/weather';
 import { world } from './austria';
 
 const day = makeSky({ time: 0, weather: 0, season: 0 }), night = makeSky({ time: 2, weather: 0, season: 0 });
-const near = (lat: number, lon: number): [number, number] => [(lon - 13.35) * 111320 * Math.cos((47.6 * Math.PI) / 180), (lat - 47.6) * 111200];
+const near = project;
 
 test('balloons are up on fine days only, and only near by', () => {
   const [x, z] = near(47.238, 15.82);

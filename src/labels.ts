@@ -6,7 +6,7 @@ import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
 import southtyrol from '../places/southtyrol.json';
 import west from '../places/west.json';
-import austria from '../places/austria.json';
+import { project as projected } from './geo';
 import type { World } from './world';
 
 /** Name, latitude, longitude, height of the summit. */
@@ -26,9 +26,10 @@ const PEAKS: [string, number, number, number][] = [
 ];
 
 export interface Label { name: string; x: number; z: number; summit?: number; height?: number; range: number }
-const [lat0, lon0] = austria.origin;
-const at = (lat: number, lon: number) =>
-  ({ x: (lon - lon0) * 111320 * Math.cos((lat0 * Math.PI) / 180), z: (lat - lat0) * 111200 });
+const at = (lat: number, lon: number) => {
+  const [x, z] = projected(lat, lon);
+  return { x, z };
+};
 
 export const LABELS: Label[] = [
   ...PEAKS.map(([name, lat, lon, summit]) => ({ name, ...at(lat, lon), summit, range: 45000 })),

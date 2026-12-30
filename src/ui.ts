@@ -1,5 +1,6 @@
 import type { View } from './camera';
 import { FLEET } from './aircraft';
+import { compass } from './geo';
 import { GEAR_HEIGHT, stalled, WINDS, type State } from './flight';
 
 export interface Perf { fps: number; ms: number; info: string }
@@ -20,7 +21,7 @@ export function drawHud(g: CanvasRenderingContext2D, W: number, H: number, s: St
   g.fillStyle = '#fff';
   g.font = '18px monospace';
   g.textAlign = 'left';
-  const hdg = Math.round((((s.yaw * 180) / Math.PI) % 360 + 360) % 360) % 360;
+  const hdg = compass(s.yaw, s.x, s.z);
   const rings = s.passed.filter(Boolean).length;
   const climb = `${s.vel[1] >= 0 ? '+' : ''}${s.vel[1].toFixed(1)}`;
   g.fillText(`AIRSPEED ${Math.round(s.airspeed * 3.6)} km/h${FLEET[s.plane].fbw ? `  MACH ${s.mach.toFixed(2)}` : ''}   ALT ${Math.round(s.y - GEAR_HEIGHT)} m   HEIGHT ${Math.max(0, Math.round(s.y - GEAR_HEIGHT - Math.max(0, ground)))} m   CLIMB ${climb} m/s   HDG ${hdg}${s.passed.length ? `   RINGS ${rings}/${s.passed.length}` : ''}`, 14, H - 62);
