@@ -3,7 +3,7 @@
 A browser flight sim that draws everything on the CPU: no WebGL, no WebGPU, no login. It is for machines where
 hardware acceleration is off. A software renderer draws the landscape across several CPU threads.
 
-You fly over **all of Austria and South Tyrol** as one seamless map with real terrain, or over a small invented world.
+You fly over **Austria and northern Italy, down to Grado and Venice,** as one seamless map with real terrain, or over a small invented world.
 
 ## Run
 
@@ -18,12 +18,12 @@ along the flight path, about 26 MB if one flew everywhere) is fetched as needed 
 
 - **Aircraft (11):** trainer, aerobatic plane, jet fighter, airliner, motor glider, turboprop, business jet,
   interceptor, transport, a rescue helicopter and Concorde (with its drooping nose), with position lamps, flashing strobes and a beacon.
-- **Airfields (16):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
-  Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems and Punitz.
+- **Airfields (19):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
+  Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems, Punitz, Bozen, Trieste Ronchi (for Grado), Venice Marco Polo and Venice Lido.
 - **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant
-  wheel, the Bergisel ski jump. Summits and sights are named in the view.
+  wheel, the Bergisel ski jump; Grado's old town, Aquileia, Miramare and St Mark's in Venice. Summits and sights are named in the view.
 - **Real map:** every road down to the lesser through roads, the railways, the rivers, some four million buildings, and
-  where the woods, fields and towns are, from OpenStreetMap (Austria and South Tyrol). Cars, lorries and trains run on
+  where the woods, fields and towns are, from OpenStreetMap (Austria and north-eastern Italy). Cars, lorries and trains run on
   them (lamps only at night). Cable cars run up thirteen of the best known mountains, on fine days there are hot-air balloons, and sailing
   boats on the larger lakes.
 - **Exploring:** fly close by a summit or a sight to collect it. The whole map (M) shows which are left, the menu counts
@@ -134,6 +134,8 @@ layouts and most landmarks. Small streams and farm tracks are missing. **Not for
 - Heights: Sonny's LiDAR Digital Terrain Models of Europe, <https://sonny.4lima.de>, licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: resampled to 75 m, water and airfields
   levelled.
+- Heights and water south of 46° north: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space
+  GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain, with some
   towns and lakes added by hand.
 - Roads, railways, rivers, buildings, woods and fields: © [OpenStreetMap](https://www.openstreetmap.org/copyright)
@@ -163,6 +165,11 @@ is laid out and what is planned: [`REQUIREMENTS.md`](REQUIREMENTS.md).
         python3 tools/make_terrain.py HGT_DIR NATURAL_EARTH_DIR area.raw
         npm run bake -- area.raw OSM_DIR
         npm run osm -- OSM_DIR
+
+`HGT_DIR` holds Sonny's tiles and, south of 46° north, those of the branch `heights` (unpacked; made by the same
+GitHub job from Copernicus, with a `.wbm` water mask beside each). The map's projection (Lambert conformal conic,
+[`src/geo.ts`](src/geo.ts), [`tools/geo.py`](tools/geo.py)) is true in shape and within a percent in distance from
+Barcelona to Berlin.
 
 `OSM_DIR` holds the three files of the branch `mapdata`, which a GitHub job makes from OpenStreetMap
 (`.github/workflows/mapdata.yml`; push to the branch `fetch-mapdata` to run it again). `npm run osm` writes

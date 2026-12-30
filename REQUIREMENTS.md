@@ -83,7 +83,6 @@ reversed end run into mountains; rings and buildings have simple collision shape
 - Motorways and railways from surveyed data (they are routed by the game's own tool now).
 - An autopilot that follows valleys on the way through the mountains.
 - Gamepad or joystick (ask first).
-- More countries: the map's origin and projection are for Austria; a second map would be a second place.
 
 ## 9. Working rules
 
@@ -109,3 +108,7 @@ The sim is for its owner; free flying stays the heart of it.
   as far as Grado.
 - Later, one at a time: Rome, Berlin, Amsterdam, Barcelona, with their landmarks. One can start at any of them, and a
   time-lapse key shortens long cruises. Container size does not matter.
+
+2.1 done as far as: Lambert projection (src/geo.ts), Italy down to Venice and Grado (Copernicus heights south of 46°,
+branch `heights`), time-lapse key. The coarse overview is still loaded at once (2.4 MB for this map); load it in
+pieces when a much larger area makes that slow. Revert point: branch `before-italy`.

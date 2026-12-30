@@ -81,6 +81,22 @@ export function landmark(style: string, x: number, z: number, w: number, h: numb
       m.round(side * w * 0.42, w * 1.5, h * 0.84, h, w * 0.24, 0, COPPER);
     }
     solid(w * 1.3, h * 0.55);
+  } else if (style === 'campanile') { // an Italian bell tower: a brick shaft, the bells, a pointed roof
+    m.block(0, 0, w, w, -3, h * 0.62, '#b4634a');
+    m.block(0, 0, w * 1.08, w * 1.08, h * 0.62, h * 0.74, '#e9e2d2');
+    m.block(0, 0, w * 0.9, w * 0.9, h * 0.74, h * 0.8, '#b4634a');
+    m.round(0, 0, h * 0.8, h, w * 1.2, 0, '#6f9c86', 4);
+    solid(w, h * 0.8);
+  } else if (style === 'domes') { // a church under domes: a great one and smaller ones round it
+    m.block(0, 0, w, w, -3, h * 0.45, '#e8e1d0', '#8f969c');
+    const dome = (cx: number, cz: number, r: number, foot: number) => {
+      m.round(cx, cz, foot, foot + r * 0.5, r, r, '#e8e1d0', 10);
+      m.round(cx, cz, foot + r * 0.5, foot + r * 1.05, r, r * 0.78, '#8fa3a6', 10);
+      m.round(cx, cz, foot + r * 1.05, foot + r * 1.5, r * 0.78, 0, '#8fa3a6', 10);
+    };
+    dome(0, 0, h * 0.34 > w * 0.75 ? w * 0.75 : h * 0.34, h * 0.45);
+    for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dome(a * w * 0.72, b * w * 0.72, w * 0.28, h * 0.45);
+    solid(w, h * 0.6);
   } else if (style === 'castle') {
     const wall = h * 0.55, stone = '#e6e0d2';
     m.block(0, 0, w, w * 0.6, -6, wall, stone);

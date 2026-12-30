@@ -23,8 +23,9 @@ from geo import project, unproject
 
 CELL, TILE = 75.0, 256
 config = json.loads(Path('places/austria.json').read_text())
-regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south', 'southtyrol')]
+regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south', 'southtyrol', 'italy')]
 (south, west), (north, east) = config['bounds']
+LON_MID = config['origin'][1]
 hgt_dir, ne_dir, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 # whole tiles that cover the bounds (their edges are curves on the map: walk along them)
 lons, lats = np.linspace(west, east, 200), np.linspace(south, north, 200)
@@ -91,6 +92,25 @@ if missing.any():
     for j in np.where(np.isnan(height[:, 0]))[0]:
         good = np.where(~np.isnan(height[:, 0]))[0]
         height[j] = height[good[np.argmin(abs(good - j))]]
+
+# Copernicus, south of 46 degrees, is a model of the surface: roofs and tree tops are in it.
+# Where the land is flat, take off what is narrower than a few cells (lowest, then highest).
+def filtered(a, n, pick):
+    out = a.copy()
+    for axis in (0, 1):
+        source = out.copy()
+        for k in range(1, n + 1):
+            for shift in (k, -k):
+                pick(out, np.roll(source, shift, axis), out=out)
+    return out
+south_of = int((project(LON_MID, 46.0)[1] / CELL - j0) + 400)  # the parallel bows on the map
+surface = height[:south_of]
+smooth = filtered(filtered(surface, 3, np.minimum), 3, np.maximum)
+flat = filtered(smooth, 6, np.maximum) - filtered(smooth, 6, np.minimum) < 30
+lat = unproject(((i0 + np.arange(COLS)) * CELL)[None, :], ((j0 + np.arange(south_of)) * CELL)[:, None])[1]
+where = flat & (lat < 46)
+surface[where] = smooth[where]
+del smooth, flat, lat
 
 def features(name):
     return json.loads((ne_dir / f'{name}.geojson').read_text())['features']

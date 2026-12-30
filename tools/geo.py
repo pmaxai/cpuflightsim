@@ -15,6 +15,10 @@ _F = math.cos(math.radians(_P1)) * _t(_P1) ** _N / _N
 _RHO0 = R * _F / _t(LAT0) ** _N
 
 def project(lon, lat):
+    if type(lon) is float and type(lat) is float:  # one point, many millions of times: much faster
+        r = R * _F / math.tan(math.pi / 4 + math.radians(lat) / 2) ** _N
+        a = _N * math.radians(lon - LON0)
+        return r * math.sin(a), _RHO0 - r * math.cos(a)
     r = R * _F / _t(lat) ** _N
     a = _N * np.radians(np.asarray(lon) - LON0)
     return r * np.sin(a), _RHO0 - r * np.cos(a)

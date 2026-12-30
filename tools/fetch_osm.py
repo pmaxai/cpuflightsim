@@ -35,8 +35,7 @@ LANDUSE = {'forest': 2, 'residential': 3, 'industrial': 4, 'commercial': 4, 'ret
 NATURAL = {'wood': 2, 'water': 5, 'bare_rock': 8, 'scree': 8, 'glacier': 9, 'grassland': 7}
 
 def metres(lon, lat):
-    x, z = project(lon, lat)
-    return float(x), float(z)
+    return project(float(lon), float(lat))
 
 def thin(points, far):
     """Douglas-Peucker: drop the points that lie within `far` metres of the line."""

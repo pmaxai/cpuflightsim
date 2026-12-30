@@ -1,8 +1,8 @@
 {
   "id": "austria",
-  "name": "Austria and South Tyrol",
-  "about": "Real terrain, one seamless map: fly from Vienna to Innsbruck, Salzburg, Zeltweg or Bozen",
-  "credit": "Terrain: sonny.4lima.de (CC BY 4.0). Map: (c) OpenStreetMap contributors (ODbL). Circuit: T. Bacinger (MIT)",
+  "name": "Austria and northern Italy",
+  "about": "Real terrain, one seamless map: fly from Vienna to Zeltweg, Bozen, Grado or Venice",
+  "credit": "Terrain: sonny.4lima.de (CC BY 4.0), Copernicus DEM. Map: (c) OpenStreetMap contributors (ODbL). Circuit: T. Bacinger (MIT)",
   "origin": [47.6, 13.35],
   "parallels": [44, 51],
   "bounds": [[45.3, 9.50], [49.02, 17.28]],

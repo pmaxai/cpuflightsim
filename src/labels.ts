@@ -6,6 +6,7 @@ import styria from '../places/styria.json';
 import vienna from '../places/vienna.json';
 import southtyrol from '../places/southtyrol.json';
 import west from '../places/west.json';
+import italy from '../places/italy.json';
 import { project as projected } from './geo';
 import type { World } from './world';
 
@@ -33,7 +34,7 @@ const at = (lat: number, lon: number) => {
 
 export const LABELS: Label[] = [
   ...PEAKS.map(([name, lat, lon, summit]) => ({ name, ...at(lat, lon), summit, range: 45000 })),
-  ...[vienna, styria, west, southtyrol].flatMap(r => r.landmarks as (string | number)[][])
+  ...[vienna, styria, west, southtyrol, italy].flatMap(r => r.landmarks as (string | number)[][])
     .map(([name, lat, lon, , height]) => ({ name: String(name), ...at(+lat, +lon), height: +height, range: 8000 })),
 ];
 

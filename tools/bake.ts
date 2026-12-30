@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import austria from '../places/austria.json';
+import italy from '../places/italy.json';
 import roadSpec from '../places/roads.json';
 import south from '../places/south.json';
 import southtyrol from '../places/southtyrol.json';
@@ -25,7 +26,7 @@ import { packRoutes, type Route } from '../src/roads';
 import { routes } from './roads';
 import { streams } from './streams';
 
-const REGIONS = [vienna, styria, west, south, southtyrol] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
+const REGIONS = [vienna, styria, west, south, southtyrol, italy] as PlaceSpec[]; // the airports are listed in this order (see src/places.ts)
 const OUT = `data/${austria.id}`;
 
 export const at = project;
