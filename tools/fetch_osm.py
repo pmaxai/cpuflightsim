@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from geo import project, unproject
 
 CELL = 75.0
-I0, J0, COLS, ROWS = -4352, -9216, 8960, 11520  # covers the grid of tools/make_terrain.py
+I0, J0, COLS, ROWS = -13312, -9728, 17920, 12800  # covers the grid of tools/make_terrain.py
 ROADS = {'motorway': 0, 'trunk': 0, 'primary': 2, 'secondary': 2, 'tertiary': 3}
 LANDUSE = {'forest': 2, 'residential': 3, 'industrial': 4, 'commercial': 4, 'retail': 4,
            'farmland': 6, 'orchard': 6, 'vineyard': 6, 'meadow': 7, 'grass': 7, 'reservoir': 5, 'basin': 5}

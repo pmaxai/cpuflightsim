@@ -1,11 +1,11 @@
 {
   "id": "austria",
-  "name": "Austria and Italy",
-  "about": "Real terrain, one seamless map: fly from Vienna to Zeltweg, Grado, Venice or Rome",
+  "name": "Austria to Barcelona",
+  "about": "Real terrain, one seamless map: fly from Vienna to Zeltweg, Grado, Venice, Rome or Barcelona",
   "credit": "Terrain: sonny.4lima.de (CC BY 4.0), Copernicus DEM. Map: (c) OpenStreetMap contributors (ODbL). Circuit: T. Bacinger (MIT)",
   "origin": [47.6, 13.35],
   "parallels": [44, 51],
-  "bounds": [[41.5, 9.50], [49.02, 17.28]],
+  "bounds": [[41.1, 1.60], [49.02, 17.28]],
   "rock": 2100,
   "snow": 2700
 }

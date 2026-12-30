@@ -40,12 +40,17 @@ print('grid', i0, j0, COLS, 'x', ROWS)
 
 # The tiles: N47E015.hgt are heights; N45E013.wbm, where there is one, says what is water
 # (0 land, 1 sea, 2 lake, 3 river), one byte per height.
+# They are mapped, not read: together they are larger than the memory. A tile may be coarser (1201
+# heights a side instead of 3601).
 tiles, water = {}, {}
-for f in sorted(hgt_dir.glob('N*E*.hgt')):
-    la, lo = int(f.stem[1:3]), int(f.stem[4:7])
-    tiles[la, lo] = np.fromfile(f, '>i2').reshape(3601, 3601).astype('<i2') # kept small: there are many
+def mapped(f, kind):
+    side = math.isqrt(f.stat().st_size // np.dtype(kind).itemsize)
+    return np.memmap(f, kind, 'r', shape=(side, side))
+for f in sorted(hgt_dir.glob('N*.hgt')):
+    la, lo = int(f.stem[1:3]), int(f.stem[4:7]) * (-1 if f.stem[3] == 'W' else 1)
+    tiles[la, lo] = mapped(f, '>i2')
     if f.with_suffix('.wbm').exists():
-        water[la, lo] = np.fromfile(f.with_suffix('.wbm'), np.uint8).reshape(3601, 3601)
+        water[la, lo] = mapped(f.with_suffix('.wbm'), np.uint8)
 print('source tiles', len(tiles), 'with water', sorted(water))
 
 # heights: average of 3 x 3 bilinear samples per cell, a band of rows at a time
@@ -67,8 +72,9 @@ for start in range(0, ROWS, 256):
                     if t is None:
                         continue
                     here = np.nonzero((la_all == la) & (lo_all == lo))
-                    row, col = (la + 1 - lat[here]) * 3600, (lon[here] - lo) * 3600
-                    r, c = np.minimum(row.astype(int), 3599), np.minimum(col.astype(int), 3599)
+                    last = t.shape[0] - 1
+                    row, col = (la + 1 - lat[here]) * last, (lon[here] - lo) * last
+                    r, c = np.minimum(row.astype(int), last - 1), np.minimum(col.astype(int), last - 1)
                     v, u = (row - r).astype(np.float32), (col - c).astype(np.float32)
                     def corner(dr, dc):
                         part = t[r + dr, c + dc].astype(np.float32)
@@ -77,7 +83,8 @@ for start in range(0, ROWS, 256):
                     a, b, d, e = corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)
                     sample[here] = (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v
                     if dx == 0 and dz == 0 and (la, lo) in water:
-                        kinds[here[0] + start, here[1]] = water[la, lo][np.rint(row).astype(int), np.rint(col).astype(int)]
+                        m = water[la, lo]
+                        kinds[here[0] + start, here[1]] = m[np.rint(row).astype(int), np.rint(col).astype(int)]
             total += sample
     height[start:start + len(ys)] = total / 9
 del tiles, water
@@ -93,8 +100,9 @@ if missing.any():
         good = np.where(~np.isnan(height[:, 0]))[0]
         height[j] = height[good[np.argmin(abs(good - j))]]
 
-# Copernicus, south of 46 degrees, is a model of the surface: roofs and tree tops are in it.
-# Where the land is flat, take off what is narrower than a few cells (lowest, then highest).
+# Copernicus (south of 46 degrees, and everywhere west of 9) is a model of the surface: roofs and
+# tree tops are in it. Where the land is flat, take off what is narrower than a few cells (lowest,
+# then highest). A band of rows at a time, each with a margin so that the bands join exactly.
 def filtered(a, n, pick):
     out = a.copy()
     for axis in (0, 1):
@@ -103,15 +111,22 @@ def filtered(a, n, pick):
             for shift in (k, -k):
                 pick(out, np.roll(source, shift, axis), out=out)
     return out
-south_of = int((project(LON_MID, 46.0)[1] / CELL - j0) + 400)  # the parallel bows on the map
-surface = height[:south_of]
-smooth = filtered(filtered(surface, 3, np.minimum), 3, np.maximum)
-flat = filtered(smooth, 6, np.maximum) - filtered(smooth, 6, np.minimum) < 30
-lat = unproject(((i0 + np.arange(COLS)) * CELL)[None, :], ((j0 + np.arange(south_of)) * CELL)[:, None])[1]
-where = flat & (lat < 46)
-# land at sea level (the lagoons, the delta) is kept a metre above the water
-surface[where] = np.where(smooth[where] < 1, np.where(surface[where] > -0.5, 1, smooth[where]), smooth[where])
-del smooth, flat, lat
+BAND, EDGE = 1024, 24
+before = height[:EDGE].copy()  # the rows below the band, as they were
+for start in range(0, ROWS, BAND):
+    stop, top = min(ROWS, start + BAND), min(ROWS, start + BAND + EDGE)
+    low_edge = max(0, start - EDGE)
+    surface = np.concatenate([before[:start - low_edge], height[start:top]])
+    before = height[max(0, stop - EDGE):stop].copy()
+    smooth = filtered(filtered(surface, 3, np.minimum), 3, np.maximum)
+    flat = filtered(smooth, 6, np.maximum) - filtered(smooth, 6, np.minimum) < 30
+    part = slice(start - low_edge, stop - low_edge)
+    lon, lat = unproject(((i0 + np.arange(COLS)) * CELL)[None, :], ((j0 + np.arange(start, stop)) * CELL)[:, None])
+    where = flat[part] & ((lat < 46) | (lon < 9))
+    # land at sea level (the lagoons, the delta) is kept a metre above the water
+    flattened = smooth[part]
+    height[start:stop][where] = np.where(flattened[where] < 1, np.where(surface[part][where] > -0.5, 1, flattened[where]), flattened[where])
+del surface, smooth, flat, lon, lat
 
 def features(name):
     return json.loads((ne_dir / f'{name}.geojson').read_text())['features']
@@ -248,10 +263,13 @@ cover[(kinds == 2) | (kinds == 3)] = 1
 height[kinds == 1] = 0
 level[kinds == 1] = 0
 # small islands (Barbana) are narrower than the smoothing: keep what the mask calls land out of the water
-if south_of:
-    low_land = (kinds[:south_of] == 0) & (level[:south_of] < 1) & (level[:south_of] > -1)
-    level[:south_of][low_land] = 1
-    height[:south_of][low_land] = 1
+for start in range(0, ROWS, BAND):
+    stop = min(ROWS, start + BAND)
+    lon, lat = unproject(((i0 + np.arange(COLS)) * CELL)[None, :], ((j0 + np.arange(start, stop)) * CELL)[:, None])
+    low_land = ((lat < 46) | (lon < 9)) & (kinds[start:stop] == 0) & (level[start:stop] < 1) & (level[start:stop] > -1)
+    level[start:stop][low_land] = 1
+    height[start:stop][low_land] = 1
+del lon, lat
 
 # water lies flat
 pad = np.pad(height, 2, mode='edge')

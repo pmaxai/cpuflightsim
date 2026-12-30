@@ -17,6 +17,13 @@ jobs:
           - { region: austria, path: europe/austria }
           - { region: italy-north-east, path: europe/italy/nord-est }
           - { region: italy-centre, path: europe/italy/centro }
+          - { region: italy-north-west, path: europe/italy/nord-ovest }
+          - { region: switzerland, path: europe/switzerland }
+          - { region: rhone-alpes, path: europe/france/rhone-alpes }
+          - { region: provence, path: europe/france/provence-alpes-cote-d-azur }
+          - { region: languedoc, path: europe/france/languedoc-roussillon }
+          - { region: corsica, path: europe/france/corse }
+          - { region: catalonia, path: europe/spain/cataluna }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -28,7 +35,7 @@ jobs:
       - name: Download
         run: curl -fsSL --retry 10 --retry-delay 30 --retry-all-errors -o region.osm.pbf https://download.geofabrik.de/${{ matrix.path }}-latest.osm.pbf
       - name: Outline of the extract
-        if: startsWith(matrix.path, 'europe/italy/')
+        if: matrix.region != 'austria'
         run: curl -fsSL --retry 10 --retry-delay 30 --retry-all-errors -o region.poly https://download.geofabrik.de/${{ matrix.path }}.poly
       - name: Keep what is needed
         run: |
@@ -58,7 +65,7 @@ jobs:
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" osm-regions
   heights:  # south of Sonny's area: onto the branch "heights" (see tools/fetch_heights.py)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
