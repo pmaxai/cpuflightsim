@@ -3,7 +3,7 @@ import { roadFaces, SEEN } from './roads';
 import { exposure, FULL, groundColor, SUN, type Look } from './look';
 import { createPhoto } from './photo';
 import { FINE, type Sky } from './weather';
-import { CELL, COARSE, hash, noise, TILE, type Face, type Tile, type World } from './world';
+import { GROUND, CELL, COARSE, hash, noise, TILE, type Face, type Tile, type World } from './world';
 
 export interface View { pos: [number, number, number]; yaw: number; pitch: number; roll: number; distance: number; realistic?: boolean; sky?: Sky; curve?: number } // curve: how much the earth bends; 1 as it does, 0 flat
 
@@ -148,10 +148,12 @@ export function createRenderer(world: World, look: Look = FULL) {
 
   interface Land { h: Float32Array; colors: Uint8Array; light: Float32Array; lit?: Float32Array; under?: string }
   const blocks = new Map<string, Land>();
+  const seaAt = (i: number, j: number) => coarse!.cover(i, j) === 1 && coarse!.height(i, j) <= 1;
   /** The land beyond the map: rolling country at about the height of its nearest edge. */
   const height = (i: number, j: number) => {
     const ci = Math.max(terrain.i0, Math.min(terrain.i0 + terrain.cols, i)), cj = Math.max(terrain.j0, Math.min(terrain.j0 + terrain.rows, j));
     if (ci === i && cj === j) return coarse!.height(i, j);
+    if (seaAt(ci, cj)) return 0; // the sea goes on as sea
     const beyond = Math.min(1, Math.hypot(i - ci, j - cj) / 300);
     let mean = 0;
     for (const [a, b] of [[-500, 0], [500, 0], [0, -500], [0, 500], [0, 0]]) mean += coarse!.height(ci + a, cj + b) / 5;
@@ -178,11 +180,12 @@ export function createRenderer(world: World, look: Look = FULL) {
             const gi = i0b + i * cells + Math.floor(hash(i * 7 + n + t * 13, bi + j) * cells), gj = j0b + j * cells + Math.floor(hash(j * 5 + n + t * 29, bj + i) * cells);
             const y = height(gi, gj), outside = gi < terrain.i0 || gj < terrain.j0 || gi > terrain.i0 + terrain.cols || gj > terrain.j0 + terrain.rows;
             // beyond the map there are no records: woods and open land in patches
-            const wood = outside && noise(gi / 45, gj / 45) > 0.55;
+            const sea = outside && y === 0 && seaAt(Math.max(terrain.i0, Math.min(terrain.i0 + terrain.cols, gi)), Math.max(terrain.j0, Math.min(terrain.j0 + terrain.rows, gj)));
+            const wood = outside && !sea && noise(gi / 45, gj / 45) > 0.55;
             let base: ArrayLike<number>;
-            if (detailed) base = painter!.tone(gi, gj, y, slope, seasonNow, outside ? wood : undefined);
+            if (detailed) base = painter!.tone(gi, gj, y, slope, seasonNow, outside && !sea ? wood : undefined);
             else {
-              const kind = outside ? (y > world.peaks.snow ? 5 : y > world.peaks.rock ? 4 : wood ? 7 : 1) : world.groundKind(gi, gj, y, slope);
+              const kind = sea ? GROUND.water : outside ? (y > world.peaks.snow ? 5 : y > world.peaks.rock ? 4 : wood ? 7 : 1) : world.groundKind(gi, gj, y, slope);
               base = look.colors ? groundColor(world, kind, LAND[kind], gi, gj, y, slope) : LAND[kind];
             }
             for (let q = 0; q < 3; q++) sum[q] += base[q] / 10;
