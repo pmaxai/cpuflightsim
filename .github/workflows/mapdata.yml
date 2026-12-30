@@ -11,6 +11,8 @@ permissions:
 jobs:
   osm:
     strategy:
+      fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - { region: austria, path: europe/austria }
@@ -25,7 +27,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y osmium-tool
       - run: pip install osmium numpy pillow
       - name: Download
-        run: curl -fsSL --retry 3 -o region.osm.pbf https://download.geofabrik.de/${{ matrix.path }}-latest.osm.pbf
+        run: curl -fsSL --retry 10 --retry-delay 30 --retry-all-errors -o region.osm.pbf https://download.geofabrik.de/${{ matrix.path }}-latest.osm.pbf
       - name: Keep what is needed
         run: |
           osmium tags-filter -o small.osm.pbf region.osm.pbf \
