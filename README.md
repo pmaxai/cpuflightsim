@@ -12,13 +12,13 @@ Download [`docker-compose.yml`](docker-compose.yml), then in its folder run `doc
 
 **On a website:** the container is a plain static web server on port 80 (published on 127.0.0.1:8080 by the compose
 file). Put your reverse proxy with HTTPS in front of it. The page is small; the terrain (a small overview, then tiles
-along the flight path, about 26 MB if one flew everywhere) is fetched as needed and cached by the browser.
+along the flight path, about 90 MB if one flew everywhere) is fetched as needed and cached by the browser.
 
 ## What is in it
 
 - **Aircraft (11):** trainer, aerobatic plane, jet fighter, airliner, motor glider, turboprop, business jet,
   interceptor, transport, a rescue helicopter and Concorde (with its drooping nose), with position lamps, flashing strobes and a beacon.
-- **Airfields (19):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
+- **Airfields (20):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
   Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems, Punitz, Bozen, Trieste Ronchi (for Grado), Venice Marco Polo and Venice Lido.
 - **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant
   wheel, the Bergisel ski jump; Grado's old town, Aquileia, Miramare and St Mark's in Venice. Summits and sights are named in the view.

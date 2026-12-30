@@ -1,0 +1,307 @@
+{
+ "name": "Friuli and Veneto",
+ "airports": [
+  {
+   "code": "LIPQ",
+   "name": "Trieste Ronchi",
+   "note": "3 km, 15 min from Grado",
+   "width": 45,
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     1100,
+     1700
+    ]
+   },
+   "runway": [
+    [
+     45.82796,
+     13.44778
+    ],
+    [
+     45.82777,
+     13.48589
+    ]
+   ]
+  },
+  {
+   "code": "LIPZ",
+   "name": "Venice Marco Polo",
+   "note": "3.3 km, on the lagoon",
+   "width": 45,
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     1200,
+     1900
+    ]
+   },
+   "runway": [
+    [
+     45.494,
+     12.33755
+    ],
+    [
+     45.51617,
+     12.36607
+    ]
+   ]
+  },
+  {
+   "code": "LIPV",
+   "name": "Venice Lido",
+   "note": "1 km grass, next to the city",
+   "short": true,
+   "width": 30,
+   "field": {
+    "kind": "club",
+    "side": 1,
+    "apron": [
+     300,
+     600
+    ]
+   },
+   "runway": [
+    [
+     45.4263,
+     12.38396
+    ],
+    [
+     45.43158,
+     12.39422
+    ]
+   ]
+  }
+ ],
+ "landmarks": [
+  [
+   "Grado, Sant'Eufemia",
+   45.6771,
+   13.3855,
+   5,
+   42,
+   "campanile"
+  ],
+  [
+   "Barbana",
+   45.7048,
+   13.4083,
+   9,
+   48,
+   "church"
+  ],
+  [
+   "Aquileia",
+   45.7696,
+   13.3706,
+   7,
+   73,
+   "campanile"
+  ],
+  [
+   "Miramare",
+   45.7026,
+   13.7125,
+   35,
+   28,
+   "castle"
+  ],
+  [
+   "Faro della Vittoria",
+   45.6764,
+   13.7602,
+   6,
+   68,
+   "tower"
+  ],
+  [
+   "Castello di Udine",
+   46.0644,
+   13.2353,
+   40,
+   30,
+   "castle"
+  ],
+  [
+   "Campanile di San Marco",
+   45.434,
+   12.339,
+   7,
+   99,
+   "campanile"
+  ],
+  [
+   "Basilica di San Marco",
+   45.4345,
+   12.3397,
+   22,
+   43,
+   "domes"
+  ],
+  [
+   "Santa Maria della Salute",
+   45.4307,
+   12.3347,
+   18,
+   60,
+   "domes"
+  ]
+ ],
+ "towns": [
+  [
+   "Grado",
+   45.678,
+   13.39
+  ],
+  [
+   "Aquileia",
+   45.768,
+   13.367
+  ],
+  [
+   "Lignano",
+   45.69,
+   13.14
+  ],
+  [
+   "Bibione",
+   45.634,
+   13.05
+  ],
+  [
+   "Caorle",
+   45.599,
+   12.888
+  ],
+  [
+   "Jesolo",
+   45.533,
+   12.643
+  ],
+  [
+   "Venezia",
+   45.437,
+   12.335
+  ],
+  [
+   "Mestre",
+   45.491,
+   12.242
+  ],
+  [
+   "Treviso",
+   45.666,
+   12.245
+  ],
+  [
+   "Padova",
+   45.407,
+   11.877
+  ],
+  [
+   "Vicenza",
+   45.547,
+   11.546
+  ],
+  [
+   "Verona",
+   45.439,
+   10.992
+  ],
+  [
+   "Trieste",
+   45.65,
+   13.777
+  ],
+  [
+   "Monfalcone",
+   45.805,
+   13.533
+  ],
+  [
+   "Gorizia",
+   45.941,
+   13.622
+  ],
+  [
+   "Udine",
+   46.063,
+   13.235
+  ],
+  [
+   "Palmanova",
+   45.906,
+   13.31
+  ],
+  [
+   "Cervignano",
+   45.822,
+   13.336
+  ],
+  [
+   "Latisana",
+   45.78,
+   12.996
+  ],
+  [
+   "Portogruaro",
+   45.777,
+   12.838
+  ],
+  [
+   "Pordenone",
+   45.963,
+   12.655
+  ],
+  [
+   "Conegliano",
+   45.887,
+   12.297
+  ],
+  [
+   "Belluno",
+   46.14,
+   12.217
+  ],
+  [
+   "Bassano del Grappa",
+   45.766,
+   11.735
+  ],
+  [
+   "Gemona",
+   46.277,
+   13.137
+  ],
+  [
+   "Tolmezzo",
+   46.4,
+   13.02
+  ],
+  [
+   "Tarvisio",
+   46.505,
+   13.585
+  ],
+  [
+   "Cortina d'Ampezzo",
+   46.54,
+   12.135
+  ],
+  [
+   "Trento",
+   46.07,
+   11.121
+  ],
+  [
+   "Rovereto",
+   45.89,
+   11.04
+  ]
+ ],
+ "builtup": [],
+ "lakes": [],
+ "rings": []
+}

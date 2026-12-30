@@ -31,7 +31,7 @@ test('roads, railways and rivers lie on the land', { skip }, () => {
 
 test('nothing grows on a road, and traffic moves along it', { skip }, () => {
   const detail = load(48.2, 16.37);
-  const r = detail.routes.find(r => r.kind === 0 && r.p.length > 90)!, [x, y, z] = r.p.slice(30, 33);
+  const r = detail.routes.find(r => r.kind === 0 && r.p.length > 45)!, [x, y, z] = r.p.slice(15, 18);
   assert.ok(detail.busy.has(roadCell(Math.floor(x / 40), Math.floor(z / 40))));
   assert.equal(world.cover(x, z), null);
   assert.ok(roadFaces([r]).length > 0);

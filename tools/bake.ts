@@ -51,6 +51,17 @@ if (process.argv[3]) {
       // the sea stays sea, though borders reach out into it: only woods and built land in it count (islands)
       if (c && !(grid.cover[k] === 10 && !(c >= 2 && c <= 4))) grid.cover[k] = COVER[c];
     }
+  // where houses stand there is land, whatever an area of water drawn over them says (Venice and its lagoon)
+  const houses = new Uint8Array(cols * rows), list = gunzipSync(readFileSync(`${process.argv[3]}/buildings.bin.gz`));
+  for (let p = 0; p + 12 <= list.length; p += 12) {
+    const [x, z] = project(list.readInt32LE(p + 4) / 1e7, list.readInt32LE(p) / 1e7), i = Math.round(x / CELL) - i0, j = Math.round(z / CELL) - j0;
+    if (i >= 0 && j >= 0 && i < cols && j < rows && houses[j * cols + i] < 2) houses[j * cols + i]++;
+  }
+  for (let k = 0; k < houses.length; k++)
+    if (houses[k] === 2 && (grid.cover[k] === 1 || grid.cover[k] === 10)) {
+      grid.cover[k] = 2;
+      grid.height[k] = Math.max(1, grid.height[k]);
+    }
   // ponds, pools and basins would each be a lake of 75 m: only water with water around it counts
   const was = grid.cover.slice();
   for (let j = 1; j < rows - 1; j++)
@@ -129,6 +140,17 @@ airports.forEach((a, k) => {
   if (specs[k].field) a.level = levelled(a, specs[k].field!);
   for (const r of all) flatten(grid, r);
 });
+
+// a sight on an islet too small for the map's cells (Barbana) gets ground to stand on
+for (const [, lat, lon] of REGIONS.flatMap(r => r.landmarks)) {
+  const [x, z] = at(+lat, +lon), ci = Math.round(x / CELL), cj = Math.round(z / CELL);
+  if (grid.cover[index(ci, cj)] !== 1) continue;
+  for (let j = cj - 1; j <= cj + 1; j++)
+    for (let i = ci - 1; i <= ci + 1; i++) {
+      grid.cover[index(i, j)] = 7;
+      grid.height[index(i, j)] = Math.max(1, grid.height[index(i, j)]);
+    }
+}
 
 const { faces, boxes } = createBuilder();
 const built: Built = { faces, boxes };

@@ -15,6 +15,7 @@ const WHO: Record<string, [number, number, number]> = {
   LOAV: [0, 0.6, 42], LOWW: [3, 1.6, 80], LOXZ: [7, 1.3, 110], LOWG: [6, 1.2, 85], LOWK: [5, 1, 65],
   LOAN: [0, 0.6, 42], LOLW: [0, 0.6, 42], LOIJ: [0, 0.5, 40], LOKL: [0, 0.5, 40], LOGG: [0, 0.5, 40],
   LOWS: [5, 1, 65], LOWI: [3, 1.3, 75], LOWL: [6, 1.2, 80], LOGM: [1, 0.6, 50], LOIH: [0, 0.5, 40], LOWZ: [0, 0.5, 40], LIPB: [1, 0.6, 55],
+  LIPQ: [5, 1, 65], LIPZ: [3, 1.6, 80], LIPV: [0, 0.5, 40],
 };
 
 /** Smoothly through the points, and round again. */

@@ -109,7 +109,8 @@ smooth = filtered(filtered(surface, 3, np.minimum), 3, np.maximum)
 flat = filtered(smooth, 6, np.maximum) - filtered(smooth, 6, np.minimum) < 30
 lat = unproject(((i0 + np.arange(COLS)) * CELL)[None, :], ((j0 + np.arange(south_of)) * CELL)[:, None])[1]
 where = flat & (lat < 46)
-surface[where] = smooth[where]
+# land at sea level (the lagoons, the delta) is kept a metre above the water
+surface[where] = np.where(smooth[where] < 1, np.where(surface[where] > -0.5, 1, smooth[where]), smooth[where])
 del smooth, flat, lat
 
 def features(name):
@@ -246,6 +247,11 @@ for lat, lon in (p for r in regions for p in r.get('lakes', [])):
 cover[(kinds == 2) | (kinds == 3)] = 1
 height[kinds == 1] = 0
 level[kinds == 1] = 0
+# small islands (Barbana) are narrower than the smoothing: keep what the mask calls land out of the water
+if south_of:
+    low_land = (kinds[:south_of] == 0) & (level[:south_of] < 1) & (level[:south_of] > -1)
+    level[:south_of][low_land] = 1
+    height[:south_of][low_land] = 1
 
 # water lies flat
 pad = np.pad(height, 2, mode='edge')
