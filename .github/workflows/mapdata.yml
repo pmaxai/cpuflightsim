@@ -1,5 +1,6 @@
-# Fetches OpenStreetMap extracts, cuts them down to what the map needs, and puts the result
-# on the branch "mapdata". Run it by pushing to the branch "fetch-mapdata".
+# Fetches OpenStreetMap extracts and elevation tiles, cuts them down to what the map needs, and
+# puts the results on the branches "osm-regions" (one folder per extract) and "heights".
+# Run it by pushing to the branch "fetch-mapdata".
 name: fetch map data
 on:
   push:
@@ -8,9 +9,15 @@ on:
 permissions:
   contents: write
 jobs:
-  fetch:
+  osm:
+    strategy:
+      matrix:
+        include:
+          - { region: austria, path: europe/austria }
+          - { region: italy-north-east, path: europe/italy/nord-est }
+          - { region: italy-centre, path: europe/italy/centro }
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,26 +25,33 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y osmium-tool
       - run: pip install osmium numpy pillow
       - name: Download
-        run: |
-          curl -fsSL --retry 3 -o austria.osm.pbf https://download.geofabrik.de/europe/austria-latest.osm.pbf
-          curl -fsSL --retry 3 -o nordest.osm.pbf https://download.geofabrik.de/europe/italy/nord-est-latest.osm.pbf
+        run: curl -fsSL --retry 3 -o region.osm.pbf https://download.geofabrik.de/${{ matrix.path }}-latest.osm.pbf
       - name: Keep what is needed
         run: |
-          for f in austria nordest; do
-            osmium tags-filter -o $f.small.osm.pbf $f.osm.pbf \
-              w/highway=motorway,trunk,primary,secondary,tertiary w/railway=rail w/waterway=river w/building \
-              w/aeroway=runway wr/landuse wr/natural=wood,water,bare_rock,scree,glacier,grassland r/boundary=administrative
-          done
-          python tools/fetch_osm.py out austria.small.osm.pbf nordest.small.osm.pbf
-      - name: Publish on the branch "mapdata"
+          osmium tags-filter -o small.osm.pbf region.osm.pbf \
+            w/highway=motorway,trunk,primary,secondary,tertiary w/railway=rail w/waterway=river w/building \
+            w/aeroway=runway wr/landuse wr/natural=wood,water,bare_rock,scree,glacier,grassland r/boundary=administrative
+          rm region.osm.pbf
+          python tools/fetch_osm.py out small.osm.pbf
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'osm-${{ matrix.region }}', path: out, retention-days: 3 }
+  publish:
+    needs: osm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'osm-*', path: all }
+      - name: Publish on the branch "osm-regions"
         run: |
-          printf 'Data (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright\nMade by tools/fetch_osm.py from the extracts of download.geofabrik.de, %s.\n' "$(date -I)" > out/README.md
-          cd out
-          ls -l
-          git init -q -b mapdata
+          cd all
+          for d in osm-*; do mv "$d" "${d#osm-}"; done
+          printf 'Data (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright\nMade by tools/fetch_osm.py from the extracts of download.geofabrik.de, %s.\n' "$(date -I)" > README.md
+          ls -lR
+          git init -q -b osm-regions
           git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Map data from OpenStreetMap"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" mapdata
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" osm-regions
   heights:  # south of Sonny's area: onto the branch "heights" (see tools/fetch_heights.py)
     runs-on: ubuntu-latest
     timeout-minutes: 60

@@ -11,12 +11,12 @@ N45E013.wbm.gz (the same grid, one byte: 0 land, 1 sea, 2 lake, 3 river).
 Copernicus DEM (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018,
 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 """
-import gzip, io, sys, urllib.request
+import gzip, io, sys, urllib.error, urllib.request
 from pathlib import Path
 import numpy as np
 import tifffile
 
-SQUARES = [(45, lon) for lon in range(9, 18)]
+SQUARES = [(lat, lon) for lat in range(41, 46) for lon in range(9, 18)]
 BASE = 'https://copernicus-dem-30m.s3.amazonaws.com'
 
 def get(url):
@@ -27,8 +27,14 @@ out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 for lat, lon in SQUARES:
     name = f'Copernicus_DSM_COG_10_N{lat:02}_00_E{lon:03}_00'
-    heights = get(f'{BASE}/{name}_DEM/{name}_DEM.tif')
-    mask = get(f'{BASE}/{name}_DEM/AUXFILES/{name}_WBM.tif')
+    try:
+        heights = get(f'{BASE}/{name}_DEM/{name}_DEM.tif')
+        mask = get(f'{BASE}/{name}_DEM/AUXFILES/{name}_WBM.tif')
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 404):
+            raise
+        # no tile: nothing but sea there
+        heights, mask = np.zeros((3600, 3600), np.float32), np.ones((3600, 3600), np.uint8)
     assert heights.shape == mask.shape == (3600, 3600), (heights.shape, mask.shape)
     # the last row and column belong to the neighbours: repeat ours
     h = np.pad(np.round(heights).astype('>i2'), ((0, 1), (0, 1)), mode='edge')

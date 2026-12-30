@@ -4,7 +4,7 @@
 
   fetch_osm.py OUT_DIR FILE.osm.pbf...
 
-Only what lies inside Austria or north-eastern Italy is kept. Writes into OUT_DIR:
+Only what lies inside Austria, or the regions of Italy from the Alps to Rome, is kept. Writes into OUT_DIR:
 
 lines.json.gz     [[kind, lon, lat, lon, lat, ...], ...] in 1e-5 degrees; kind 0 motorway,
                   1 railway, 2 main road, 3 lesser road, 4 river. Tunnels are left out.
@@ -27,8 +27,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 from geo import project, unproject
 
 CELL = 75.0
-I0, J0, COLS, ROWS = -4096, -3584, 8192, 5888  # covers the grid of tools/make_terrain.py
-ITALY = ('IT-32', 'IT-34', 'IT-36')  # Trentino-South Tyrol, Veneto, Friuli-Venezia Giulia
+I0, J0, COLS, ROWS = -4352, -9216, 8960, 11520  # covers the grid of tools/make_terrain.py
+# Trentino-South Tyrol, Veneto, Friuli-Venezia Giulia; Emilia-Romagna, Tuscany, Umbria, Marche, Lazio
+ITALY = ('IT-32', 'IT-34', 'IT-36', 'IT-45', 'IT-52', 'IT-55', 'IT-57', 'IT-62')
+COUNTRIES = ('AT', 'VA', 'SM')
 ROADS = {'motorway': 0, 'trunk': 0, 'primary': 2, 'secondary': 2, 'tertiary': 3}
 LANDUSE = {'forest': 2, 'residential': 3, 'industrial': 4, 'commercial': 4, 'retail': 4,
            'farmland': 6, 'orchard': 6, 'vineyard': 6, 'meadow': 7, 'grass': 7, 'reservoir': 5, 'basin': 5}
@@ -118,7 +120,7 @@ class Read(osmium.SimpleHandler):
     def area(self, a):
         tags = a.tags
         country = tags.get('boundary') == 'administrative' and (
-            tags.get('ISO3166-1') == 'AT' or tags.get('ISO3166-2') in ITALY)
+            tags.get('ISO3166-1') in COUNTRIES or tags.get('ISO3166-2') in ITALY)
         value = LANDUSE.get(tags.get('landuse')) or NATURAL.get(tags.get('natural'))
         if not value and not country or ('a', a.id) in self.seen:
             return
@@ -129,9 +131,7 @@ class Read(osmium.SimpleHandler):
             o, holes = cells(outer), [cells(r) for r in a.inner_rings(outer)]
             if country:
                 draw = ImageDraw.Draw(self.borders)
-                draw.polygon(o, fill=1)
-                for h in holes:
-                    draw.polygon(h, fill=0)
+                draw.polygon(o, fill=1)  # holes are enclaves, and they are wanted too
             else:
                 xs, ys = [p[0] for p in o], [p[1] for p in o]
                 size = (max(xs) - min(xs)) * (max(ys) - min(ys))
