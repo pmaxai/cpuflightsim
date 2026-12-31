@@ -3,7 +3,7 @@
 A browser flight sim that draws everything on the CPU: no WebGL, no WebGPU, no login. It is for machines where
 hardware acceleration is off. A software renderer draws the landscape across several CPU threads.
 
-You fly over **Austria and Italy down to Rome,** as one seamless map with real terrain, or over a small invented world.
+You fly over **the Alps and the Mediterranean from Vienna to Rome and Barcelona,** as one seamless map with real terrain, or over a small invented world.
 
 ## Run
 
@@ -12,20 +12,22 @@ Download [`docker-compose.yml`](docker-compose.yml), then in its folder run `doc
 
 **On a website:** the container is a plain static web server on port 80 (published on 127.0.0.1:8080 by the compose
 file). Put your reverse proxy with HTTPS in front of it. The page is small; the terrain (a small overview, then tiles
-along the flight path, about 145 MB if one flew everywhere) is fetched as needed and cached by the browser.
+along the flight path, about 320 MB if one flew everywhere) is fetched as needed and cached by the browser.
 
 ## What is in it
 
 - **Aircraft (11):** trainer, aerobatic plane, jet fighter, airliner, motor glider, turboprop, business jet,
   interceptor, transport, a rescue helicopter and Concorde (with its drooping nose), with position lamps, flashing strobes and a beacon.
-- **Airfields (27):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
+- **Airfields (37):** Vienna Schwechat, Vöslau, Wiener Neustadt, Mariazell, Zeltweg, Graz, Klagenfurt, Linz, Salzburg,
   Innsbruck, Wels, Zell am See, St. Johann, Lienz, Hohenems, Punitz, Bozen, Trieste Ronchi (for Grado), Venice Marco Polo, Venice Lido, Bologna, Ferrara, Pisa,
-  Florence, Rome Fiumicino, Ciampino and Urbe.
+  Florence, Rome Fiumicino, Ciampino and Urbe, Ancona, Genoa, Turin, Milan Linate, Geneva, Nice, Marseille,
+  Montpellier, Girona, Barcelona El Prat and Sabadell.
 - **Sights:** the Red Bull Ring with race cars lapping it, its campsites and a helicopter pad (floodlit at night, as are the big sights), castles, abbeys and churches, Vienna's towers and giant
   wheel, the Bergisel ski jump; Grado's old town, Aquileia, Miramare and St Mark's in Venice; in Rome the Colosseum, St Peter's, the Pantheon,
-  Castel Sant'Angelo and the Vittoriano; Florence, Siena, Pisa's leaning tower, Assisi, Orvieto and San Marino. Summits and sights are named in the view.
-- **Real map:** every road down to the lesser through roads, the railways, the rivers, some ten million buildings, and
-  where the woods, fields and towns are, from OpenStreetMap (Austria, north-eastern and central Italy). Cars, lorries and trains run on
+  Castel Sant'Angelo and the Vittoriano; Florence, Siena, Pisa's leaning tower, Assisi, Orvieto and San Marino; in Barcelona the Sagrada Familia, the Torre Glories, the W hotel, Montjuïc, Camp Nou
+  and Tibidabo, with Montserrat behind; Carcassonne, Avignon, Marseille, Genoa, Turin and Milan on the way. Summits and sights are named in the view.
+- **Real map:** every road down to the lesser through roads, the railways, the rivers, some twenty-four million buildings, and
+  where the woods, fields and towns are, from OpenStreetMap (Austria, Switzerland, northern and central Italy, southern France, Corsica and Catalonia). Cars, lorries and trains run on
   them (lamps only at night). Cable cars run up thirteen of the best known mountains, on fine days there are hot-air balloons, and sailing
   boats on the larger lakes.
 - **Exploring:** fly close by a summit or a sight to collect it. The whole map (M) shows which are left, the menu counts
@@ -136,7 +138,7 @@ layouts and most landmarks. Small streams and farm tracks are missing. **Not for
 - Heights: Sonny's LiDAR Digital Terrain Models of Europe, <https://sonny.4lima.de>, licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed here: resampled to 75 m, water and airfields
   levelled.
-- Heights and water south of 46° north: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space
+- Heights and water south of 46° north and west of 9° east: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space
   GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - Rivers, lakes and built-up areas: [Natural Earth](https://www.naturalearthdata.com/), public domain, with some
   towns and lakes added by hand.
@@ -168,7 +170,7 @@ is laid out and what is planned: [`REQUIREMENTS.md`](REQUIREMENTS.md).
         npm run bake -- area.raw OSM_DIR
         npm run osm -- OSM_DIR
 
-`HGT_DIR` holds Sonny's tiles and, south of 46° north, those of the branch `heights` (unpacked; made by the same
+`HGT_DIR` holds Sonny's tiles and, south of 46° north and west of 9° east, those of the branch `heights` (unpacked; made by the same
 GitHub job from Copernicus, with a `.wbm` water mask beside each). The map's projection (Lambert conformal conic,
 [`src/geo.ts`](src/geo.ts), [`tools/geo.py`](tools/geo.py)) is true in shape and within a percent in distance from
 Barcelona to Berlin.

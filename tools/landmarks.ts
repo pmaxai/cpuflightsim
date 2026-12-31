@@ -162,6 +162,49 @@ export function landmark(style: string, x: number, z: number, w: number, h: numb
       m.round(lean, 0, low + h / 8 - 1.5, low + h / 8, w * 1.15, w * 1.15, '#b9b4a6', 12);
     }
     solid(w, h);
+  } else if (style === 'sagrada') { // the Sagrada Familia: a long nave, bundles of tapering spires, the tall one in the middle
+    const stone = '#c8a87e', dark = '#a98c68';
+    m.block(0, 0, w * 0.55, w * 1.5, -3, h * 0.27, stone);
+    m.gable(0, 0, w * 0.6, w * 1.5, h * 0.27, h * 0.36, dark, stone);
+    m.block(0, w * 0.2, w, w * 0.45, -3, h * 0.27, stone, dark);
+    const spire = (cx: number, cz: number, r: number, top: number) => {
+      m.round(cx, cz, -3, top * 0.6, r, r * 0.85, stone, 8);
+      m.round(cx, cz, top * 0.6, top * 0.94, r * 0.85, r * 0.3, dark, 8);
+      m.round(cx, cz, top * 0.94, top, r * 0.5, 0, '#c96a3a', 6);
+    };
+    for (const [cz, top] of [[-w * 1.5, 0.62], [w * 1.5, 0.58]])
+      for (const i of [-3, -1, 1, 3]) spire(i * w * 0.17, cz, w * 0.085, h * (top - (Math.abs(i) === 3 ? 0.07 : 0)));
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) spire(a * w * 0.24, w * 0.2 + b * w * 0.24, w * 0.13, h * 0.78);
+    spire(0, w * 0.95, w * 0.14, h * 0.8);
+    m.round(0, w * 0.2, h * 0.27, h * 0.9, w * 0.24, w * 0.1, '#e8dcc2', 10);
+    m.block(0, w * 0.2, w * 0.03, w * 0.03, h * 0.9, h, '#f4f4ee');
+    m.block(0, w * 0.2, w * 0.11, w * 0.03, h * 0.94, h * 0.965, '#f4f4ee');
+    solid(w, h * 0.6);
+  } else if (style === 'bullet') { // the Torre Glories: a rounded shaft of coloured glass
+    const profile = [[0, 0.9], [0.25, 1], [0.55, 1], [0.75, 0.88], [0.9, 0.6], [1, 0]];
+    const tone = ['#8c4a52', '#9a5560', '#6c6a92', '#5a77a8', '#8aa6c8'];
+    for (let i = 0; i + 1 < profile.length; i++)
+      m.round(0, 0, i ? h * profile[i][0] : -3, h * profile[i + 1][0], w * profile[i][1], w * profile[i + 1][1], tone[i], 14);
+    solid(w, h * 0.9);
+  } else if (style === 'sail') { // the hotel on the beach, shaped like a sail
+    const glass = '#9fbfda', rim = '#e8eef2';
+    for (let i = 0; i < 6; i++) {
+      const low = i / 6, high = (i + 1) / 6, deep = (t: number) => w * (1.6 - 1.45 * t * t);
+      for (const side of [-1, 1])
+        m.face(glass, [side * w * 0.3, h * low, -w * 0.6], [side * w * 0.3, h * low, deep(low) - w * 0.6], [side * w * 0.3, h * high, deep(high) - w * 0.6], [side * w * 0.3, h * high, -w * 0.6]);
+      m.face(rim, [-w * 0.3, h * low, deep(low) - w * 0.6], [w * 0.3, h * low, deep(low) - w * 0.6], [w * 0.3, h * high, deep(high) - w * 0.6], [-w * 0.3, h * high, deep(high) - w * 0.6]);
+      m.face('#6f8ba6', [-w * 0.3, h * low, -w * 0.6], [w * 0.3, h * low, -w * 0.6], [w * 0.3, h * high, -w * 0.6], [-w * 0.3, h * high, -w * 0.6]);
+    }
+    solid(w * 0.7, h);
+  } else if (style === 'stadium') { // a bowl of stands round a green pitch
+    const n = 28;
+    const at = (i: number, r: number, v: number): Vec3 => [Math.cos((i / n) * Math.PI * 2) * w * r, v, Math.sin((i / n) * Math.PI * 2) * w * r * 0.82];
+    for (let i = 0; i < n; i++) {
+      m.face('#4f8a3c', at(i, 0.55, 1.5), at(i + 1, 0.55, 1.5), [0, 1.5, 0]);
+      m.face(i % 7 < 4 ? '#8c2f45' : '#2f4f8c', at(i, 0.55, 1.5), at(i, 1, h), at(i + 1, 1, h), at(i + 1, 0.55, 1.5));
+      m.face('#c9c6bd', at(i, 1.06, -3), at(i + 1, 1.06, -3), at(i + 1, 1, h), at(i, 1, h));
+    }
+    solid(w * 0.8, h * 0.6);
   } else if (style === 'castle') {
     const wall = h * 0.55, stone = '#e6e0d2';
     m.block(0, 0, w, w * 0.6, -6, wall, stone);

@@ -8,11 +8,14 @@ import southtyrol from '../places/southtyrol.json';
 import west from '../places/west.json';
 import italy from '../places/italy.json';
 import rome from '../places/rome.json';
+import barcelona from '../places/barcelona.json';
 import { project as projected } from './geo';
 import type { World } from './world';
 
 /** Name, latitude, longitude, height of the summit. */
 const PEAKS: [string, number, number, number][] = [
+  ['Mont Blanc', 45.8326, 6.8652, 4806], ['Matterhorn', 45.9763, 7.6586, 4478], ['Jungfrau', 46.5368, 7.9626, 4158],
+  ['Monte Viso', 44.6675, 7.0907, 3841], ['Mont Ventoux', 44.174, 5.2788, 1909], ['Canigó', 42.5189, 2.4566, 2784],
   ['Großglockner', 47.0745, 12.6941, 3798], ['Wildspitze', 46.8853, 10.8672, 3768], ['Großvenediger', 47.1092, 12.3464, 3657],
   ['Olperer', 47.0531, 11.6578, 3476], ['Piz Buin', 46.8442, 10.1189, 3312], ['Ankogel', 47.0517, 13.25, 3252],
   ['Dachstein', 47.4756, 13.6061, 2995], ['Zugspitze', 47.4211, 10.9853, 2962], ['Hochkönig', 47.4203, 13.0628, 2941],
@@ -36,7 +39,7 @@ const at = (lat: number, lon: number) => {
 
 export const LABELS: Label[] = [
   ...PEAKS.map(([name, lat, lon, summit]) => ({ name, ...at(lat, lon), summit, range: 45000 })),
-  ...[vienna, styria, west, southtyrol, italy, rome].flatMap(r => r.landmarks as (string | number)[][])
+  ...[vienna, styria, west, southtyrol, italy, rome, barcelona].flatMap(r => r.landmarks as (string | number)[][])
     .map(([name, lat, lon, , height]) => ({ name: String(name), ...at(+lat, +lon), height: +height, range: 8000 })),
 ];
 

@@ -23,7 +23,7 @@ from geo import project, unproject
 
 CELL, TILE = 75.0, 256
 config = json.loads(Path('places/austria.json').read_text())
-regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south', 'southtyrol', 'italy', 'rome')]
+regions = [json.loads(Path(f'places/{n}.json').read_text()) for n in ('vienna', 'styria', 'west', 'south', 'southtyrol', 'italy', 'rome', 'barcelona')]
 (south, west), (north, east) = config['bounds']
 LON_MID = config['origin'][1]
 hgt_dir, ne_dir, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
@@ -161,17 +161,25 @@ level = height.copy()
 # the cheapest path from where it enters the map to where it leaves, staying near the
 # Natural Earth line, where every metre above the low ground there costs extra.
 small = np.minimum.reduceat(np.minimum.reduceat(height, range(0, ROWS, 8), axis=0), range(0, COLS, 8), axis=1)
+rivers = Image.new('1', (COLS, ROWS))
 
 def trace(points, corridor):
     """points: the river's line in cells, inside the map. Returns the traced cells."""
-    mask = Image.new('1', (COLS, ROWS))
-    ImageDraw.Draw(mask).line(points, fill=1, width=2 * corridor, joint='curve')
+    # only the part of the map around this stretch is looked at
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    left, bottom = max(0, int(min(xs)) - 2 * corridor), max(0, int(min(ys)) - 2 * corridor)
+    right, top = min(COLS, int(max(xs)) + 2 * corridor + 1), min(ROWS, int(max(ys)) + 2 * corridor + 1)
+    mask = Image.new('1', (right - left, top - bottom))
+    ImageDraw.Draw(mask).line([(x - left, y - bottom) for x, y in points], fill=1, width=2 * corridor, joint='curve')
     allowed = np.array(mask)
+    def open_at(i, j):
+        return left <= i < right and bottom <= j < top and allowed[j - bottom, i - left]
     def lowest(x, y):
         i0, j0 = max(0, int(x) - corridor), max(0, int(y) - corridor)
         window = height[j0:int(y) + corridor + 1, i0:int(x) + corridor + 1]
         # only cells of the corridor itself, or the end would be cut off from the rest
-        window = np.where(allowed[j0:int(y) + corridor + 1, i0:int(x) + corridor + 1], window, np.inf)
+        rows, cols = window.shape
+        window = np.where(allowed[j0 - bottom:j0 - bottom + rows, i0 - left:i0 - left + cols], window, np.inf)
         j, i = np.unravel_index(np.argmin(window), window.shape)
         return i0 + i, j0 + j
     start, goal = lowest(*points[0]), lowest(*points[-1])
@@ -193,7 +201,7 @@ def trace(points, corridor):
             continue
         for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
             n = (i + di, j + dj)
-            if not inside(*n) or not allowed[n[1], n[0]]:
+            if not open_at(*n):
                 continue
             above = max(0.0, float(height[n[1], n[0]] - base(*n)) - 4)
             total_cost = cost + math.hypot(di, dj) * (1 + 0.5 * above + 0.02 * above ** 2)
@@ -224,10 +232,12 @@ for name in ('rivers_lake_centerlines', 'rivers_europe'):
                     continue
                 if len(run) > 8:
                     path = trace(run, 40 if big else 20)
-                    mask = Image.new('1', (COLS, ROWS))
-                    ImageDraw.Draw(mask).line(path, fill=1, width=3 if big else 1, joint='curve')
-                    cover[np.array(mask)] = 1
+                    ImageDraw.Draw(rivers).line(path, fill=1, width=3 if big else 1, joint='curve')
                 run = []
+
+cover[np.array(rivers)] = 1
+del rivers
+print('rivers traced', flush=True)
 
 # towns the world-wide data is too coarse for, given in the place file
 
@@ -239,19 +249,25 @@ for lat, lon, radius in (b for r in regions for b in r.get('builtup', [])):
     part = cover[y - n:y + n, x - n:x + n]
     part[(d < radius) & (part == 0)] = 2
 
-# nobody builds up a mountainside
-gz, gx = np.gradient(height, CELL)
-cover[(cover == 2) & (np.hypot(gx, gz) > 0.22)] = 0
+# nobody builds up a mountainside (a band of rows at a time)
+for start in range(0, ROWS, BAND):
+    stop = min(ROWS, start + BAND)
+    low_edge = max(0, start - 1)
+    gz, gx = np.gradient(height[low_edge:min(ROWS, stop + 1)], CELL)
+    steep = (np.hypot(gx, gz) > 0.22)[start - low_edge:stop - low_edge]
+    band = cover[start:stop]
+    band[(band == 2) & steep] = 0
+del gz, gx, steep
 
 # lakes it lacks: in the laser data a lake is perfectly flat, so flood outwards from a point in it
 for lat, lon in (p for r in regions for p in r.get('lakes', [])):
     x, y = (int(round(v)) for v in cell(lon, lat))
-    flat = np.abs(height - height[y, x]) < 0.6
+    surface_at = height[y, x]
     seen, queue = {(x, y)}, [(x, y)]
     while queue:
         i, j = queue.pop()
         for n in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
-            if n not in seen and inside(*n) and flat[n[1], n[0]]:
+            if n not in seen and inside(*n) and abs(height[n[1], n[0]] - surface_at) < 0.6:
                 seen.add(n)
                 queue.append(n)
     print('lake at', lat, lon, f'{len(seen) * CELL ** 2 / 1e6:.1f} km2')
@@ -271,13 +287,15 @@ for start in range(0, ROWS, BAND):
     height[start:stop][low_land] = 1
 del lon, lat
 
-# water lies flat
-pad = np.pad(height, 2, mode='edge')
-low = height.copy()
+# water lies flat: at the lowest of the ground around
+print('lakes done', flush=True)
+wet_rows, wet_cols = np.nonzero(cover == 1)
+low = height[wet_rows, wet_cols]
 for a in range(-2, 3):
     for b in range(-2, 3):
-        np.minimum(low, pad[2 + a:2 + a + ROWS, 2 + b:2 + b + COLS], out=low)
-level[cover == 1] = low[cover == 1]
+        np.minimum(low, height[np.clip(wet_rows + a, 0, ROWS - 1), np.clip(wet_cols + b, 0, COLS - 1)], out=low)
+level[wet_rows, wet_cols] = low
+del wet_rows, wet_cols, low
 if lakes.any():
     cover[lakes] = 1
     # each lake at its own level: they differ by hundreds of metres
@@ -296,6 +314,7 @@ if lakes.any():
         level[rows, columns] = np.minimum(level[rows, columns], np.percentile(height[rows, columns], 20))
 
 cover[kinds == 1] = 10  # the sea: tools/bake.ts keeps it, whatever the map says about the ground
+del height, kinds
 h = np.round(level).astype('<i2')
 with out.open('wb') as f:
     f.write((json.dumps({'i0': i0, 'j0': j0, 'cols': COLS, 'rows': ROWS}) + '\n').encode())

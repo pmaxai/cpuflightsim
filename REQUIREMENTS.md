@@ -118,3 +118,8 @@ a sightseeing mission. Towns OpenStreetMap has mapped no land use for are recogn
 size of a repository, the built map lives on the branch `map` and the OpenStreetMap extracts on `osm-regions`, one
 folder each. Revert point: branch `before-rome`. Also fixed: since the high-altitude change, buildings and the lines of
 roads and rivers had not been drawn at all.
+
+2.3 done: west to Barcelona, ahead of Berlin and Amsterdam. Map 41.1..49° north, 1.6..17.3° east (17920 x 12800
+cells; heights west of 9° from Copernicus at 90 m), OpenStreetMap detail along the whole way. The overview loaded at
+once is now 8.5 MB and about 130,000 fixed faces: split them up before the map grows much further (Berlin and
+Amsterdam). Revert point: branch `before-barcelona`.

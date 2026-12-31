@@ -43,7 +43,7 @@ export const rows = (m: Menu): Row[] => [...(m.flying ? ['continue' as const] : 
 /** Whose work the sim shows: title, text, link. The licences ask for these to be given. */
 const INFO: [string, string, string?][] = [
   ['Heights', "Sonny's LiDAR Digital Terrain Models of Europe, licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changed: resampled to 75 m; water, airports and the circuit levelled.", 'https://sonny.4lima.de'],
-  ['Heights and water south of 46° north', 'Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Changed: resampled to 75 m, flat land smoothed.', 'https://dataspace.copernicus.eu'],
+  ['Heights and water south of 46° north and west of 9° east', 'Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Changed: resampled to 75 m, flat land smoothed.', 'https://dataspace.copernicus.eu'],
   ['Rivers, lakes and built-up areas', 'Natural Earth, public domain.', 'https://www.naturalearthdata.com'],
   ['Roads, rivers, buildings, woods and fields', '(c) OpenStreetMap contributors, Open Database License (ODbL) 1.0 (openstreetmap.org/copyright), from the extracts of Geofabrik. Changed: simplified, rasterised to 75 m, buildings reduced to boxes.', 'https://www.openstreetmap.org/copyright'],
   ['Circuit outline', 'bacinger/f1-circuits, Copyright (c) 2019-2025 Tomislav Bacinger, MIT License. The sim is not affiliated with the circuit or its owner.', 'https://github.com/bacinger/f1-circuits'],

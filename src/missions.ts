@@ -76,6 +76,8 @@ export const MISSIONS: Mission[] = [
     air: [47.74, 15.83, 1800, 230], pads: [[47.71764, 15.774], [47.8135, 16.235]], time: 2 },
   { ...day, id: 'rome', name: 'Sightseeing: Rome', about: 'St Peter\'s, the Tiber, the Vittoriano and the Colosseum, against the clock.', plane: TRAINER, at: 'LIRU',
     air: [41.938, 12.470, 450, 195], rings: [[41.912, 12.459, 350], [41.9022, 12.4600, 300], [41.897, 12.472, 280], [41.8935, 12.4845, 260], [41.8885, 12.4945, 250]] },
+  { ...day, id: 'barcelona', name: 'Sightseeing: Barcelona', about: 'The beach, the Sagrada Familia, the old town and Montjuic, against the clock.', plane: TRAINER, at: 'LEBL',
+    air: [41.352, 2.215, 400, 335], rings: [[41.374, 2.197, 250], [41.398, 2.192, 260], [41.4036, 2.1680, 280], [41.384, 2.170, 240], [41.366, 2.162, 320]] },
 ];
 
 export const RING_RADIUS = 45;

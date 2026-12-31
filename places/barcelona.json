@@ -1,0 +1,568 @@
+{
+ "name": "West to Barcelona",
+ "airports": [
+  {
+   "code": "LEBL",
+   "name": "Barcelona El Prat",
+   "note": "2.9 km, by the sea",
+   "width": 60,
+   "runway": [
+    [
+     41.29484,
+     2.07193
+    ],
+    [
+     41.30573,
+     2.10376
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     1100,
+     2300
+    ]
+   },
+   "also": [
+    [
+     [
+      41.2823,
+      2.07434
+     ],
+     [
+      41.29222,
+      2.1033
+     ]
+    ]
+   ]
+  },
+  {
+   "code": "LELL",
+   "name": "Barcelona Sabadell",
+   "note": "900 m, a club field",
+   "short": true,
+   "width": 30,
+   "runway": [
+    [
+     41.5184,
+     2.10942
+    ],
+    [
+     41.52336,
+     2.10072
+    ]
+   ],
+   "field": {
+    "kind": "club",
+    "side": 1,
+    "apron": [
+     200,
+     600
+    ]
+   }
+  },
+  {
+   "code": "LEGE",
+   "name": "Girona",
+   "note": "2.2 km",
+   "width": 45,
+   "runway": [
+    [
+     41.89491,
+     2.75827
+    ],
+    [
+     41.91434,
+     2.76562
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     700,
+     1300
+    ]
+   }
+  },
+  {
+   "code": "LFMT",
+   "name": "Montpellier",
+   "note": "2.6 km, by the lagoon",
+   "width": 45,
+   "runway": [
+    [
+     43.57276,
+     3.98224
+    ],
+    [
+     43.58611,
+     3.95572
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     800,
+     1500
+    ]
+   }
+  },
+  {
+   "code": "LFML",
+   "name": "Marseille Provence",
+   "note": "2.5 km, on the lagoon",
+   "width": 45,
+   "runway": [
+    [
+     43.44703,
+     5.20036
+    ],
+    [
+     43.43141,
+     5.2226
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     700,
+     1500
+    ]
+   },
+   "also": [
+    [
+     [
+      43.44092,
+      5.20359
+     ],
+     [
+      43.42654,
+      5.22344
+     ]
+    ]
+   ]
+  },
+  {
+   "code": "LFMN",
+   "name": "Nice Côte d'Azur",
+   "note": "2.5 km, in the sea",
+   "width": 45,
+   "runway": [
+    [
+     43.65238,
+     7.20482
+    ],
+    [
+     43.66817,
+     7.22653
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     700,
+     1500
+    ]
+   },
+   "also": [
+    [
+     [
+      43.64674,
+      7.2025
+     ],
+     [
+      43.66559,
+      7.22843
+     ]
+    ]
+   ]
+  },
+  {
+   "code": "LIMJ",
+   "name": "Genoa",
+   "note": "2.7 km, on the harbour",
+   "width": 45,
+   "runway": [
+    [
+     44.40887,
+     8.85758
+    ],
+    [
+     44.41544,
+     8.82418
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     700,
+     1300
+    ]
+   }
+  },
+  {
+   "code": "LIMF",
+   "name": "Turin Caselle",
+   "note": "2.2 km",
+   "width": 45,
+   "runway": [
+    [
+     45.20909,
+     7.65016
+    ],
+    [
+     45.18907,
+     7.64889
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     700,
+     1300
+    ]
+   }
+  },
+  {
+   "code": "LIML",
+   "name": "Milan Linate",
+   "note": "2.4 km, by the city",
+   "width": 60,
+   "runway": [
+    [
+     45.45617,
+     9.27589
+    ],
+    [
+     45.43428,
+     9.27823
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     700,
+     1500
+    ]
+   }
+  },
+  {
+   "code": "LSGG",
+   "name": "Geneva",
+   "note": "3.6 km, by the lake",
+   "width": 50,
+   "runway": [
+    [
+     46.22783,
+     6.09393
+    ],
+    [
+     46.2504,
+     6.12708
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     1100,
+     2300
+    ]
+   }
+  }
+ ],
+ "landmarks": [
+  [
+   "Sagrada Família",
+   41.4036,
+   2.1744,
+   45,
+   172,
+   "sagrada"
+  ],
+  [
+   "Torre Glòries",
+   41.4035,
+   2.1894,
+   20,
+   144,
+   "bullet"
+  ],
+  [
+   "Torres del Port Olímpic",
+   41.3871,
+   2.1966,
+   20,
+   154,
+   "glass"
+  ],
+  [
+   "Hotel W",
+   41.3685,
+   2.19,
+   22,
+   99,
+   "sail"
+  ],
+  [
+   "Castell de Montjuïc",
+   41.3634,
+   2.1662,
+   70,
+   28,
+   "castle"
+  ],
+  [
+   "Palau Nacional",
+   41.3685,
+   2.1535,
+   55,
+   65,
+   "domes"
+  ],
+  [
+   "Estadi Olímpic",
+   41.3647,
+   2.1556,
+   110,
+   28,
+   "stadium"
+  ],
+  [
+   "Camp Nou",
+   41.3809,
+   2.1228,
+   125,
+   48,
+   "stadium"
+  ],
+  [
+   "Catedral de Barcelona",
+   41.384,
+   2.1762,
+   18,
+   80,
+   "church"
+  ],
+  [
+   "Tibidabo",
+   41.422,
+   2.1186,
+   18,
+   75,
+   "church"
+  ],
+  [
+   "Torre de Collserola",
+   41.4176,
+   2.1143,
+   10,
+   288,
+   "tower"
+  ],
+  [
+   "Montserrat",
+   41.5933,
+   1.8376,
+   45,
+   40,
+   "abbey"
+  ],
+  [
+   "Carcassonne",
+   43.206,
+   2.3639,
+   70,
+   45,
+   "castle"
+  ],
+  [
+   "Palais des Papes",
+   43.9509,
+   4.8075,
+   60,
+   50,
+   "castle"
+  ],
+  [
+   "Notre-Dame de la Garde",
+   43.284,
+   5.3712,
+   16,
+   60,
+   "church"
+  ],
+  [
+   "Lanterna di Genova",
+   44.4046,
+   8.9047,
+   6,
+   77,
+   "campanile"
+  ],
+  [
+   "Mole Antonelliana",
+   45.069,
+   7.6933,
+   14,
+   167,
+   "campanile"
+  ],
+  [
+   "Duomo di Milano",
+   45.4642,
+   9.191,
+   32,
+   108,
+   "church"
+  ]
+ ],
+ "towns": [
+  [
+   "Barcelona",
+   41.39,
+   2.16
+  ],
+  [
+   "Badalona",
+   41.449,
+   2.245
+  ],
+  [
+   "Sabadell",
+   41.548,
+   2.108
+  ],
+  [
+   "Terrassa",
+   41.563,
+   2.01
+  ],
+  [
+   "Girona",
+   41.983,
+   2.825
+  ],
+  [
+   "Figueres",
+   42.267,
+   2.961
+  ],
+  [
+   "Perpignan",
+   42.699,
+   2.895
+  ],
+  [
+   "Narbonne",
+   43.184,
+   3.004
+  ],
+  [
+   "Béziers",
+   43.344,
+   3.215
+  ],
+  [
+   "Montpellier",
+   43.611,
+   3.877
+  ],
+  [
+   "Nîmes",
+   43.837,
+   4.36
+  ],
+  [
+   "Avignon",
+   43.949,
+   4.806
+  ],
+  [
+   "Marseille",
+   43.297,
+   5.37
+  ],
+  [
+   "Toulon",
+   43.125,
+   5.928
+  ],
+  [
+   "Cannes",
+   43.552,
+   7.017
+  ],
+  [
+   "Nice",
+   43.71,
+   7.262
+  ],
+  [
+   "Monaco",
+   43.739,
+   7.427
+  ],
+  [
+   "Genova",
+   44.405,
+   8.946
+  ],
+  [
+   "Torino",
+   45.07,
+   7.687
+  ],
+  [
+   "Milano",
+   45.464,
+   9.19
+  ],
+  [
+   "Genève",
+   46.204,
+   6.143
+  ],
+  [
+   "Bern",
+   46.948,
+   7.447
+  ],
+  [
+   "Zürich",
+   47.377,
+   8.541
+  ],
+  [
+   "Lyon",
+   45.764,
+   4.836
+  ],
+  [
+   "Grenoble",
+   45.188,
+   5.724
+  ],
+  [
+   "Ajaccio",
+   41.919,
+   8.739
+  ],
+  [
+   "Carcassonne",
+   43.213,
+   2.351
+  ]
+ ],
+ "builtup": [],
+ "lakes": [],
+ "rings": []
+}
