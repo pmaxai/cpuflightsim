@@ -12,6 +12,7 @@ jobs:
   osm:
     strategy:
       fail-fast: false
+      max-parallel: 4  # more at once and the download server refuses some
       matrix:
         include:
           - { region: austria, path: europe/austria }

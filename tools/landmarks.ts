@@ -205,6 +205,41 @@ export function landmark(style: string, x: number, z: number, w: number, h: numb
       m.face('#c9c6bd', at(i, 1.06, -3), at(i + 1, 1.06, -3), at(i + 1, 1, h), at(i, 1, h));
     }
     solid(w * 0.8, h * 0.6);
+  } else if (style === 'fernsehturm') { // the Berlin television tower: a slim shaft, the silver ball, the red and white mast
+    m.round(0, 0, -3, h * 0.55, w, w * 0.45, '#c9c9c4', 10);
+    const r = w * 1.7, mid = h * 0.59;
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i / 6) * Math.PI, b = -Math.PI / 2 + ((i + 1) / 6) * Math.PI;
+      m.round(0, 0, mid + r * Math.sin(a), mid + r * Math.sin(b), r * Math.cos(a), r * Math.cos(b), i === 2 || i === 3 ? '#5d6670' : '#b9c2ca', 14);
+    }
+    m.round(0, 0, mid + r, h * 0.69, w * 0.45, w * 0.35, '#c9c9c4', 8);
+    for (let i = 0; i < 7; i++) {
+      const low = h * (0.69 + i * 0.0443), thin = w * 0.22 * (1 - i / 9);
+      m.round(0, 0, low, low + h * 0.0443, thin, thin * 0.88, i % 2 ? '#e8e8e4' : '#c4362c', 6);
+    }
+    solid(w, h * 0.66);
+  } else if (style === 'gate') { // the Brandenburg Gate: columns, the beam over them and the chariot
+    const stone = '#d8cba8';
+    for (let i = 0; i < 6; i++) for (const d of [-w * 0.14, w * 0.14]) m.round((i / 5) * 2 * w - w, d, -2, h * 0.6, w * 0.06, w * 0.05, stone, 6);
+    m.block(0, 0, w * 1.1, w * 0.22, h * 0.6, h * 0.76, stone, '#b9ad8e');
+    m.block(0, 0, w * 0.35, w * 0.18, h * 0.76, h * 0.86, stone, '#b9ad8e');
+    m.block(0, 0, w * 0.16, w * 0.1, h * 0.86, h, COPPER, COPPER);
+    solid(w, h * 0.76);
+  } else if (style === 'reichstag') { // the Reichstag: a heavy block, four corner towers, the glass dome
+    const stone = '#bdb39c';
+    m.block(0, 0, w, w * 0.65, -3, h * 0.5, stone, '#8d877a');
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.block(a * w * 0.84, b * w * 0.5, w * 0.17, w * 0.17, h * 0.5, h * 0.68, stone, '#8d877a');
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI / 2, b = ((i + 1) / 4) * Math.PI / 2, r = w * 0.34, rise = h * 0.5;
+      m.round(0, 0, h * 0.5 + rise * Math.sin(a), h * 0.5 + rise * Math.sin(b), r * Math.cos(a), i === 3 ? 0 : r * Math.cos(b), i % 2 ? '#a9c9dc' : '#c3dbe8', 14);
+    }
+    solid(w * 0.65, h * 0.68);
+  } else if (style === 'column') { // a victory column with its gilded figure
+    m.round(0, 0, -3, h * 0.12, w * 3, w * 3, '#9c6a58', 10);
+    m.round(0, 0, h * 0.12, h * 0.85, w, w * 0.75, '#cdbd94', 10);
+    m.round(0, 0, h * 0.85, h * 0.89, w * 1.5, w * 1.5, '#cdbd94', 10);
+    m.round(0, 0, h * 0.89, h, w * 0.9, 0, '#e8b93a', 6);
+    solid(w, h * 0.85);
   } else if (style === 'castle') {
     const wall = h * 0.55, stone = '#e6e0d2';
     m.block(0, 0, w, w * 0.6, -6, wall, stone);
