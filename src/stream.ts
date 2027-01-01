@@ -12,7 +12,7 @@ export async function unzip(url: string): Promise<Uint8Array> {
 
 /** Fetches the terrain tiles around the places asked for and drops those left far behind. */
 export function createStream(terrain: Terrain, tiles: Map<string, Tile>, files: Record<string, string>,
-  changed: (ti: number, tj: number, tile: Tile | null, extra: Uint8Array | null) => void,
+  changed: (ti: number, tj: number, tile: Tile | null, extra: Uint8Array | null, faces: Uint8Array | null) => void,
   extras: Record<string, string> = {}) { // files with lines and buildings, fetched with their tile
   const pending = new Map<string, Promise<void>>(), failed = new Map<string, number>();
   const distance = (ti: number, tj: number, x: number, z: number) =>
@@ -22,11 +22,11 @@ export function createStream(terrain: Terrain, tiles: Map<string, Tile>, files: 
     const id = `${ti},${tj}`;
     let job = pending.get(id);
     if (!job) {
-      const more = extras[`${ti}_${tj}`];
-      job = Promise.all([unzip(files[`${ti}_${tj}`]), more ? unzip(more) : null]).then(([bytes, extra]) => {
+      const more = extras[`${ti}_${tj}`], shapes = files[`f_${ti}_${tj}`];
+      job = Promise.all([unzip(files[`${ti}_${tj}`]), more ? unzip(more) : null, shapes ? unzip(shapes) : null]).then(([bytes, extra, faces]) => {
         const tile = decodeTile(bytes);
         tiles.set(id, tile);
-        changed(ti, tj, tile, extra);
+        changed(ti, tj, tile, extra, faces);
       }, () => { failed.set(id, Date.now() + 3000); }).finally(() => pending.delete(id));
       pending.set(id, job);
     }
@@ -56,7 +56,7 @@ export function createStream(terrain: Terrain, tiles: Map<string, Tile>, files: 
         const [ti, tj] = id.split(',').map(Number);
         if (points.every(([x, z]) => distance(ti, tj, x, z) > radius * 2)) {
           tiles.delete(id);
-          changed(ti, tj, null, null);
+          changed(ti, tj, null, null, null);
         }
       }
     },

@@ -7,6 +7,7 @@ export interface Face { c: string; p: Vec3[]; bias?: number; shadow?: boolean; u
 export interface Box { x: number; z: number; w: number; h: number }
 export interface Ring { x: number; y: number; z: number; heading?: number } // flown through this way
 export interface World {
+  scenery?: Map<string, Face[]>; // fixed shapes that come and go with the terrain tiles, by "ti,tj"
   name: string;
   airports: Airport[];
   places: { name: string; x: number; z: number }[]; // towns, for the map

@@ -27,7 +27,7 @@ import { drawFall, makeSky } from './weather';
 import { advance, drawMission, MISSIONS, missionPads, missionRings, missionState, padFaces, type Run } from './missions';
 import { cloudCaps } from './air';
 import { carFaces } from './cars';
-import { trafficOnRoutes } from './roads';
+import { trafficOnRoutes, unpackRoutes } from './roads';
 import { discover, visitedText } from './explore';
 import { lifeFaces } from './life';
 import { trafficState } from './traffic';
@@ -58,15 +58,18 @@ async function load(id: string): Promise<Base | null> {
 async function open(id: string, airport: number) {
   const base = await load(id), world = placeById(id).create(base);
   if (!base) return { id, base, world, stream: null, extras: undefined };
-  const real = world as RealWorld, extras = new Map<string, Uint8Array>();
-  const stream = createStream(world.terrain, real.tiles, FILES[id], (ti, tj, tile, extra) => {
-    if (extra) extras.set(`${ti},${tj}`, extra);
+  // (the shapes are only drawn, so the game keeps their files for the threads without reading them)
+  const real = world as RealWorld, extras = new Map<string, { extra: Uint8Array | null; faces: Uint8Array | null }>();
+  const stream = createStream(world.terrain, real.tiles, FILES[id], (ti, tj, tile, extra, faces) => {
+    if (extra || faces) extras.set(`${ti},${tj}`, { extra, faces });
     else extras.delete(`${ti},${tj}`);
     if (extra || !tile) real.detail(ti, tj, extra);
-    pool?.detail({ ti, tj, tile, extra });
+    pool?.detail({ ti, tj, tile, extra, faces });
   }, FILES[`${id}-osm`]);
   const a = world.airports[airport];
   await stream.ensure(a.x, a.z, NEAR);
+  // the big map's roads and rivers are not waited for
+  if (FILES[id].lines) unzip(FILES[id].lines).then(b => { real.mapRoads = unpackRoutes(JSON.parse(new TextDecoder().decode(b))); }).catch(() => {});
   return { id, base, world, stream, extras };
 }
 const NEAR = 14000; // metres of detailed terrain kept around the aircraft
@@ -168,7 +171,7 @@ function startPool(count: number) {
   if (here.stream)
     for (const [id, tile] of (world as RealWorld).tiles) {
       const [ti, tj] = id.split(',').map(Number);
-      pool.detail({ ti, tj, tile, extra: here.extras?.get(id) ?? null });
+      pool.detail({ ti, tj, tile, extra: null, faces: null, ...here.extras?.get(id) });
     }
 }
 startPool(workersFor(first));

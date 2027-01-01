@@ -24,6 +24,12 @@ jobs:
           - { region: languedoc, path: europe/france/languedoc-roussillon }
           - { region: corsica, path: europe/france/corse }
           - { region: catalonia, path: europe/spain/cataluna }
+          - { region: czechia, path: europe/czech-republic }
+          - { region: bavaria, path: europe/germany/bayern }
+          - { region: saxony, path: europe/germany/sachsen }
+          - { region: saxony-anhalt, path: europe/germany/sachsen-anhalt }
+          - { region: thuringia, path: europe/germany/thueringen }
+          - { region: brandenburg, path: europe/germany/brandenburg }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -63,9 +69,9 @@ jobs:
           git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Map data from OpenStreetMap"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" osm-regions
-  heights:  # south of Sonny's area: onto the branch "heights" (see tools/fetch_heights.py)
+  heights:  # outside Sonny's area: onto the branch "heights" (see tools/fetch_heights.py)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

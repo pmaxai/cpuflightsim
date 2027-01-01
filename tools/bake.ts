@@ -248,7 +248,7 @@ function mapLines(dir: string): Route[] {
 
 const meta: Meta = {
   name: austria.name, credit: austria.credit, i0, j0, cols, rows, rock: austria.rock, snow: austria.snow,
-  airports, rings: [...rings, ...laps], faces, boxes, track, roads: packRoutes(roads), mapRoads: mapRoads && packRoutes(mapRoads),
+  airports, rings: [...rings, ...laps], boxes, track, roads: packRoutes(roads),
   places: REGIONS.flatMap(r => r.towns).map(([name, lat, lon]) => { const [x, z] = at(+lat, +lon); return { name: String(name), x, z }; }),
 };
 
@@ -272,7 +272,19 @@ const save = (name: string, bytes: Uint8Array) => {
   writeFileSync(`${OUT}/${name}.bin`, packed);
 };
 const overview = cut(i0, j0, cols / COARSE + 1, rows / COARSE + 1, COARSE, COARSE / 2);
-save('base', Buffer.concat([Buffer.from(JSON.stringify(meta, (_, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v) + '\n'), overview]));
+const text = (value: unknown) => Buffer.from(JSON.stringify(value, (_, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
+save('base', Buffer.concat([text(meta), Buffer.from('\n'), overview]));
+// What is only wanted later is kept out of base.bin, so that starting does not slow down as the map
+// grows: the fixed shapes of each tile, and the lines of the big map.
+const scenery = new Map<string, typeof faces>();
+for (const f of faces) {
+  const id = `${Math.floor(f.p[0][0] / (TILE * CELL))}_${Math.floor(f.p[0][2] / (TILE * CELL))}`;
+  let list = scenery.get(id);
+  if (!list) scenery.set(id, list = []);
+  list.push(f);
+}
+for (const [id, list] of scenery) save(`f_${id}`, text(list));
+if (mapRoads) save('lines', text(packRoutes(mapRoads)));
 for (let tj = j0 / TILE; tj < (j0 + rows) / TILE; tj++)
   for (let ti = i0 / TILE; ti < (i0 + cols) / TILE; ti++) save(`${ti}_${tj}`, cut(ti * TILE, tj * TILE, TILE + 1, TILE + 1, 1, 0));
 console.log(`${OUT}: ${(total / 1e6).toFixed(1)} MB, ${faces.length} faces, ${churches} village churches, ${[...roads, ...mapRoads ?? []].reduce((s, r) => s + r.p.length / 3, 0)} points of road, rail and river`);

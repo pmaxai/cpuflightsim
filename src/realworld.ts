@@ -8,15 +8,15 @@ import { CELL, COARSE, GROUND, hash, sample, TILE, type Box, type Face, type Rin
 /*
  * A world built from real data. tools/bake.ts does all the shaping beforehand and writes
  * data/<id>/: base.bin with everything that is needed at once, including a coarse overview
- * of the land, and one file per tile of detailed terrain, fetched as the aircraft gets near.
+ * of the land; per tile the detailed terrain and the fixed shapes on it, fetched as the aircraft
+ * gets near; and lines.bin, the main roads and rivers for the big map.
  */
 export interface Meta {
   name: string; credit: string;
   i0: number; j0: number; cols: number; rows: number; rock: number; snow: number;
-  airports: Airport[]; places: World['places']; rings: Ring[]; faces: Face[]; boxes: Box[];
+  airports: Airport[]; places: World['places']; rings: Ring[]; boxes: Box[];
   track?: World['track'];
   roads?: Route[];
-  mapRoads?: Route[];
 }
 export interface Base { meta: Meta; height: Int16Array; cover: Uint8Array } // the overview
 
@@ -32,6 +32,8 @@ export interface RealWorld extends World {
   tiles: Map<string, Tile>;   // the detail that is here, by "ti,tj"
   /** Takes in the lines and buildings of a tile (its heights must be here), or forgets them. */
   detail(ti: number, tj: number, bytes: Uint8Array | null): void;
+  /** Takes in the fixed shapes of a tile (its file, unzipped), or forgets them. */
+  stand(ti: number, tj: number, bytes: Uint8Array | null): void;
 }
 
 export function createRealWorld({ meta, height, cover }: Base): RealWorld {
@@ -97,14 +99,18 @@ export function createRealWorld({ meta, height, cover }: Base): RealWorld {
   }
 
   const world: RealWorld = {
-    details, mapRoads: meta.mapRoads && unpackRoutes(meta.mapRoads),
+    details, scenery: new Map(),
+    stand(ti, tj, bytes) {
+      if (bytes) world.scenery!.set(`${ti},${tj}`, JSON.parse(new TextDecoder().decode(bytes)) as Face[]);
+      else world.scenery!.delete(`${ti},${tj}`);
+    },
     detail(ti, tj, bytes) {
       if (bytes) details.set(`${ti},${tj}`, lay(ti, tj, bytes));
       else details.delete(`${ti},${tj}`);
       world.roads = roads.concat(...[...details.values()].map(d => d.routes));
     },
     name: meta.name, credit: meta.credit, track: meta.track, airports: meta.airports, places: meta.places,
-    faces: meta.faces.concat(roadFaces(roads)), roads, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
+    faces: roadFaces(roads), roads, boxes: meta.boxes, rings: meta.rings, terrain, tiles,
     // on a runway, what one stands on is the paving: the stored land is in whole metres, just below it
     heightAt(x, z) {
       for (const a of runways) { // the runway and, beside it, the rest of the field

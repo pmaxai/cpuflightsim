@@ -131,7 +131,7 @@ export function createMap(world: World) {
     const lx = size === 1 ? shown.cx : mx, lz = size === 1 ? shown.cz : mz;
     const spare = size === 1 ? Math.ceil(PICTURE_AFTER * k) + 2 : 0; // the corner map slides until the next picture
     const wide = Math.ceil(side / 2 + spare) * 2, tallPx = Math.ceil(high / 2 + spare) * 2;
-    const key = `${size} ${wide} ${tallPx} ${destination} ${visited.size}`;
+    const key = `${size} ${wide} ${tallPx} ${destination} ${visited.size} ${world.mapRoads?.length}`;
     if (!layers || layers.shown !== shown || layers.key !== key) {
       const under = layers?.under ?? document.createElement('canvas'), over = layers?.over ?? document.createElement('canvas');
       under.width = over.width = wide; // this also clears them

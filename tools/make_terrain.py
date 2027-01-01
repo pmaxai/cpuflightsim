@@ -100,9 +100,11 @@ if missing.any():
         good = np.where(~np.isnan(height[:, 0]))[0]
         height[j] = height[good[np.argmin(abs(good - j))]]
 
-# Copernicus (south of 46 degrees, and everywhere west of 9) is a model of the surface: roofs and
+# Copernicus (everything outside 46..50 north, 9..18 east, where Sonny's model is) is a model of the surface: roofs and
 # tree tops are in it. Where the land is flat, take off what is narrower than a few cells (lowest,
 # then highest). A band of rows at a time, each with a margin so that the bands join exactly.
+def surface_model(lat, lon):
+    return (lat < 46) | (lat >= 50) | (lon < 9) | (lon >= 18)
 def filtered(a, n, pick):
     out = a.copy()
     for axis in (0, 1):
@@ -122,7 +124,7 @@ for start in range(0, ROWS, BAND):
     flat = filtered(smooth, 6, np.maximum) - filtered(smooth, 6, np.minimum) < 30
     part = slice(start - low_edge, stop - low_edge)
     lon, lat = unproject(((i0 + np.arange(COLS)) * CELL)[None, :], ((j0 + np.arange(start, stop)) * CELL)[:, None])
-    where = flat[part] & ((lat < 46) | (lon < 9))
+    where = flat[part] & surface_model(lat, lon)
     # land at sea level (the lagoons, the delta) is kept a metre above the water
     flattened = smooth[part]
     height[start:stop][where] = np.where(flattened[where] < 1, np.where(surface[part][where] > -0.5, 1, flattened[where]), flattened[where])
@@ -282,7 +284,7 @@ level[kinds == 1] = 0
 for start in range(0, ROWS, BAND):
     stop = min(ROWS, start + BAND)
     lon, lat = unproject(((i0 + np.arange(COLS)) * CELL)[None, :], ((j0 + np.arange(start, stop)) * CELL)[:, None])
-    low_land = ((lat < 46) | (lon < 9)) & (kinds[start:stop] == 0) & (level[start:stop] < 1) & (level[start:stop] > -1)
+    low_land = surface_model(lat, lon) & (kinds[start:stop] == 0) & (level[start:stop] < 1) & (level[start:stop] > -1)
     level[start:stop][low_land] = 1
     height[start:stop][low_land] = 1
 del lon, lat
