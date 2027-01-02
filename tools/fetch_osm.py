@@ -198,15 +198,17 @@ def main():
     draw = ImageDraw.Draw(ground)
     # large areas first, so that a clearing or a pond inside them stays
     for _, value, outer, holes in sorted(read.areas, key=lambda a: -a[0]):
-        if holes:
-            mask = Image.new('1', (COLS, ROWS))
+        if holes:  # on a mask only as large as the area: one of the whole map takes seconds each
+            left, bottom = max(0, int(min(p[0] for p in outer))), max(0, int(min(p[1] for p in outer)))
+            right, top = min(COLS, int(max(p[0] for p in outer)) + 2), min(ROWS, int(max(p[1] for p in outer)) + 2)
+            if right <= left or top <= bottom:
+                continue
+            mask = Image.new('1', (right - left, top - bottom))
             m = ImageDraw.Draw(mask)
-            m.polygon(outer, fill=1)
+            m.polygon([(x - left, y - bottom) for x, y in outer], fill=1)
             for h in holes:
-                m.polygon(h, fill=0)
-            box = mask.getbbox()
-            if box:
-                ground.paste(value, box, mask.crop(box))
+                m.polygon([(x - left, y - bottom) for x, y in h], fill=0)
+            ground.paste(value, (left, bottom, right, top), mask)
         else:
             draw.polygon(outer, fill=value)
     cells = np.array(ground, np.uint8)
