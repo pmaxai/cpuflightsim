@@ -78,6 +78,8 @@ export const MISSIONS: Mission[] = [
     air: [41.938, 12.470, 450, 195], rings: [[41.912, 12.459, 350], [41.9022, 12.4600, 300], [41.897, 12.472, 280], [41.8935, 12.4845, 260], [41.8885, 12.4945, 250]] },
   { ...day, id: 'barcelona', name: 'Sightseeing: Barcelona', about: 'The beach, the Sagrada Familia, the old town and Montjuic, against the clock.', plane: TRAINER, at: 'LEBL',
     air: [41.352, 2.215, 400, 335], rings: [[41.374, 2.197, 250], [41.398, 2.192, 260], [41.4036, 2.1680, 280], [41.384, 2.170, 240], [41.366, 2.162, 320]] },
+  { ...day, id: 'berlin', name: 'Sightseeing: Berlin', about: 'The television tower, the cathedral, the Brandenburg Gate and the victory column, against the clock.', plane: TRAINER, at: 'EDDB',
+    air: [52.507, 13.47, 350, 280], rings: [[52.515, 13.43, 280], [52.5175, 13.402, 240], [52.516, 13.3777, 160], [52.5145, 13.3501, 170], [52.514, 13.30, 250]] },
 ];
 
 export const RING_RADIUS = 45;

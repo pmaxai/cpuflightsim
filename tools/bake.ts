@@ -61,12 +61,12 @@ if (process.argv[3]) {
     }
   }
   // where houses stand there is land, whatever an area of water drawn over them says (Venice and its lagoon)
-  const houses = new Uint8Array(cols * rows), built = new Float32Array(cols * rows); // and the ground they take, m2
+  const houses = new Uint8Array(cols * rows), built = new Uint16Array(cols * rows); // and the ground they take, m2
   for (const list of parts(process.argv[3], 'buildings.bin.gz')) for (let p = 0; p + 12 <= list.length; p += 12) {
     const [x, z] = project(list.readInt32LE(p + 4) / 1e7, list.readInt32LE(p) / 1e7), i = Math.round(x / CELL) - i0, j = Math.round(z / CELL) - j0;
     if (i < 0 || j < 0 || i >= cols || j >= rows) continue;
     if (houses[j * cols + i] < 3) houses[j * cols + i]++;
-    built[j * cols + i] += list[p + 8] * list[p + 9];
+    built[j * cols + i] = Math.min(65535, built[j * cols + i] + list[p + 8] * list[p + 9]);
   }
   for (let k = 0; k < houses.length; k++)
     // and where they stand close with nothing mapped round them (the middle of Rome), it is town

@@ -1,6 +1,237 @@
 {
  "name": "North to Berlin",
- "airports": [],
+ "airports": [
+  {
+   "code": "EDDB",
+   "name": "Berlin Brandenburg",
+   "note": "3.0 and 4.0 km",
+   "width": 60,
+   "runway": [
+    [
+     52.36768,
+     13.485
+    ],
+    [
+     52.37743,
+     13.52611
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     800,
+     2000
+    ]
+   },
+   "also": [
+    [
+     [
+      52.34543,
+      13.46843
+     ],
+     [
+      52.35843,
+      13.52317
+     ]
+    ]
+   ]
+  },
+  {
+   "code": "EDAY",
+   "name": "Strausberg",
+   "note": "1.2 km, east of Berlin",
+   "short": true,
+   "width": 30,
+   "runway": [
+    [
+     52.57645,
+     13.90911
+    ],
+    [
+     52.5835,
+     13.92251
+    ]
+   ],
+   "field": {
+    "kind": "club",
+    "side": -1,
+    "apron": [
+     300,
+     800
+    ]
+   }
+  },
+  {
+   "code": "EDAZ",
+   "name": "Schönhagen",
+   "note": "1.1 km, south of Berlin",
+   "short": true,
+   "width": 30,
+   "runway": [
+    [
+     52.20257,
+     13.15148
+    ],
+    [
+     52.205,
+     13.16709
+    ]
+   ],
+   "field": {
+    "kind": "club",
+    "side": 1,
+    "apron": [
+     250,
+     700
+    ]
+   }
+  },
+  {
+   "code": "EDDP",
+   "name": "Leipzig/Halle",
+   "note": "3.6 km",
+   "width": 60,
+   "runway": [
+    [
+     51.43124,
+     12.21582
+    ],
+    [
+     51.43365,
+     12.26745
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     1200,
+     2400
+    ]
+   },
+   "also": [
+    [
+     [
+      51.41161,
+      12.20464
+     ],
+     [
+      51.41402,
+      12.25625
+     ]
+    ]
+   ]
+  },
+  {
+   "code": "EDDC",
+   "name": "Dresden",
+   "note": "2.5 km",
+   "width": 50,
+   "runway": [
+    [
+     51.12468,
+     13.75469
+    ],
+    [
+     51.14199,
+     13.77853
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     700,
+     1500
+    ]
+   }
+  },
+  {
+   "code": "LKPR",
+   "name": "Prague",
+   "note": "3.2 km",
+   "width": 45,
+   "runway": [
+    [
+     50.10773,
+     14.24596
+    ],
+    [
+     50.09045,
+     14.28167
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     900,
+     2100
+    ]
+   }
+  },
+  {
+   "code": "EDDN",
+   "name": "Nuremberg",
+   "note": "2.7 km",
+   "width": 45,
+   "runway": [
+    [
+     49.50055,
+     11.05915
+    ],
+    [
+     49.49692,
+     11.096
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": -1,
+    "apron": [
+     800,
+     1700
+    ]
+   }
+  },
+  {
+   "code": "EDDM",
+   "name": "Munich",
+   "note": "4 km, two runways",
+   "width": 60,
+   "runway": [
+    [
+     48.36276,
+     11.76757
+    ],
+    [
+     48.36687,
+     11.82113
+    ]
+   ],
+   "field": {
+    "kind": "regional",
+    "side": 1,
+    "apron": [
+     1300,
+     2600
+    ]
+   },
+   "also": [
+    [
+     [
+      48.34069,
+      11.75111
+     ],
+     [
+      48.3448,
+      11.80458
+     ]
+    ]
+   ]
+  }
+ ],
  "landmarks": [
   [
    "Fernsehturm",

@@ -92,7 +92,7 @@ test('a long view renders from a few tiles and the overview', () => {
 });
 
 test('each lake lies at its own level', () => {
-  for (const [name, lat, lon, level] of [['Wörthersee', 46.625, 14.15, 440], ['Neusiedler See', 47.83, 16.77, 115], ['Lipno reservoir', 48.640, 14.185, 725]] as const) {
+  for (const [name, lat, lon, level] of [['Wörthersee', 46.625, 14.15, 440], ['Neusiedler See', 47.83, 16.77, 115], ['Lipno reservoir', 48.6336, 14.1801, 725]] as const) {
     const h = world.heightAt(...at(lat, lon));
     assert.ok(world.isWater(...at(lat, lon)) && Math.abs(h - level) < 8, `${name}: ${h.toFixed(0)} m`);
   }
