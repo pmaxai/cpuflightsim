@@ -77,21 +77,3 @@ jobs:
           git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Map data from OpenStreetMap"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" osm-regions
-  heights:  # outside Sonny's area: onto the branch "heights" (see tools/fetch_heights.py)
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install numpy tifffile imagecodecs
-      - run: python tools/fetch_heights.py out
-      - name: Publish on the branch "heights"
-        run: |
-          cd out
-          printf 'Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.\nMade by tools/fetch_heights.py.\n' > README.md
-          ls -l
-          git init -q -b heights
-          git add -A
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Heights and water south of Austria"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" heights
