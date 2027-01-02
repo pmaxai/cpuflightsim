@@ -2,7 +2,7 @@
 """Turns OpenStreetMap extracts into the few things the map needs. Runs on GitHub (see
 .github/workflows/mapdata.yml), which can reach the extracts.
 
-  fetch_osm.py OUT_DIR FILE.osm.pbf... [--within OUTLINE.poly]
+  fetch_osm.py OUT_DIR FILE.osm.pbf... [--points FILE.osm.pbf] [--within OUTLINE.poly]
 
 With --within, "inside" is the outline of the extract (as Geofabrik publishes it) instead of the
 borders found in the data: a region border that does not close would drop the whole region.
@@ -10,10 +10,12 @@ borders found in the data: a region border that does not close would drop the wh
 Only what lies inside Austria (or the outline given) is kept. Writes into OUT_DIR:
 
 lines.json.gz     [[kind, lon, lat, lon, lat, ...], ...] in 1e-5 degrees; kind 0 motorway,
-                  1 railway, 2 main road, 3 lesser road, 4 river. Tunnels are left out.
+                  1 railway, 2 main road, 3 lesser road, 4 river, 5 canal. Tunnels are left out.
 buildings.bin.gz  per building 12 bytes, little endian: lon, lat (int32, 1e-7 degrees),
                   length, width (metres), direction of the length (0..179 degrees from north),
-                  levels (0: not mapped)
+                  levels (0: not mapped, 255: a glasshouse)
+objects.json.gz   [[kind, lat, lon], ...] in 1e-5 degrees, of the file given with --points;
+                  kind 0 windmill, 1 wind turbine
 runways.json      [[ref, surface, lat, lon, lat, lon], ...] to place airfields by
 ground.bin.gz     a JSON line {"i0","j0","cols","rows"}, then one byte per 75 m cell of the
                   game's grid, south row first: 0 outside, 1 open, 2 forest, 3 residential,
@@ -30,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from geo import project, unproject
 
 CELL = 75.0
-I0, J0, COLS, ROWS = -13312, -9728, 17920, 18688  # covers the grid of tools/make_terrain.py
+I0, J0, COLS, ROWS = -13312, -9728, 17920, 19456  # covers the grid of tools/make_terrain.py
 ROADS = {'motorway': 0, 'trunk': 0, 'primary': 2, 'secondary': 2, 'tertiary': 3}
 LANDUSE = {'forest': 2, 'residential': 3, 'industrial': 4, 'commercial': 4, 'retail': 4,
            'farmland': 6, 'orchard': 6, 'vineyard': 6, 'meadow': 7, 'grass': 7, 'reservoir': 5, 'basin': 5}
@@ -76,6 +78,8 @@ class Read(osmium.SimpleHandler):
             kind = 1
         if tags.get('waterway') == 'river':
             kind = 4
+        elif tags.get('waterway') == 'canal':
+            kind = 5
         building = 'building' in tags and w.is_closed()
         if tags.get('aeroway') == 'runway' and not w.is_closed() and len(w.nodes) > 1:
             a, b = w.nodes[0], w.nodes[-1]
@@ -89,11 +93,11 @@ class Read(osmium.SimpleHandler):
         except osmium.InvalidLocationError:
             return
         if building:
-            self.building(points, tags.get('building:levels'))
+            self.building(points, tags.get('building:levels'), tags.get('building') in ('greenhouse', 'glasshouse'))
         elif tags.get('tunnel') not in ('yes', 'culvert'):
             self.lines.append((kind, thin(points, 8)))
 
-    def building(self, points, levels):
+    def building(self, points, levels, glass):
         if len(points) < 4:
             return
         xy = np.stack(project(*np.array(points[:-1]).T), axis=1)
@@ -110,9 +114,11 @@ class Read(osmium.SimpleHandler):
         if width > length:
             length, width, turn = width, length, turn + math.pi / 2
         try:
-            high = min(255, max(0, int(float(levels or 0))))
+            high = min(254, max(0, int(float(levels or 0))))
         except ValueError:
             high = 0
+        if glass:
+            high = 255
         lon, lat = unproject(x, z)
         self.buildings.append((round(float(lon) * 1e7), round(float(lat) * 1e7),
                                min(255, round(length)), min(255, round(width)), round(math.degrees(turn)) % 180, high))
@@ -138,6 +144,34 @@ class Read(osmium.SimpleHandler):
                 if size > 0.3:  # smaller than a cell: not to be seen
                     self.areas.append((size, value, o, holes))
 
+class Points(osmium.SimpleHandler):
+    """Windmills and wind turbines: mapped as points, or as the outline of the mill."""
+    def __init__(self):
+        super().__init__()
+        self.objects = []
+
+    def kind(self, tags):
+        if tags.get('man_made') == 'windmill':
+            return 0
+        if tags.get('power') == 'generator' and tags.get('generator:source') == 'wind':
+            # the small ones on roofs and farms are not to be seen
+            if tags.get('generator:type') == 'vertical_axis' or tags.get('location') == 'roof':
+                return None
+            return 1
+        return None
+
+    def node(self, n):
+        k = self.kind(n.tags)
+        if k is not None and n.location.valid():
+            self.objects.append((k, n.location.lat, n.location.lon))
+
+    def way(self, w):
+        k = self.kind(w.tags)
+        if k is not None:
+            at = [(n.lat, n.lon) for n in w.nodes if n.location.valid()]
+            if at:
+                self.objects.append((k, sum(a for a, _ in at) / len(at), sum(b for _, b in at) / len(at)))
+
 def outline(path, borders):
     """Draws a .poly file: a name, then rings of "lon lat" lines, each closed by END; "!" marks a hole."""
     draw, ring, hole = ImageDraw.Draw(borders), None, False
@@ -161,6 +195,11 @@ def main():
         at = sys.argv.index('--within')
         within_file = sys.argv[at + 1]
         del sys.argv[at:at + 2]
+    points_file = None
+    if '--points' in sys.argv:
+        at = sys.argv.index('--points')
+        points_file = sys.argv[at + 1]
+        del sys.argv[at:at + 2]
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     read = Read()
@@ -183,6 +222,12 @@ def main():
             lines.append([kind] + [round(v * 1e5) for p in points for v in p])
     with gzip.open(out / 'lines.json.gz', 'wt') as f:
         json.dump(lines, f, separators=(',', ':'))
+
+    points = Points()
+    if points_file:
+        points.apply_file(points_file, locations=True, idx='flex_mem')
+    with gzip.open(out / 'objects.json.gz', 'wt') as f:
+        json.dump([[k, round(lat * 1e5), round(lon * 1e5)] for k, lat, lon in points.objects if within(lon, lat)], f, separators=(',', ':'))
 
     with open(out / 'runways.json', 'w') as f:
         json.dump([r for r in read.runways if within(r[3], r[2])], f)
@@ -216,6 +261,6 @@ def main():
     with gzip.open(out / 'ground.bin.gz', 'wb') as f:
         f.write((json.dumps({'i0': I0, 'j0': J0, 'cols': COLS, 'rows': ROWS}) + '\n').encode())
         f.write(cells.tobytes())
-    print(f'{len(lines)} lines, {len(buildings)} buildings, {int(inside.sum())} cells inside')
+    print(f'{len(points.objects)} mills and turbines, {len(lines)} lines, {len(buildings)} buildings, {int(inside.sum())} cells inside')
 
 main()

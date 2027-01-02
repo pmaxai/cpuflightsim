@@ -31,8 +31,14 @@ jobs:
           - { region: saxony-anhalt, path: europe/germany/sachsen-anhalt }
           - { region: thuringia, path: europe/germany/thueringen }
           - { region: brandenburg, path: europe/germany/brandenburg }
+          - { region: niedersachsen, path: europe/germany/niedersachsen }
+          - { region: bremen, path: europe/germany/bremen }
+          - { region: hamburg, path: europe/germany/hamburg }
+          - { region: nordrhein-westfalen, path: europe/germany/nordrhein-westfalen }
+          - { region: hessen, path: europe/germany/hessen }
+          - { region: netherlands, path: europe/netherlands }
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,10 +53,11 @@ jobs:
       - name: Keep what is needed
         run: |
           osmium tags-filter -o small.osm.pbf region.osm.pbf \
-            w/highway=motorway,trunk,primary,secondary,tertiary w/railway=rail w/waterway=river w/building \
+            w/highway=motorway,trunk,primary,secondary,tertiary w/railway=rail w/waterway=river,canal w/building \
             w/aeroway=runway wr/landuse wr/natural=wood,water,bare_rock,scree,glacier,grassland r/boundary=administrative
+          osmium tags-filter -o points.osm.pbf region.osm.pbf nw/man_made=windmill nw/generator:source=wind
           rm region.osm.pbf
-          python tools/fetch_osm.py out small.osm.pbf $(test -f region.poly && echo --within region.poly)
+          python tools/fetch_osm.py out small.osm.pbf --points points.osm.pbf $(test -f region.poly && echo --within region.poly)
           ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: 'osm-${{ matrix.region }}', path: out, retention-days: 3 }
