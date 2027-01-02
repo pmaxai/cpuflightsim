@@ -123,3 +123,9 @@ roads and rivers had not been drawn at all.
 cells; heights west of 9° from Copernicus at 90 m), OpenStreetMap detail along the whole way. The overview loaded at
 once is now 8.5 MB and about 130,000 fixed faces: split them up before the map grows much further (Berlin and
 Amsterdam). Revert point: branch `before-barcelona`.
+
+2.4 done: north to Berlin. Map 41.1..53° north, 1.6..17.3° east (17920 x 18688 cells), OpenStreetMap detail for
+Czechia, Bavaria, Saxony, Saxony-Anhalt, Thuringia and Brandenburg added. Fixed shapes now come with their terrain tile
+(`f_*.bin`) and the lines of the big map are loaded in the background (`lines.bin`), so that starting does not slow
+down as the map grows. Revert point: branch `before-berlin`. Left on the list: Amsterdam (inside the map's bounds
+already; it needs the OpenStreetMap extracts on the way there).
